@@ -9,6 +9,26 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **nidavellir se apaga en orden durante un apagón, y midgard lo despierta al volver la luz** (ADR-0014 1.1.0,
+  fase 2; decisión de Jeremi del 2026-12-06). Así la batería del UPS dura más para midgard y la red.
+  - **`yggdrasil-corriente.sh`** corre en los dos hosts, cada 30 s (`yggdrasil-corriente.timer`). Cada uno deduce el
+    apagón por su cuenta, con los mismos canarios y testigo que Thor: no hay claves SSH entre hosts ni dependencia de
+    los contenedores.
+    - **nidavellir** se apaga con `systemctl poweroff` tras 5 min de apagón seguido.
+    - **midgard** envía el Wake-on-LAN cuando la luz lleva 2 min estable y nidavellir no responde (3 intentos). Solo lo
+      hace tras un apagón.
+  - **Salvaguardas:**
+    - sin testigo no concluye nada;
+    - nidavellir no se apaga si arrancó hace menos de 10 min;
+    - el estado vive en disco, así que sobrevive a que midgard muera con el UPS vacío.
+  - **Modo `observar` por defecto:** solo registra lo que haría. Pasar a `actuar` es decisión de Jeremi.
+  - **`yggdrasil-wol@.service`** deja la tarjeta de nidavellir lista para Wake-on-LAN en cada arranque
+    (`ethtool -s <tarjeta> wol g`), sin tocar netplan.
+  - **Pruebas:** 31 comprobaciones nuevas en `prueba-corriente.sh`, con ping, systemctl y python3 simulados, en el CI y
+    en shellcheck.
+
 ## [0.5.30] - 2026-12-06
 
 **Mimir sabe cuándo se va la luz.** midgard y nidavellir van con un UPS sin puerto de datos. Thor deduce el

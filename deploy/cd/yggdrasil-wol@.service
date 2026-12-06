@@ -1,0 +1,14 @@
+[Unit]
+Description=Yggdrasil: deja %i preparada para Wake-on-LAN (paquete magico, ADR-0014)
+Documentation=https://github.com/higerotech/yggdrasil/blob/main/docs/00-project/adr/ADR-0014-corriente-ups-sin-datos.md
+# Despues de que udev aplique el .link de netplan, que trae WakeOnLan=off si netplan no dice otra cosa.
+BindsTo=sys-subsystem-net-devices-%i.device
+After=sys-subsystem-net-devices-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/ethtool -s %i wol g
+
+[Install]
+WantedBy=multi-user.target

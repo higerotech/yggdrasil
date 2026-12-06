@@ -1,0 +1,18 @@
+[Unit]
+Description=Yggdrasil: corriente, apaga nidavellir en un apagon y lo despierta al volver la luz (ADR-0014)
+Documentation=https://github.com/higerotech/yggdrasil/blob/main/docs/00-project/adr/ADR-0014-corriente-ups-sin-datos.md
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Canarios, testigo, modo y papel de este host. Sin el fichero (o sin canarios) no hace nada.
+EnvironmentFile=-/etc/default/yggdrasil-corriente
+ExecStart=/usr/local/sbin/yggdrasil-corriente.sh
+TimeoutStartSec=60
+StateDirectory=yggdrasil-corriente
+StateDirectoryMode=0700
+# Root: en nidavellir pide `systemctl poweroff`. Sin PrivateNetwork: hace ping y envia el Wake-on-LAN a la LAN.
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
