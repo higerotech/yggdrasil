@@ -9,6 +9,41 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.31] - 2026-12-06
+
+**nidavellir se apaga en un apagón y vuelve con Wake-on-LAN; el aviso de batería de Hlidskjalf funciona en la tablet
+nueva.** El apagado llega en modo `observar` (solo registra lo que haría) y se instala a mano en los dos hosts.
+
+### Añadido
+
+- **El aviso de batería de Hlidskjalf funciona en la tablet nueva** (T11620-6, Android 16, WebView Chromium 140).
+  Desde la 103, Chromium solo da `navigator.getBattery` a páginas seguras, y el tablero se sirve por http en la LAN:
+  el aviso no salía nunca.
+  - **La app** expone la batería de Android a la página: `Bateria.java`, `window.HlidskjalfBateria.estado()`. Solo
+    lectura, sin permisos nuevos.
+  - **La página** la consulta cada minuto cuando no tiene `getBattery`, y descarta lo que no sea un nivel entre 0 y 1
+    con un `cargando` booleano (`leerBateriaAndroid`, con pruebas).
+  - **Despliegue:** hace falta la app nueva en la tablet (`instalar.sh`) y la página nueva en midgard (flujo de
+    Nornas, con la versión).
+
+- **nidavellir se apaga en orden durante un apagón, y midgard lo despierta al volver la luz** (ADR-0014 1.1.0,
+  fase 2; decisión de Jeremi del 2026-12-06). Así la batería del UPS dura más para midgard y la red.
+  - **`yggdrasil-corriente.sh`** corre en los dos hosts, cada 30 s (`yggdrasil-corriente.timer`). Cada uno deduce el
+    apagón por su cuenta, con los mismos canarios y testigo que Thor: no hay claves SSH entre hosts ni dependencia de
+    los contenedores.
+    - **nidavellir** se apaga con `systemctl poweroff` tras 5 min de apagón seguido.
+    - **midgard** envía el Wake-on-LAN cuando la luz lleva 2 min estable y nidavellir no responde (3 intentos). Solo lo
+      hace tras un apagón.
+  - **Salvaguardas:**
+    - sin testigo no concluye nada;
+    - nidavellir no se apaga si arrancó hace menos de 10 min;
+    - el estado vive en disco, así que sobrevive a que midgard muera con el UPS vacío.
+  - **Modo `observar` por defecto:** solo registra lo que haría. Pasar a `actuar` es decisión de Jeremi.
+  - **`yggdrasil-wol@.service`** deja la tarjeta de nidavellir lista para Wake-on-LAN en cada arranque
+    (`ethtool -s <tarjeta> wol g`), sin tocar netplan.
+  - **Pruebas:** 31 comprobaciones nuevas en `prueba-corriente.sh`, con ping, systemctl y python3 simulados, en el CI y
+    en shellcheck.
+
 ## [0.5.30] - 2026-12-06
 
 **Mimir sabe cuándo se va la luz.** midgard y nidavellir van con un UPS sin puerto de datos. Thor deduce el
@@ -1097,7 +1132,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.31...HEAD
+[0.5.31]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...v0.5.31
 [0.5.30]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...v0.5.30
 [0.5.29]: https://github.com/higerotech/yggdrasil/compare/v0.5.28...v0.5.29
 [0.5.28]: https://github.com/higerotech/yggdrasil/compare/v0.5.27...v0.5.28

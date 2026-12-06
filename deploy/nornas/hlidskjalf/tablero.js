@@ -332,6 +332,18 @@
         if (nivel < BATERIA_BAJA) return { nivel: n, texto: "Tablet al " + pct };
         return null;
     }
+    // Chrome solo da navigator.getBattery a páginas seguras (https) desde la 103, y el tablero se sirve
+    // por http en la LAN: en la tablet de 2026-12-06 (Chrome 140) no existe. La app (Bateria.java) expone
+    // el BatteryManager de Android como window.HlidskjalfBateria.estado(), que devuelve
+    // {"nivel":0.46,"cargando":true,"enchufe":"ac"}. `cargando` tiene el sentido del WebView: hay algo
+    // enchufado. Lo que no se entienda no se pinta: un dato raro no debe inventar un aviso.
+    var BATERIA_CADA_MS = 60000;
+    function leerBateriaAndroid(texto) {
+        var b;
+        try { b = JSON.parse(texto); } catch (e) { return null; }
+        if (!b || typeof b.nivel !== "number" || !(b.nivel >= 0 && b.nivel <= 1) || typeof b.cargando !== "boolean") return null;
+        return { nivel: b.nivel, cargando: b.cargando };
+    }
     function nombreServicio(s) {
         return s.tipo === "contenedor" ? (NORDICOS[s.nombre] || sinPrefijo(s.nombre)) : sinPrefijo(s.nombre).replace(/\.(service|timer)$/, "");
     }
@@ -452,23 +464,35 @@
         }
 
         function vigilarBateria() {
-            if (typeof navigator.getBattery !== "function") return;
-            navigator.getBattery().then(function (b) {
-                var tope = null;   // el nivel más alto visto desde que se enchufó
-                var pintarBateria = function () {
-                    tope = !b.charging ? null : tope === null || b.level > tope ? b.level : tope;
-                    var bajando = tope !== null && tope - b.level >= 0.02;
-                    var v = vistaBateria(b.level, b.charging, bajando), e = $("bateria");
-                    e.hidden = !v;
-                    if (v) {
-                        e.className = "chip " + v.nivel;
-                        e.textContent = v.texto;
-                    }
-                };
-                pintarBateria();
-                b.addEventListener("levelchange", pintarBateria);
-                b.addEventListener("chargingchange", pintarBateria);
-            }).catch(function () {});
+            var tope = null;   // el nivel más alto visto desde que se enchufó
+            var pintarBateria = function (nivel, cargando) {
+                tope = !cargando ? null : tope === null || nivel > tope ? nivel : tope;
+                var bajando = tope !== null && tope - nivel >= 0.02;
+                var v = vistaBateria(nivel, cargando, bajando), e = $("bateria");
+                e.hidden = !v;
+                if (v) {
+                    e.className = "chip " + v.nivel;
+                    e.textContent = v.texto;
+                }
+            };
+            if (typeof navigator.getBattery === "function") {
+                navigator.getBattery().then(function (b) {
+                    var leer = function () { pintarBateria(b.level, b.charging); };
+                    leer();
+                    b.addEventListener("levelchange", leer);
+                    b.addEventListener("chargingchange", leer);
+                }).catch(function () {});
+                return;
+            }
+            var app = window.HlidskjalfBateria;
+            if (!app || typeof app.estado !== "function") return;
+            var consultar = function () {
+                var b = null;
+                try { b = leerBateriaAndroid(app.estado()); } catch (e) { b = null; }
+                if (b) pintarBateria(b.nivel, b.cargando);
+            };
+            consultar();
+            setInterval(consultar, BATERIA_CADA_MS);
         }
 
         function pedir() {
@@ -503,7 +527,7 @@
         enMedicion: enMedicion, nivelWan: nivelWan, nivelDisco: nivelDisco, nivelFs: nivelFs, nivelRespaldo: nivelRespaldo,
         estadoGeneral: estadoGeneral, estadoHost: estadoHost, vistaWan: vistaWan, vistaAlertas: vistaAlertas, vistaHost: vistaHost, vistaRespaldos: vistaRespaldos, frescuraHost: frescuraHost,
         vistaServicios: vistaServicios, vistaTodo: vistaTodo, detalleDisco: detalleDisco, vistaOcultas: vistaOcultas,
-        vistaBateria: vistaBateria, DENSIDADES: DENSIDADES
+        vistaBateria: vistaBateria, leerBateriaAndroid: leerBateriaAndroid, DENSIDADES: DENSIDADES
     };
     if (typeof module === "object" && module.exports) {
         module.exports = api;

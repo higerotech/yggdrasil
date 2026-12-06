@@ -530,3 +530,59 @@ THOR_CONTENEDORES="cd-socket-proxy deploy-service-tunnel bragi bragi-tunel hive-
 
 Comprobación desde midgard: `curl -s http://192.168.10.2:9471/host.prom | head`. Desde otro equipo de la LAN
 no debe responder.
+
+## Corriente: apagar nidavellir en un apagón (ADR-0014, fase 2)
+
+El UPS de los dos hosts no tiene puerto de datos. `yggdrasil-corriente.timer` ejecuta cada 30 s
+`yggdrasil-corriente.sh` en los dos hosts. Cada uno deduce el apagón por su cuenta, como Thor: ningún canario
+(enchufado a la pared) responde y el testigo (el punto de acceso, en el UPS) sí. Lo que hace cada uno depende de
+su `/etc/default/yggdrasil-corriente`:
+
+| Host | Papel | Variables |
+|---|---|---|
+| nidavellir | `systemctl poweroff` tras 5 min de apagón seguido, para alargar la batería | `CORRIENTE_APAGAR_TRAS_S=300` |
+| midgard | al volver la luz, 2 min estable, despierta a nidavellir por Wake-on-LAN si no responde (3 intentos) | `CORRIENTE_DESPERTAR_MAC`, `_IP`, `_BROADCAST` |
+
+**Salvaguardas**
+- Sin canarios o sin testigo, no hace nada.
+- Con el testigo mudo no concluye nada y conserva el estado.
+- nidavellir no se apaga si arrancó hace menos de 10 min (`CORRIENTE_ARRANQUE_MIN_S`).
+- midgard solo despierta a nidavellir tras un apagón. Un nidavellir apagado a mano sigue apagado.
+- midgard nunca se apaga solo (fase 3).
+
+**Modo `observar` por defecto.** El script solo registra en el journal lo que haría:
+
+```sh
+journalctl -u yggdrasil-corriente --since -7d | grep -E 'apagón|apagaría|despertaría|vuelve la luz'
+```
+
+Pasar a `CORRIENTE_MODO=actuar` es decisión de Jeremi, cuando la fase 1 lleve un tiempo sin falsos avisos.
+
+```sh
+# /etc/default/yggdrasil-corriente (root, 600), en los dos hosts; los canarios y el testigo, los mismos que Thor
+CORRIENTE_CANARIOS="enchufe-sala=<ip> enchufe-cocina=<ip>"
+CORRIENTE_TESTIGO="<ip del punto de acceso>"
+CORRIENTE_MODO=observar
+# solo en nidavellir
+CORRIENTE_APAGAR_TRAS_S=300
+# solo en midgard
+CORRIENTE_DESPERTAR_MAC="<mac de enp3s0 de nidavellir>"
+CORRIENTE_DESPERTAR_IP="<ip de nidavellir>"
+CORRIENTE_DESPERTAR_BROADCAST="<difusión de la LAN>"
+```
+
+**Wake-on-LAN en nidavellir.** netplan deja `enp3s0` con `Wake-on: d`. `yggdrasil-wol@enp3s0.service` lo pone en
+`g` (paquete mágico) en cada arranque, sin tocar netplan. Además, en la BIOS hay que activar el arranque por la
+tarjeta de red (Wake on LAN o «Power On by PCI-E») y desactivar ErP. Comprobación: `ethtool enp3s0 | grep Wake-on`
+debe decir `g`.
+
+Instalación (los dos hosts; `yggdrasil-wol@` solo en nidavellir):
+
+```sh
+sudo install -m 0755 deploy/cd/yggdrasil-corriente.sh /usr/local/sbin/
+sudo install -m 0644 deploy/cd/yggdrasil-corriente.service deploy/cd/yggdrasil-corriente.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now yggdrasil-corriente.timer
+# nidavellir
+sudo install -m 0644 deploy/cd/yggdrasil-wol@.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now yggdrasil-wol@enp3s0.service
+```

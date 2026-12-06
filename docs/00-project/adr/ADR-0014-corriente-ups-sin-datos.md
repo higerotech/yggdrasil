@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 05-deployment
-* **Versión:** 1.0.0
+* **Versión:** 1.1.0
 * **ID:** ADR-0014
 * **Supersede / Superseded-by:** — (completa la ADR-0011, que asumía «midgard no tiene UPS»)
 * **Controles OWASP afectados:** A05 (sin puertos ni contenedores nuevos; las IP de los equipos van en la configuración del host, no en el repositorio público), A09 (cada apagón queda en Mimir y avisa por ntfy)
@@ -26,7 +26,7 @@ la central del proveedor tenga luz, así que un aviso por ntfy llega.
 **Detectar el apagón de forma indirecta y alargar la batería apagando primero lo que puede esperar.** En tres fases;
 cada una solo se activa cuando la anterior lleva un tiempo sin falsos avisos.
 
-1. **Detectar y avisar (esta versión).** Thor (`yggdrasil-thor.sh`, cada minuto, solo en midgard) hace ping a
+1. **Detectar y avisar (v1.0.0).** Thor (`yggdrasil-thor.sh`, cada minuto, solo en midgard) hace ping a
    - los **canarios** (`THOR_CORRIENTE_CANARIOS`): equipos enchufados a la **pared**, fuera de cualquier UPS.
      Al principio, dos enchufes inteligentes sin carga en enchufes distintos;
    - el **testigo** (`THOR_CORRIENTE_TESTIGO`): el punto de acceso, que va en el UPS y por el que pasan los canarios.
@@ -35,10 +35,24 @@ cada una solo se activa cuando la anterior lleva un tiempo sin falsos avisos.
    testigo tampoco responde no se concluye nada, porque un punto de acceso caído también deja mudos a los canarios.
    Dos avisos mantienen sano el detector: `CorrienteCanarioMudo` (un canario calla mientras otro responde, 30 min)
    y `CorrienteTestigoCaido` (15 min).
-2. **Apagar nidavellir en orden** tras unos minutos de apagón confirmado. Es el que más consume, y lo que corre
-   en él (Hive, morocota, Bragi) puede esperar. Sin él, midgard y la red duran bastante más. Al volver la luz,
-   midgard lo enciende por Wake-on-LAN. nidavellir lo admite (`Supports Wake-on: g`), pero hoy lo tiene apagado
-   (`Wake-on: d`): hay que activarlo en netplan y en la BIOS. Fase pendiente.
+2. **Apagar nidavellir en orden** tras unos minutos de apagón confirmado (v1.1.0). Es el que más consume, y lo que
+   corre en él (Hive, morocota, Bragi) puede esperar. Sin él, midgard y la red duran bastante más. Al volver la luz,
+   midgard lo enciende por Wake-on-LAN.
+   - **Cada host decide por su cuenta** con `yggdrasil-corriente.sh`, cada 30 s, con los mismos canarios y el mismo
+     testigo que Thor. Así no hay claves SSH entre hosts, y el apagado no depende de Mimir ni de los contenedores.
+   - **nidavellir** (`CORRIENTE_APAGAR_TRAS_S=300`) se apaga con `systemctl poweroff` tras 5 min de apagón seguido.
+     Hay dos salvaguardas: no se apaga si arrancó hace menos de 10 min (`CORRIENTE_ARRANQUE_MIN_S`), y tampoco
+     mientras el testigo no responda.
+   - **midgard** (`CORRIENTE_DESPERTAR_*`) envía el paquete mágico cuando la luz lleva 2 min estable y nidavellir no
+     responde. Lo intenta 3 veces y luego registra que hay que encenderlo a mano. Solo lo hace tras un apagón: un
+     nidavellir apagado a mano no se despierta. El estado vive en disco, así que si midgard muere con el UPS vacío,
+     al arrancar sigue sabiendo que hubo un apagón.
+   - **Arranca en `CORRIENTE_MODO=observar`**: solo registra en el journal lo que haría. Pasar a `actuar` es decisión
+     de Jeremi, cuando la fase 1 lleve un tiempo sin falsos avisos.
+   - **Wake-on-LAN en nidavellir:** `enp3s0` lo admite (`Supports Wake-on: g`), pero netplan lo deja apagado
+     (`Wake-on: d`). `yggdrasil-wol@enp3s0.service` lo activa en cada arranque con `ethtool -s enp3s0 wol g`, sin
+     tocar netplan. En la BIOS hay que activar el arranque por la tarjeta de red (Wake on LAN o «Power On by PCI-E»)
+     y desactivar ErP, que corta la alimentación de la tarjeta en S5.
 3. **midgard no se apaga solo.** Sigue enrutando hasta que el UPS se vacía. Si se apagara en orden y la luz
    volviera antes de agotar la batería, el UPS nunca cortaría su salida, la BIOS no vería «vuelve la corriente» y
    midgard se quedaría apagado hasta que alguien pulsara el botón. NUT lo resuelve ordenando al UPS que corte su
@@ -53,6 +67,8 @@ cada una solo se activa cuando la anterior lleva un tiempo sin falsos avisos.
 | El NAS como canario | Va en el otro UPS: no se apaga con la luz |
 | Las cámaras como testigo | No están en la LAN de midgard; el punto de acceso sí, y es justo el camino de los canarios |
 | Un solo canario | Un enchufe que se cuelga o se desconecta daría un apagón falso; en la fase 2, apagaría nidavellir sin motivo |
+| midgard apaga a nidavellir por SSH (clave con `command=` forzado) | Una clave más que proteger y un acoplamiento entre hosts para algo que nidavellir puede decidir solo, viendo los mismos canarios |
+| Apagar desde una alerta de Mimir (webhook de Gjallarhorn) | El apagado dependería de Prometheus, Alertmanager, Nornas y la red de contenedores, justo cuando falla la luz |
 | midgard se apaga en orden y se despierta con `rtcwake` | Depende de que la BIOS admita despertar desde S5 por RTC y de una pila que aún se está probando. Más piezas para el mismo resultado que dejar que el UPS se vacíe |
 
 ## Consecuencias
@@ -62,4 +78,6 @@ cada una solo se activa cuando la anterior lleva un tiempo sin falsos avisos.
   antes de tener los enchufes.
 - Un apagón que tumba la central del proveedor deja la casa sin internet: `CorrienteCaida` se evalúa en midgard,
   pero el aviso no sale hasta que vuelva la conexión.
-- Revisar esta ADR al pasar a la fase 2, si hay falsos avisos o al cambiar de UPS.
+- Un falso apagón en modo `actuar` apaga nidavellir sin motivo. Ese riesgo es la razón del modo `observar`, de los
+  dos canarios y del testigo. El coste acotado: midgard lo despierta en cuanto los canarios vuelven a responder.
+- Revisar esta ADR al pasar a `actuar`, si hay falsos avisos o al cambiar de UPS.

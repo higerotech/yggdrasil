@@ -1,0 +1,10 @@
+[Unit]
+Description=Yggdrasil: corriente, mira cada 30 s si hay luz (ADR-0014)
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
