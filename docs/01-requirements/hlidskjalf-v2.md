@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 01-requirements
-* **Versión:** 0.1.1
+* **Versión:** 0.2.0 (revisión 2026-12-06, al pie)
 * **Gate:** 0 (V2)
 * **Feature/Épica ID:** F-002 (Linear: proyecto YGGDRASIL, hito «1 · Requisitos y decisiones», HIG-223)
 * **Nivel ASVS objetivo:** L1
@@ -53,8 +53,8 @@ etiqueta y el icono de la app Android, y la documentación.
 
 ## Objetivos / No-objetivos
 - Objetivos:
-  - Responder en **5 s, a 3 m de la pared**, tres preguntas: ¿cuál es el estado global?, ¿qué está mal? y ¿los datos
-    son frescos?
+  - Responder en **5 s** tres preguntas: ¿cuál es el estado global?, ¿qué está mal? y ¿los datos son frescos? **A 3 m**,
+    el estado global y la gravedad, por color; **a 1 m**, el detalle (revisión 0.2.0).
   - Enseñar historia en cada bloque: 60 min para la latencia y la pérdida, 24 h para servicios, temperaturas,
     espacio y eventos, y 30 d para disponibilidad, KPI y FAFNIR.
   - Agrupar las alertas en **incidentes correlacionados** con su impacto, y separar avisos y hallazgos operacionales.
@@ -87,7 +87,7 @@ C4Context
         System(obs, "Observabilidad de YGGDRASIL", "Mimir, Gjallarhorn, Thor, Heimdall, Sleipnir y FAFNIR en midgard y nidavellir")
         System(odin, "Odín", "Grafana: investigación con consultas libres")
     }
-    Rel(jeremi, hlid, "Mira el estado global y los incidentes", "a 3 m")
+    Rel(jeremi, hlid, "Mira el estado global y los incidentes", "estado a 3 m, detalle a 1 m")
     Rel(hlid, obs, "Pide el resumen cada 15 s y la historia cada 60 s", "HTTP LAN, Bearer de solo lectura")
     Rel(jeremi, odin, "Investiga un incidente", "HTTPS LAN / WireGuard")
     Rel(odin, obs, "Consulta", "PromQL")
@@ -216,7 +216,7 @@ los fija la [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) en Gat
 | RF09 | **Historial de respaldos**: Thor publica el resultado y la hora de cada intento, para la tira de ejecuciones |
 | RF10 | **Identidad**: título `YGGDRASIL | HLIDSKJALF`, `application-name`, `theme-color` `#141C26`, favicon con el isotipo, etiqueta «HLIDSKJALF» e icono adaptativo en la app (`versionName` 0.2.0) |
 | RF11 | **Isotipo** SVG vectorial, geométrico, monocromo, legible a distancia, independiente de los colores de estado |
-| RF12 | **Tipografía** Inter variable embebida. Jerarquía: YGGDRASIL Bold de 32–36 px, identificador Medium de 13–15 px, estado Semibold de 20–22 px, reloj de 44–48 px con `tabular-nums`, metadatos de 14–16 px |
+| RF12 | **Tipografía** Inter variable embebida. Jerarquía: YGGDRASIL Bold de 32–36 px, identificador Medium de 13–15 px, estado Semibold de 20–22 px, reloj de 44–48 px con `tabular-nums`, metadatos de 14–16 px; **ningún texto por debajo de 12 px** |
 | RNF01 | **Layout estable**: alturas y anchos fijos por bloque; un bloque sin datos enseña su esqueleto atenuado. Nada se pierde sin avisar: se mantiene la escalera de compresión de la V1 |
 | RNF02 | **Resolución nativa** 1920 × 1200 (16:10) en la T11620-6. La estrategia de escala (viewport de 1920 o CSS a 1280 con `devicePixelRatio` 1,5) la fija el sistema visual en Gate 1 |
 | RNF03 | **Rendimiento en la tablet**: render de un refresco < 50 ms, heap estable (±10 %) entre 1 h y 6 h, CPU del renderer en reposo < 5 % |
@@ -405,8 +405,9 @@ quadrantChart
 *Eje trazabilidad · fase 01 · evidencia Gate 0.*
 
 ## Criterios de aceptación
-- **Prueba a 3 m.** Con la tablet en la pared, Jeremi responde en 5 s las tres preguntas de los objetivos, en los
-  escenarios normal, degradado, crítico y sin conexión.
+- **Prueba a 3 m y a 1 m.** Con la tablet en la pared y los escenarios normal, degradado, crítico y sin conexión:
+  - **a 3 m**, Jeremi dice en 5 s el estado global y si hay algo crítico, por el separador y los tintes;
+  - **a 1 m**, dice qué está mal y si los datos son frescos.
 - **Layout estable.** Con los escenarios fijos de `hlidskjalf/escenarios/` (todo sano, el estado del 06-dic, wan1
   caída, sin conexión, Thor viejo, seis incidentes), el medidor no informa de ninguna fila recortada, tapada ni fuera
   de pantalla, y ningún bloque cambia de posición entre escenarios.
@@ -420,7 +421,7 @@ quadrantChart
   semántica de PromQL (hotfix 0.5.18).
 
 ## Métricas de éxito
-- Tiempo para saber qué está mal desde la pared: ≤ 5 s (prueba a 3 m).
+- Tiempo para saber el estado global desde 3 m, y qué está mal desde 1 m: ≤ 5 s.
 - Incidentes en pantalla frente a alertas activas. El 06-dic había cinco alertas activas (`WanDegradada` y
   `WanNoAptaLlamadas` de wan2, `FafnirColeccionSinCopias` y dos `HiveSLOPresupuestoAgotado`). Con la V2 se ven como
   tres incidentes (WAN 02, FAFNIR y Hive), más el SMART de sda como hallazgo, que en la V1 iba escondido en Host.
@@ -446,5 +447,13 @@ quadrantChart
 
 ## Pendiente para Gate 1
 - ADR-0015 con la secuencia tablet → Nornas → Mimir y el presupuesto de carga: [propuesta](../00-project/adr/ADR-0015-historia-hlidskjalf.md).
-- Estrategia de escala: viewport de 1920 frente a CSS a 1280 con `devicePixelRatio` 1,5.
+- Estrategia de escala: `zoom` CSS sobre la raíz, comprobado en la tablet ([sistema visual](../02-design/hlidskjalf-v2-sistema-visual.md)).
 - Contratos JSON del resumen v2 y de la historia, y delta del threat model (fila T6).
+
+## Revisiones
+
+> **Revisión 2026-12-06 (0.2.0) — lectura a distancia.** La tablet tiene 207 ppp reales y unas 11″. Con la maqueta a
+> tamaño nativo, a 3 m solo se distinguen los colores y el reloj: el estado global (22 px) se lee a unos 1,4 m y los
+> metadatos (14 px) a 0,9 m. Jeremi decidió mantener la maqueta fiel. A 3 m el estado y la gravedad se leen por color
+> (separador de la cabecera y tintes de los incidentes); a 1 m, el detalle. Ningún texto baja de 12 px. Cálculo y
+> decisión en el [sistema visual](../02-design/hlidskjalf-v2-sistema-visual.md), sección 2.
