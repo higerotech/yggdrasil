@@ -55,5 +55,8 @@ if [ "$inicio" = 1 ]; then
 fi
 
 echo "== abrir el tablero"
-adb_ shell am start -S -n "$PAQUETE/.Tablero" >/dev/null   # -S: arranque limpio, recarga la URL
+# Sin -S (forzar la parada): en Android 16, parar a la fuerza la pantalla de inicio y relanzarla deja
+# el renderer del WebView rechazado («process is bad») y el tablero en negro (2026-12-06). La acción
+# propia hace que el intent llegue siempre a onNewIntent(), que relee files/url y recarga.
+adb_ shell am start -a "$PAQUETE.RECARGAR" -n "$PAQUETE/.Tablero" >/dev/null
 echo "listo"

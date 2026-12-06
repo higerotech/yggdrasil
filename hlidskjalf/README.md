@@ -93,6 +93,29 @@ ssh jalcala@midgard \
 - Para actualizar solo el APK y conservar la URL: `bash hlidskjalf/instalar.sh </dev/null`.
 - **Salir del kiosco**: cinco toques seguidos en la esquina superior izquierda abren los Ajustes.
   Desde ahí, *Aplicaciones → Pantalla de inicio* devuelve el lanzador de siempre.
+- **Recargar el tablero** (por ejemplo, tras un despliegue, para no esperar la recarga de 6 h):
+
+  ```sh
+  adb shell am start -a com.higerotech.hlidskjalf.RECARGAR -n com.higerotech.hlidskjalf/.Tablero
+  ```
+
+  **Nunca con `am start -S` ni `am force-stop`.** En Android 16, parar a la fuerza la app que hace de
+  pantalla de inicio y relanzarla deja el renderer del WebView rechazado y el tablero en negro. Se
+  comprobó el 2026-12-06. `adb install -r` no lo provoca.
+
+### Tablero en negro
+
+En el logcat sale `ActivityManager: Unable to launch app com.higerotech.hlidskjalf/... process is bad`, y DevTools
+no responde. Se arregla sin reiniciar la tablet, que además apagaría la depuración inalámbrica:
+
+```sh
+for p in com.higerotech.hlidskjalf \
+         com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 \
+         com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:1; do
+  adb shell cmd activity clear-bad-process "$p" </dev/null
+done
+adb shell am start -a com.higerotech.hlidskjalf.RECARGAR -n com.higerotech.hlidskjalf/.Tablero
+```
 
 Si midgard no tiene aún el token (instalaciones anteriores a la 0.5.9), se crea dentro de midgard,
 sin que pase por la pantalla ni por argumentos, y se recrea Nornas:
