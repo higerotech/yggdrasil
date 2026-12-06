@@ -411,6 +411,20 @@ test("tablero: la batería de la tablet, también cuando dice que carga y no car
     assert.deepEqual(tablero.vistaBateria(0.16, true, false), { nivel: "aviso", texto: "Tablet al 16 %" });
 });
 
+test("tablero: la batería que da la app cuando el WebView no tiene getBattery (http, Chrome 103+)", () => {
+    assert.deepEqual(tablero.leerBateriaAndroid('{"nivel":0.46,"cargando":true,"enchufe":"ac"}'), { nivel: 0.46, cargando: true });
+    assert.deepEqual(tablero.leerBateriaAndroid('{"nivel":0.15,"cargando":false,"enchufe":"no"}'), { nivel: 0.15, cargando: false });
+    assert.deepEqual(tablero.leerBateriaAndroid('{"nivel":1,"cargando":true}'), { nivel: 1, cargando: true }, "sin enchufe: vale");
+    assert.equal(tablero.leerBateriaAndroid(""), null, "sin dato (la app no pudo leer la batería)");
+    assert.equal(tablero.leerBateriaAndroid("no es json"), null);
+    assert.equal(tablero.leerBateriaAndroid("null"), null);
+    assert.equal(tablero.leerBateriaAndroid('{"nivel":46,"cargando":true}'), null, "nivel en %, no en tanto por uno: no se pinta");
+    assert.equal(tablero.leerBateriaAndroid('{"nivel":-0.1,"cargando":true}'), null);
+    assert.equal(tablero.leerBateriaAndroid('{"nivel":"0.5","cargando":true}'), null, "nivel como texto: no");
+    assert.equal(tablero.leerBateriaAndroid('{"nivel":0.5,"cargando":"true"}'), null, "cargando como texto: no");
+    assert.equal(tablero.leerBateriaAndroid('{"nivel":0.5}'), null, "sin cargando: no");
+});
+
 test("tablero: el texto del servidor se escapa (una anotación no puede inyectar HTML)", () => {
     const html = tablero.vistaAlertas([{ nombre: "<img src=x onerror=alert(1)>", severidad: "warning", resumen: "NAS <b>lleno</b>", desde: "2026-10-16T10:00:00Z" }], AHORA, true);
     assert.ok(!html.includes("<img"));

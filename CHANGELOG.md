@@ -11,6 +11,16 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Añadido
 
+- **El aviso de batería de Hlidskjalf funciona en la tablet nueva** (T11620-6, Android 16, WebView Chromium 140).
+  Desde la 103, Chromium solo da `navigator.getBattery` a páginas seguras, y el tablero se sirve por http en la LAN:
+  el aviso no salía nunca.
+  - **La app** expone la batería de Android a la página: `Bateria.java`, `window.HlidskjalfBateria.estado()`. Solo
+    lectura, sin permisos nuevos.
+  - **La página** la consulta cada minuto cuando no tiene `getBattery`, y descarta lo que no sea un nivel entre 0 y 1
+    con un `cargando` booleano (`leerBateriaAndroid`, con pruebas).
+  - **Despliegue:** hace falta la app nueva en la tablet (`instalar.sh`) y la página nueva en midgard (flujo de
+    Nornas, con la versión).
+
 - **nidavellir se apaga en orden durante un apagón, y midgard lo despierta al volver la luz** (ADR-0014 1.1.0,
   fase 2; decisión de Jeremi del 2026-12-06). Así la batería del UPS dura más para midgard y la red.
   - **`yggdrasil-corriente.sh`** corre en los dos hosts, cada 30 s (`yggdrasil-corriente.timer`). Cada uno deduce el

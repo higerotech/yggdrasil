@@ -22,7 +22,8 @@ tablet (WebView) ──GET /hlidskjalf/──────────▶ Nornas 
 La cabecera resume el peor estado. Si la tablet pierde la conexión, la cabecera pasa a rojo y, al
 minuto, los datos se atenúan: nunca enseña en verde algo que no sabe. También avisa de la batería de
 la tablet si no carga, si baja con el cable puesto (el USB de un PC no le da corriente suficiente) o
-si queda por debajo del 20 %.
+si queda por debajo del 20 %. La batería la lee de `navigator.getBattery` y, si el WebView no la da,
+de la app (`window.HlidskjalfBateria.estado()`, ver [Tablet](#tablet)).
 
 Nada se pierde sin avisar. Si Host no cabe en el alto que le dejan las alertas, el navegador lo
 aprieta por pasos: primero junta los discos y volúmenes sanos en una fila «En orden» con su cifra,
@@ -50,6 +51,15 @@ aunque esté enchufada.
 
 El WebView es Chromium 81: nada de `gap` en flexbox (llegó en la 84), ni sintaxis o APIs
 posteriores a 2020. `tablero.js` es ES2017 sin dependencias.
+
+Desde el 2026-12-06 hay también una tablet T11620-6 (Android 16, WebView Chromium 140, 1280×800 con
+`devicePixelRatio` 1,5), instalada por adb inalámbrico. En ella `navigator.getBattery` no existe:
+desde la 103, Chromium solo la da a páginas seguras, y el tablero se sirve por http en la LAN. Por eso
+la app expone la batería de Android a la página (`Bateria.java`, `HlidskjalfBateria.estado()`, que
+devuelve `{"nivel":0.46,"cargando":true,"enchufe":"ac"}`), y la página la consulta cada minuto
+cuando no tiene `getBattery`. Solo lectura, y el WebView no sale del origen del tablero. Para que el
+aviso funcione hacen falta las dos piezas: la app nueva en la tablet y la página nueva en midgard
+(llega con la versión siguiente de Nornas).
 
 ## Compilar
 
