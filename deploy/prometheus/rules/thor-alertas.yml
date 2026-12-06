@@ -306,10 +306,17 @@ groups:
       # nidavellir): sin canarios y con testigo, se fue la luz. Sin testigo no se concluye nada: un switch
       # caído también deja mudos a los canarios. Dos pasadas de Thor seguidas (`for: 1m`) para no avisar
       # por un ping perdido.
+      # Ya disparada, se mantiene aunque el testigo calle después, y solo se resuelve cuando responde un
+      # canario. En la fase 2, nidavellir (el testigo de midgard) se apaga a los 5 min de apagón: sin este
+      # enganche, la alerta se resolvería en pleno apagón. Solo engancha la alerta disparada (`firing`), no
+      # la pendiente: un switch que cae junto con los canarios sigue sin concluir nada.
       - alert: CorrienteCaida
         expr: >-
           max without (canario) (yggdrasil_corriente_canario_up) == 0
-          and on (job, instance) yggdrasil_corriente_testigo_up == 1
+          and on (job, instance) (
+            yggdrasil_corriente_testigo_up == 1
+            or on (job, instance) ALERTS{alertname="CorrienteCaida", alertstate="firing"}
+          )
         for: 1m
         labels:
           severity: critical
@@ -337,8 +344,12 @@ groups:
             Comprobar que sigue enchufado a la pared, con su IP reservada en dnsmasq y conectado al wifi
             (`THOR_CORRIENTE_CANARIOS` en /etc/default/yggdrasil-thor).
 
+      # Durante un apagón ya avisado, el testigo mudo es lo esperado (nidavellir apagado por la fase 2). Tras
+      # la vuelta de la luz el reloj empieza de cero: si el Wake-on-LAN falla, avisa a los 15 min.
       - alert: CorrienteTestigoCaido
-        expr: yggdrasil_corriente_testigo_up == 0
+        expr: >-
+          yggdrasil_corriente_testigo_up == 0
+          unless on (job, instance) ALERTS{alertname="CorrienteCaida", alertstate="firing"}
         for: 15m
         labels:
           severity: warning
