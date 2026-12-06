@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 05-deployment
-* **Versión:** 1.1.0
+* **Versión:** 1.2.0
 * **ID:** ADR-0014
 * **Supersede / Superseded-by:** — (completa la ADR-0011, que asumía «midgard no tiene UPS»)
 * **Controles OWASP afectados:** A05 (sin puertos ni contenedores nuevos; las IP de los equipos van en la configuración del host, no en el repositorio público), A09 (cada apagón queda en Mimir y avisa por ntfy)
@@ -30,6 +30,7 @@ cada una solo se activa cuando la anterior lleva un tiempo sin falsos avisos.
    - los **canarios** (`THOR_CORRIENTE_CANARIOS`): equipos enchufados a la **pared**, fuera de cualquier UPS.
      Al principio, dos enchufes inteligentes sin carga en enchufes distintos;
    - el **testigo** (`THOR_CORRIENTE_TESTIGO`): el punto de acceso, que va en el UPS y por el que pasan los canarios.
+     Desde la 1.2.0, el testigo de cada host es el otro host (ver [Revisión 1.2.0](#revisión-2026-12-06-120-el-archer-pasa-a-canario-y-los-hosts-son-testigos-cruzados)).
 
    **Ningún canario responde y el testigo sí: se fue la luz** (`CorrienteCaida`, crítica, tras dos pasadas). Si el
    testigo tampoco responde no se concluye nada, porque un punto de acceso caído también deja mudos a los canarios.
@@ -59,6 +60,43 @@ cada una solo se activa cuando la anterior lleva un tiempo sin falsos avisos.
    salida; un UPS sin datos no lo admite. Requisito: «Restore on AC Power Loss = Power On» en la BIOS de los dos
    hosts (la de midgard volvió a valores de fábrica al cambiar la pila del CMOS el 2026-12-05).
 
+## Revisión 2026-12-06 (1.2.0): el Archer pasa a canario y los hosts son testigos cruzados
+Los enchufes inteligentes aún no están, y Jeremi enchufó el Archer C80 a la **pared**. Ya no puede ser testigo,
+porque se apaga con la luz, así que pasa a ser el **único canario** hasta que lleguen los enchufes. Va por cable al
+switch, así que no depende del wifi. Su IP queda reservada en dnsmasq.
+
+Cada host usa al otro como testigo:
+
+| Dónde | Canarios | Testigo |
+|---|---|---|
+| Thor y `yggdrasil-corriente` en midgard | el Archer | nidavellir |
+| `yggdrasil-corriente` en nidavellir | el Archer | midgard |
+
+Los dos hosts van en el UPS y llegan al Archer por el mismo switch. Si el testigo calla, lo que falla es ese camino,
+así que la regla de siempre se mantiene: sin testigo no se concluye nada.
+
+Se instaló en los dos hosts el 2026-12-06, en modo `observar`. Consecuencias de esta revisión:
+
+- **Un solo canario.** Si el Archer se reinicia o se cuelga más de dos pasadas de Thor, salta un `CorrienteCaida`
+  falso. `CorrienteCanarioMudo` no puede avisar, porque necesita otro canario que responda. Con el modo `observar`
+  el coste es solo un aviso. En `actuar`, los 5 min de `CORRIENTE_APAGAR_TRAS_S` cubren un reinicio normal, pero no
+  un cuelgue. **No se recomienda pasar a `actuar` con un solo canario.**
+- **Sin wifi durante un apagón.** Con el Archer en la pared, el apagón deja sin wifi a toda la casa, Hlidskjalf
+  incluido. midgard, nidavellir, el switch y los módems siguen en el UPS: la red cableada y la salida a internet
+  aguantan, y el aviso de ntfy llega al móvil por datos.
+- **El testigo de midgard se apaga en la fase 2.** En `actuar`, nidavellir se apaga a los 5 min de apagón. Desde ese
+  momento midgard ve a su testigo mudo, y pasa esto:
+  - `CorrienteCaida` se resuelve en pleno apagón y ntfy avisa de que se resolvió.
+  - A los 15 min salta `CorrienteTestigoCaido`.
+  - El despertar no se ve afectado: midgard da la luz por vuelta en cuanto el canario responde, y para eso no
+    necesita testigo.
+
+  Antes de `actuar` hay que resolverlo de una de dos formas: que `CorrienteCaida` se mantenga mientras está
+  disparada aunque el testigo calle, o que midgard tenga un testigo que no se apague. **Queda pendiente.**
+
+Al llegar los enchufes, pasan a ser los canarios. Habrá que decidir entonces si el Archer vuelve al UPS como testigo,
+y con él el wifi durante los apagones.
+
 ## Alternativas descartadas
 | Alternativa | Por qué no |
 |---|---|
@@ -66,14 +104,14 @@ cada una solo se activa cuando la anterior lleva un tiempo sin falsos avisos.
 | Cambiar ya a un UPS con USB HID (Back-UPS BX/BR, driver `usbhid-ups`) | Es la solución limpia, con carga y autonomía reales, pero supone una compra. Queda para cuando toque renovar el UPS; entonces esta ADR se reemplaza |
 | El NAS como canario | Va en el otro UPS: no se apaga con la luz |
 | Las cámaras como testigo | No están en la LAN de midgard; el punto de acceso sí, y es justo el camino de los canarios |
-| Un solo canario | Un enchufe que se cuelga o se desconecta daría un apagón falso; en la fase 2, apagaría nidavellir sin motivo |
+| Un solo canario | Un enchufe que se cuelga o se desconecta daría un apagón falso; en la fase 2, apagaría nidavellir sin motivo. Desde la 1.2.0 se acepta de forma temporal (el Archer), y solo en modo `observar` |
 | midgard apaga a nidavellir por SSH (clave con `command=` forzado) | Una clave más que proteger y un acoplamiento entre hosts para algo que nidavellir puede decidir solo, viendo los mismos canarios |
 | Apagar desde una alerta de Mimir (webhook de Gjallarhorn) | El apagado dependería de Prometheus, Alertmanager, Nornas y la red de contenedores, justo cuando falla la luz |
 | midgard se apaga en orden y se despierta con `rtcwake` | Depende de que la BIOS admita despertar desde S5 por RTC y de una pila que aún se está probando. Más piezas para el mismo resultado que dejar que el UPS se vacíe |
 
 ## Consecuencias
-- Hay que comprar dos enchufes inteligentes (p. ej. Tapo P100), reservarles IP en dnsmasq y reservar también la del
-  punto de acceso, que hoy tiene una concedida que puede cambiar.
+- Hay que comprar dos enchufes inteligentes (p. ej. Tapo P100) y reservarles IP en dnsmasq. La del punto de acceso
+  quedó reservada el 2026-12-06.
 - Sin canarios ni testigo configurados, Thor no publica nada y las reglas no avisan: la versión se puede desplegar
   antes de tener los enchufes.
 - Un apagón que tumba la central del proveedor deja la casa sin internet: `CorrienteCaida` se evalúa en midgard,

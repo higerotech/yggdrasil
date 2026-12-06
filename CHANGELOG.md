@@ -15,6 +15,14 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   (Chromium 81) se retira y deja de probarse (ADR-0007 1.2.0, decisión de Jeremi del 2026-12-06, HIG-220). La app
   mantiene `minSdk` 25. El README de Hlidskjalf y el diagrama de despliegue (`deployment.md` 0.2.1) describen la
   tablet nueva.
+- **Detector de apagones: el Archer C80 pasa a canario y cada host es el testigo del otro** (ADR-0014 1.2.0).
+  Jeremi lo enchufó a la pared mientras llegan los enchufes inteligentes. Se configuró a mano en los dos hosts el
+  2026-12-06, en modo `observar`, con su IP reservada en dnsmasq.
+  - Las alertas `CorrienteCaida` y `CorrienteTestigoCaido` ya no nombran al punto de acceso, sino al testigo. El
+    README de `deploy/cd` describe la configuración nueva.
+  - Con un solo canario, un reinicio del Archer da un `CorrienteCaida` falso.
+  - Antes de pasar a `actuar` quedan dos cosas: un segundo canario, y que `CorrienteCaida` no se resuelva cuando
+    nidavellir, testigo de midgard, se apaga en pleno apagón.
 
 ### Corregido
 
