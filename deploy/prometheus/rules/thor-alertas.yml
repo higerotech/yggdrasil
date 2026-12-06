@@ -302,9 +302,10 @@ groups:
 
       # --- Corriente de la red (ADR-0014) --------------------------------------------------------
       # El UPS de los dos hosts no tiene puerto de datos. Thor hace ping a equipos enchufados a la pared
-      # (canarios) y a uno en el UPS por el que pasan (testigo, el punto de acceso): sin canarios y con
-      # testigo, se fue la luz. Sin testigo no se concluye nada: un punto de acceso caído también deja
-      # mudos a los canarios. Dos pasadas de Thor seguidas (`for: 1m`) para no avisar por un ping perdido.
+      # (canarios) y a uno en el UPS que llega a ellos por el mismo camino (testigo; desde la ADR-0014 1.2.0,
+      # nidavellir): sin canarios y con testigo, se fue la luz. Sin testigo no se concluye nada: un switch
+      # caído también deja mudos a los canarios. Dos pasadas de Thor seguidas (`for: 1m`) para no avisar
+      # por un ping perdido.
       - alert: CorrienteCaida
         expr: >-
           max without (canario) (yggdrasil_corriente_canario_up) == 0
@@ -316,7 +317,7 @@ groups:
         annotations:
           resumen: "Se fue la luz: midgard, nidavellir y la red van con el UPS"
           descripcion: >-
-            No responde ningún equipo enchufado a la pared y el punto de acceso sí. El UPS aguanta del
+            No responde ningún equipo enchufado a la pared y el testigo, en el UPS, sí. El UPS aguanta del
             orden de 10 a 20 min con la carga actual. Si la luz no vuelve, apagar nidavellir en orden
             para alargar la batería: `ssh nidavellir.casa.lan sudo poweroff`.
 
@@ -343,10 +344,10 @@ groups:
           severity: warning
           servicio: corriente
         annotations:
-          resumen: "El punto de acceso no responde: sin wifi en casa y el detector de apagones ciego"
+          resumen: "El testigo de corriente no responde: el detector de apagones está ciego"
           descripcion: >-
-            Mientras no responda, CorrienteCaida no puede avisar. Revisar el punto de acceso y su IP
-            reservada (`THOR_CORRIENTE_TESTIGO` en /etc/default/yggdrasil-thor).
+            Mientras no responda, CorrienteCaida no puede avisar. Revisar el equipo de
+            `THOR_CORRIENTE_TESTIGO` (/etc/default/yggdrasil-thor) y el camino hasta él.
 
       # --- Thor mismo --------------------------------------------------------------------------
       # En otro host, sin métricas casi siempre es el host: colgado, apagado o sin red.

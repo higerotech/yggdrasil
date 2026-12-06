@@ -554,7 +554,7 @@ tests:
               descripcion: "Revisar `docker ps -a --filter name=transmission` y `docker logs transmission`."
 
   # --- Corriente de la red (ADR-0014) ---
-  - name: apagón - los canarios de la pared callan y el punto de acceso sigue
+  - name: apagón - los canarios de la pared callan y el testigo sigue
     interval: 1m
     input_series:
       - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="enchufe-sala"}'
@@ -573,7 +573,7 @@ tests:
           - exp_labels: {severity: critical, servicio: corriente, job: thor, instance: "thor:9471"}
             exp_annotations:
               resumen: "Se fue la luz: midgard, nidavellir y la red van con el UPS"
-              descripcion: "No responde ningún equipo enchufado a la pared y el punto de acceso sí. El UPS aguanta del orden de 10 a 20 min con la carga actual. Si la luz no vuelve, apagar nidavellir en orden para alargar la batería: `ssh nidavellir.casa.lan sudo poweroff`."
+              descripcion: "No responde ningún equipo enchufado a la pared y el testigo, en el UPS, sí. El UPS aguanta del orden de 10 a 20 min con la carga actual. Si la luz no vuelve, apagar nidavellir en orden para alargar la batería: `ssh nidavellir.casa.lan sudo poweroff`."
       - eval_time: 16m
         alertname: CorrienteCaida
         exp_alerts: []          # vuelve la luz
@@ -581,7 +581,7 @@ tests:
         alertname: CorrienteCanarioMudo
         exp_alerts: []          # todos mudos a la vez es el apagón, no un canario roto
 
-  - name: sin testigo no se concluye nada - el punto de acceso caído calla a los canarios
+  - name: sin testigo no se concluye nada - un switch caído calla a los canarios y al testigo
     interval: 1m
     input_series:
       - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="enchufe-sala"}'
@@ -600,8 +600,8 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: corriente, job: thor, instance: "thor:9471"}
             exp_annotations:
-              resumen: "El punto de acceso no responde: sin wifi en casa y el detector de apagones ciego"
-              descripcion: "Mientras no responda, CorrienteCaida no puede avisar. Revisar el punto de acceso y su IP reservada (`THOR_CORRIENTE_TESTIGO` en /etc/default/yggdrasil-thor)."
+              resumen: "El testigo de corriente no responde: el detector de apagones está ciego"
+              descripcion: "Mientras no responda, CorrienteCaida no puede avisar. Revisar el equipo de `THOR_CORRIENTE_TESTIGO` (/etc/default/yggdrasil-thor) y el camino hasta él."
 
   - name: un canario mudo mientras el otro responde
     interval: 1m

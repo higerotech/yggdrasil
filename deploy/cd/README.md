@@ -254,7 +254,7 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_arranque_timestamp_seconds` | cuándo arrancó el host (`btime` de `/proc/stat`) |
 | `yggdrasil_cpu_temperatura_celsius` | temperatura del procesador (`k10temp` o `coretemp`); sin sensor, no se publica |
 | `yggdrasil_corriente_canario_up{canario}` | 1 si responde a ping un equipo enchufado a la pared, fuera del UPS (`THOR_CORRIENTE_CANARIOS`, ADR-0014); sin canarios, no se publica |
-| `yggdrasil_corriente_testigo_up` | 1 si responde el equipo en el UPS por el que pasan los canarios, el punto de acceso (`THOR_CORRIENTE_TESTIGO`) |
+| `yggdrasil_corriente_testigo_up` | 1 si responde el testigo, un equipo en el UPS al que se llega por el mismo camino que a los canarios (`THOR_CORRIENTE_TESTIGO`; desde la ADR-0014 1.2.0, nidavellir) |
 | `yggdrasil_thor_timestamp_seconds` | última recolección |
 
 Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy):
@@ -280,7 +280,7 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy):
 | `ContenedorCaido` | un contenedor con política de reinicio murió durante este arranque y lleva 10 min sin volver |
 | `CorrienteCaida` | ningún canario responde y el testigo sí, dos pasadas (crítica): se fue la luz y todo va con el UPS (ADR-0014) |
 | `CorrienteCanarioMudo` | un canario no responde mientras otro sí, 30 min: el detector pierde una señal |
-| `CorrienteTestigoCaido` | el punto de acceso no responde, 15 min: sin él, `CorrienteCaida` no puede concluir nada |
+| `CorrienteTestigoCaido` | el testigo no responde, 15 min: sin él, `CorrienteCaida` no puede concluir nada |
 | `ThorSinMetricas` | Mimir no recibe métricas frescas de Thor, 5 min; en otro host, que está colgado, apagado o sin red |
 
 ### Configuración del host
@@ -309,17 +309,21 @@ THOR_ANDVARI="andvari-openbao"
 pinta cada disco con su tipo (HDD o SSD), `/srv/rapido` como «SSD» y una fila por respaldo.
 
 **Apagones (ADR-0014).** El UPS de los dos hosts no tiene puerto de datos, así que Thor deduce el apagón con
-ping. Solo en midgard, y con IP reservadas en dnsmasq para los tres equipos (una concedida puede cambiar):
+ping. Solo en midgard, y con IP reservadas en dnsmasq para los canarios (una concedida puede cambiar):
 
 ```sh
 # añadido al /etc/default/yggdrasil-thor de midgard
 THOR_CORRIENTE_CANARIOS="enchufe-sala=<ip> enchufe-cocina=<ip>"   # enchufados a la PARED, fuera de todo UPS
-THOR_CORRIENTE_TESTIGO="<ip del punto de acceso>"                  # en el UPS: los canarios pasan por él
+THOR_CORRIENTE_TESTIGO="<ip de nidavellir>"                        # en el UPS, por el mismo camino que los canarios
 ```
 
-Los canarios deben estar en enchufes distintos, sin nada conectado, y el testigo debe ser su camino hasta
-midgard: si el testigo no responde, `CorrienteCaida` no concluye nada. Sin estas variables, Thor no publica nada
-de esto.
+Los canarios deben estar en enchufes distintos y sin nada conectado. El testigo va en el UPS, y midgard tiene que
+llegar a él por el mismo camino que a los canarios (el switch): si el testigo no responde, `CorrienteCaida` no
+concluye nada. Sin estas variables, Thor no publica nada de esto.
+
+Hasta que lleguen los enchufes, el único canario es el Archer C80, enchufado a la pared, y el testigo es nidavellir
+(ADR-0014 1.2.0). Con un solo canario, un reinicio del Archer da un `CorrienteCaida` falso, y `CorrienteCanarioMudo`
+no puede avisar.
 
 **La infraestructura de `/srv/infra`.** Sus contenedores no son del proyecto, y el vigía de servicios no los mira. Thor
 los vigila con estas dos variables:
@@ -535,8 +539,8 @@ no debe responder.
 
 El UPS de los dos hosts no tiene puerto de datos. `yggdrasil-corriente.timer` ejecuta cada 30 s
 `yggdrasil-corriente.sh` en los dos hosts. Cada uno deduce el apagón por su cuenta, como Thor: ningún canario
-(enchufado a la pared) responde y el testigo (el punto de acceso, en el UPS) sí. Lo que hace cada uno depende de
-su `/etc/default/yggdrasil-corriente`:
+(enchufado a la pared) responde y el testigo (en el UPS) sí. El testigo de cada host es el otro host (ADR-0014
+1.2.0). Lo que hace cada uno depende de su `/etc/default/yggdrasil-corriente`:
 
 | Host | Papel | Variables |
 |---|---|---|
@@ -556,12 +560,15 @@ su `/etc/default/yggdrasil-corriente`:
 journalctl -u yggdrasil-corriente --since -7d | grep -E 'apagón|apagaría|despertaría|vuelve la luz'
 ```
 
-Pasar a `CORRIENTE_MODO=actuar` es decisión de Jeremi, cuando la fase 1 lleve un tiempo sin falsos avisos.
+Pasar a `CORRIENTE_MODO=actuar` es decisión de Jeremi, cuando la fase 1 lleve un tiempo sin falsos avisos. Antes
+quedan dos cosas pendientes (ADR-0014 1.2.0):
+- Un segundo canario.
+- Que `CorrienteCaida` siga disparada cuando nidavellir, testigo de midgard, se apaga en pleno apagón.
 
 ```sh
-# /etc/default/yggdrasil-corriente (root, 600), en los dos hosts; los canarios y el testigo, los mismos que Thor
+# /etc/default/yggdrasil-corriente (root, 600), en los dos hosts; los mismos canarios que Thor
 CORRIENTE_CANARIOS="enchufe-sala=<ip> enchufe-cocina=<ip>"
-CORRIENTE_TESTIGO="<ip del punto de acceso>"
+CORRIENTE_TESTIGO="<ip del otro host>"           # midgard: nidavellir; nidavellir: midgard
 CORRIENTE_MODO=observar
 # solo en nidavellir
 CORRIENTE_APAGAR_TRAS_S=300
