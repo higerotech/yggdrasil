@@ -9,6 +9,43 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.32] - 2026-12-06
+
+**El detector de apagones usa el Archer como canario y no da la luz por vuelta cuando se apaga nidavellir;
+Hlidskjalf apunta solo a la tablet nueva.** Las alertas de corriente cambian en Prometheus. La configuración de los
+hosts ya se hizo a mano y la versión no la toca.
+
+### Cambiado
+
+- **Hlidskjalf apunta solo a la tablet T11620-6** (Android 16, WebView Chromium 140, 1920×1200). La Galaxy Tab 2
+  (Chromium 81) se retira y deja de probarse (ADR-0007 1.2.0, decisión de Jeremi del 2026-12-06, HIG-220). La app
+  mantiene `minSdk` 25. El README de Hlidskjalf y el diagrama de despliegue (`deployment.md` 0.2.1) describen la
+  tablet nueva.
+- **Detector de apagones: el Archer C80 pasa a canario y cada host es el testigo del otro** (ADR-0014 1.2.0).
+  Jeremi lo enchufó a la pared mientras llegan los enchufes inteligentes. Se configuró a mano en los dos hosts el
+  2026-12-06, en modo `observar`, con su IP reservada en dnsmasq.
+  - Las alertas `CorrienteCaida` y `CorrienteTestigoCaido` ya no nombran al punto de acceso, sino al testigo. El
+    README de `deploy/cd` describe la configuración nueva.
+  - Con un solo canario, un reinicio del Archer da un `CorrienteCaida` falso.
+  - Antes de pasar a `actuar` conviene tener un segundo canario.
+
+### Corregido
+
+- **Instalar Hlidskjalf o la vista previa dejaba el tablero en negro en la tablet T11620-6** (Android 16).
+  `instalar.sh` y `vista-previa.sh` relanzaban la app con `am start -S`. Parar a la fuerza la app que hace de
+  pantalla de inicio y relanzarla deja el renderer del WebView rechazado («process is bad»): pasó dos veces el
+  2026-12-06.
+  - Ahora recargan con una acción propia (`com.higerotech.hlidskjalf.RECARGAR`), que siempre llega a
+    `onNewIntent()`. Ahí se relee `files/url`. `adb install -r` no provoca el fallo.
+  - El README explica cómo recuperar la pantalla sin reiniciar la tablet: `cmd activity clear-bad-process`.
+- **`CorrienteCaida` se habría resuelto en pleno apagón con la fase 2 en `actuar`** (ADR-0014 1.2.1). nidavellir,
+  testigo de midgard, se apaga a los 5 min de apagón. Con el testigo mudo, la alerta dejaba de cumplirse y ntfy
+  avisaba de que se había resuelto, aunque la luz seguía sin volver.
+  - Ahora, una vez disparada, `CorrienteCaida` sigue activa aunque el testigo calle, y solo se resuelve cuando responde
+    un canario. La alerta pendiente no engancha: un switch que cae a la vez que los canarios sigue sin concluir nada.
+  - `CorrienteTestigoCaido` calla durante un `CorrienteCaida` y cuenta sus 15 min desde la vuelta de la luz.
+  - Dos pruebas nuevas en `thor-alertas.test.yml`; con la regla anterior fallan.
+
 ## [0.5.31] - 2026-12-06
 
 **nidavellir se apaga en un apagón y vuelve con Wake-on-LAN; el aviso de batería de Hlidskjalf funciona en la tablet
@@ -1132,7 +1169,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.31...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...HEAD
+[0.5.32]: https://github.com/higerotech/yggdrasil/compare/v0.5.31...v0.5.32
 [0.5.31]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...v0.5.31
 [0.5.30]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...v0.5.30
 [0.5.29]: https://github.com/higerotech/yggdrasil/compare/v0.5.28...v0.5.29

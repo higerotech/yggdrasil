@@ -44,16 +44,18 @@ igual si la columna izquierda no da para Respaldos.
 
 ## Tablet
 
-Samsung Galaxy Tab 2 10.1 3G (GT-P5100, `espresso3g`), LineageOS 14.1 no oficial (Android 7.1.2,
-API 25), 1280×800 a 160 dpi, WebView Chromium 81, sin servicios de Google. Llega a midgard por la
-Wi-Fi de casa. **Necesita su cargador de pared** (5 V / 2 A): con un puerto USB de PC se descarga
-aunque esté enchufada.
+**Tablet T11620-6**, la única que se soporta desde el 2026-12-06 (ADR-0007 1.2.0):
+- Android 16 (API 36) y WebView Chromium 140.
+- Pantalla de 1920×1200 a 240 dpi: la página ve 1280×800 px CSS con `devicePixelRatio` 1,5.
+- Llega a midgard por la Wi-Fi de casa, con su cargador de pared.
+- Se instala por adb inalámbrico (*Opciones de desarrollador → Depuración inalámbrica*). Esa opción se apaga al
+  reiniciar la tablet y el puerto cambia cada vez que se activa.
 
-El WebView es Chromium 81: nada de `gap` en flexbox (llegó en la 84), ni sintaxis o APIs
-posteriores a 2020. `tablero.js` es ES2017 sin dependencias.
+La app sigue con `minSdk` 25. La Galaxy Tab 2 10.1 (GT-P5100, Android 7.1.2, WebView Chromium 81) **se retiró**
+y ya no se prueba en ella. El código de la V1 sigue siendo ES2017, pero lo nuevo puede usar CSS y JavaScript
+de Chromium 140.
 
-Desde el 2026-12-06 hay también una tablet T11620-6 (Android 16, WebView Chromium 140, 1280×800 con
-`devicePixelRatio` 1,5), instalada por adb inalámbrico. En ella `navigator.getBattery` no existe:
+En esta tablet `navigator.getBattery` no existe:
 desde la 103, Chromium solo la da a páginas seguras, y el tablero se sirve por http en la LAN. Por eso
 la app expone la batería de Android a la página (`Bateria.java`, `HlidskjalfBateria.estado()`, que
 devuelve `{"nivel":0.46,"cargando":true,"enchufe":"ac"}`), y la página la consulta cada minuto
@@ -93,6 +95,29 @@ ssh jalcala@midgard \
 - Para actualizar solo el APK y conservar la URL: `bash hlidskjalf/instalar.sh </dev/null`.
 - **Salir del kiosco**: cinco toques seguidos en la esquina superior izquierda abren los Ajustes.
   Desde ahí, *Aplicaciones → Pantalla de inicio* devuelve el lanzador de siempre.
+- **Recargar el tablero** (por ejemplo, tras un despliegue, para no esperar la recarga de 6 h):
+
+  ```sh
+  adb shell am start -a com.higerotech.hlidskjalf.RECARGAR -n com.higerotech.hlidskjalf/.Tablero
+  ```
+
+  **Nunca con `am start -S` ni `am force-stop`.** En Android 16, parar a la fuerza la app que hace de
+  pantalla de inicio y relanzarla deja el renderer del WebView rechazado y el tablero en negro. Se
+  comprobó el 2026-12-06. `adb install -r` no lo provoca.
+
+### Tablero en negro
+
+En el logcat sale `ActivityManager: Unable to launch app com.higerotech.hlidskjalf/... process is bad`, y DevTools
+no responde. Se arregla sin reiniciar la tablet, que además apagaría la depuración inalámbrica:
+
+```sh
+for p in com.higerotech.hlidskjalf \
+         com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 \
+         com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:1; do
+  adb shell cmd activity clear-bad-process "$p" </dev/null
+done
+adb shell am start -a com.higerotech.hlidskjalf.RECARGAR -n com.higerotech.hlidskjalf/.Tablero
+```
 
 Si midgard no tiene aún el token (instalaciones anteriores a la 0.5.9), se crea dentro de midgard,
 sin que pase por la pantalla ni por argumentos, y se recrea Nornas:

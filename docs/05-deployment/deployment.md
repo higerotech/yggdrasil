@@ -1,10 +1,10 @@
 # Despliegue — Yggdrasil en midgard
 
 * **Estado:** review
-* **Fecha:** 2026-10-19 (revisado el 2026-11-03: midgard despliega con el reconciliador, el túnel pasa a nidavellir)
+* **Fecha:** 2026-10-19 (revisado el 2026-11-03: midgard despliega con el reconciliador, el túnel pasa a nidavellir; el 2026-12-06: tablet T11620-6)
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 05-deployment
-* **Versión:** 0.2.0
+* **Versión:** 0.2.1
 * **Gate:** 4
 * **Entorno objetivo:** midgard (Ubuntu Server 24.04, i3-3240, 8 GB; router dual-WAN de la casa), un único entorno: no hay staging
 * **Estrategia de release:** GitFlow; cada merge en `main` lleva tag `vX.Y.Z` y despliega solo, por SHA, con healthcheck y rollback (ADR-0005). Releases pequeñas y frecuentes (27 tags entre el 2026-09-05 y el 2026-10-19)
@@ -59,7 +59,7 @@ C4Deployment
     Deployment_Node(nas, "NAS", "NFS /mnt/nas/respaldos") {
         ContainerDb(archivo, "yggdrasil-UTC.tar.gz", "14 archivos, 700/600", "Volumenes, deploy con .env, config del router")
     }
-    Deployment_Node(tablet, "Galaxy Tab 2 en la pared", "Android 7.1, WebView 81, Wi-Fi") {
+    Deployment_Node(tablet, "Tablet T11620-6 en la pared", "Android 16, WebView 140, Wi-Fi") {
         Container(hlidskjalf, "Hlidskjalf", "APK kiosco", "GET /hlidskjalf/ y /resumen con Bearer de lectura")
     }
     System_Ext(isp1, "Servitel (wan1)", "1000/1000 Mbps")

@@ -22,7 +22,8 @@ PUERTO=${PUERTO:-8099}
 ADB=${ADB:-adb}
 adb_() { "$ADB" "$@" </dev/null; }   # `adb shell` se come la entrada estándar
 sin_cr() { tr -d '\r '; }
-reiniciar() { adb_ shell am start -S -n "$PAQUETE/.Tablero" >/dev/null; }   # sin -S no relee files/url
+# Sin -S: ver instalar.sh. onNewIntent() relee files/url; la acción propia garantiza que llegue.
+reiniciar() { adb_ shell am start -a "$PAQUETE.RECARGAR" -n "$PAQUETE/.Tablero" >/dev/null; }
 # `run-as <paquete> test -f` sale con 1 aunque el fichero exista (LineageOS 14.1, 2026-10-25): la
 # comprobacion va siempre dentro de `sh -c`, como las demas llamadas con run-as.
 # La ruta del escenario la lee Python: en Git Bash, Python de Windows no entiende /c/...
