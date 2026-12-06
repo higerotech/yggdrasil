@@ -1,0 +1,199 @@
+# Hlidskjalf V2 — sistema visual: escala, legibilidad, tokens y retícula
+
+* **Estado:** review
+* **Fecha:** 2026-12-06
+* **Decisores:** Jeremi
+* **Fase AI-DLC:** 02-design
+* **Versión:** 0.1.0
+* **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
+* **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
+
+Convierte la maqueta `HLIDSKJALF.svg` (1920 × 1200, 2026-12-06, fuera del repo) en reglas que `tablero.css` pueda
+aplicar. Todas las medidas de este documento son **px de maqueta**.
+
+## 1. Escala: se maqueta en px de la maqueta y se aplica `zoom` a la raíz
+La tablet T11620-6 tiene 1920 × 1200 px físicos, y la página ve 1280 × 800 px CSS con `devicePixelRatio` 1,5.
+
+**Decisión.**
+
+```css
+html { zoom: calc(100vw / 1920px); }   /* 1 px de maqueta = 1 px físico en la tablet */
+```
+
+- La página sigue con `<meta name="viewport" content="width=device-width, initial-scale=1">`.
+- **No cambia `Tablero.java`**: no hacen falta `setUseWideViewPort` ni `setLoadWithOverviewMode`.
+
+**Comprobado en la tablet real** el 2026-12-06, con un elemento fuera de pantalla medido por DevTools y borrado
+después:
+
+| Medida | Resultado |
+|---|---|
+| WebView | Chromium 140, `innerWidth` 1280, `innerHeight` 800, `devicePixelRatio` 1,5 |
+| `CSS.supports("zoom", …)` y aritmética tipada `calc(100vw / 1920px)` | Las dos, sí |
+| Caja de 1920 px con `zoom` 2/3 | 1280 px CSS: ocupa el ancho exacto |
+| Línea de 1 px de maqueta | 0,667 px CSS = **1 px físico**, nítida |
+| Alto útil | 800 / (2/3) = 1200 px de maqueta |
+
+| Alternativa | Por qué no |
+|---|---|
+| `<meta viewport width=1920>` más `setUseWideViewPort` y `setLoadWithOverviewMode` | Ata el despliegue de la página al APK nuevo: con el APK actual, la página V2 se maquetaría a 1280 y se desbordaría. Además, la vista previa de escritorio no lo reproduce |
+| Maquetar en 1280 × 800 escalando a mano a 2/3 | El mismo tamaño físico, pero con medidas fraccionarias (1 px = 0,667) y sin poder medir contra la maqueta |
+
+Las dos alternativas dan **el mismo tamaño físico**. La escala no decide la legibilidad: la decide la maqueta.
+
+## 2. Legibilidad: a 3 m por color, a 1 m el detalle
+La pantalla tiene **207 ppp reales** (`dumpsys display`: xDpi 207,3; Android redondea la densidad a 240) y unas 11″:
+1 px de maqueta mide 0,12 mm.
+
+Distancias de lectura. «Se distingue» es el umbral de visión normal, con una letra de 5 minutos de arco; «se lee
+cómodo» es tres veces mayor. Altura de mayúscula de Inter ≈ 0,73 del cuerpo.
+
+| Elemento | Cuerpo | Altura de mayúscula | Se distingue hasta | Se lee cómodo a |
+|---|---|---|---|---|
+| Reloj | 48 px | ≈ 4,3 mm | ≈ 3,0 m | ≈ 1 m |
+| Cifra de KPI | 42 px | ≈ 3,8 mm | ≈ 2,6 m | ≈ 0,9 m |
+| Estado global | 20–22 px | ≈ 2,0 mm | ≈ 1,4 m | ≈ 0,5 m |
+| Metadatos | 14–15 px | ≈ 1,3 mm | ≈ 0,9 m | ≈ 0,3 m |
+| Etiquetas de sparkline | 11 px | ≈ 1,0 mm | ≈ 0,7 m | — |
+
+**Decisión de Jeremi (2026-12-06): maqueta fiel; a 3 m, el estado se lee por color.**
+- **A 3 m** se distinguen el separador de 3 px de la cabecera con el color del estado global, el tinte de cada
+  incidente (crítico o atención), los colores de las tiras y el reloj.
+- **A 1 m** se lee el detalle: el estado en texto, los incidentes y las cifras.
+- **Texto mínimo de 12 px** en toda la página. La maqueta tiene 29 textos de 10–11 px, sobre todo etiquetas de ejes
+  y de segmentos, que suben a 12 px.
+- El criterio de aceptación del PRD se corrige a esto (PRD 0.2.0).
+
+## 3. Tokens
+Variables CSS para `tablero.css`, con los nombres en español como en la V1. Son los colores de la maqueta, salvo dos
+de las tiras de segmentos que se ajustan tras validarlos (sección 4).
+
+### Superficies y líneas
+| Token | Valor | Uso |
+|---|---|---|
+| `--fondo` | `#090E15` | Fondo de la página |
+| `--tarjeta` | `#141C26` | Cabecera y tarjetas |
+| `--panel` | `#0D141D` | Paneles dentro de una tarjeta |
+| `--borde` | `#293442` | Borde de las tarjetas (1 px), separadores, pista de las barras de uso |
+| `--borde-fuerte` | `#344155` | Separador que tiene que verse más (uno en la maqueta) |
+
+### Texto
+| Token | Valor | Uso | Contraste sobre `--tarjeta` |
+|---|---|---|---|
+| `--texto` | `#EDF2F9` | Cifras, nombres, YGGDRASIL, reloj | 15,3:1 |
+| `--texto-2` | `#94A3B8` | Identificador, títulos de KPI, fecha, «Actualizado hace…» | 6,7:1 |
+| `--etiqueta` | `#A4B1C2` | Subtítulo de los KPI («Disponible», «Operativos») | 7,9:1 |
+| `--tenue` | `#8293A8` | Etiquetas de ejes («60 min», «Ahora») | 5,5:1 |
+| `--contador` | `#B8A98A` | Línea de contadores dentro de la pastilla de estado | 7,4:1 |
+
+### Estados (reservados: nunca se usan para series)
+| Token | Valor | Estado | Uso |
+|---|---|---|---|
+| `--ok` | `#4DD398` | SALUDABLE / OPERACIÓN NORMAL | Texto, punto, línea |
+| `--atencion` | `#EAB54A` | ATENCIÓN / DEGRADADA / hallazgo | Texto, punto, línea, separador |
+| `--critico` | `#F87171` | CRÍTICA / CAÍDA | Texto, punto, línea, separador |
+| `--nodato` | `#94A3B8` | SIN DATOS (texto) | Se escribe con el color del texto secundario: `#64748B` no llega a 4,5:1 |
+
+Atención y degradado comparten el ámbar, como en la maqueta, y se distinguen por el texto. Un cuarto color, naranja,
+empeoraría la separación para daltonismo.
+
+**Regla:** el estado nunca va solo por color. Siempre lleva texto («● DEGRADADA») o el valor con su unidad.
+
+### Tiras de segmentos
+| Token | Valor | Uso |
+|---|---|---|
+| `--seg-ok` | `#2A7A57` | Segmento sano (la maqueta usaba `#318A62`) |
+| `--seg-atencion` | `#EAB54A` | Segmento degradado |
+| `--seg-critico` | `#F87171` | Segmento caído o fallido |
+| `--seg-nodato` | `#293442` | Sin datos: un **hueco** del color del borde (la maqueta usaba `#64748B`) |
+
+### Datos, tintes e identidad
+| Token | Valor | Uso |
+|---|---|---|
+| `--dato` | `#83B6FD` | Series neutras: throughput, sparklines sin estado, puntos de medición |
+| `--tinte-critico` | `#281D24` | Fondo de un incidente crítico |
+| `--tinte-atencion` | `#28241B` | Fondo de un incidente de atención |
+| `--tinte-estado` | `#30271A` | Pastilla del estado global cuando está DEGRADADA (variante crítica: `--tinte-critico`) |
+| `--isotipo` | `#B4C7D9` | Trazo del isotipo: monocromo y fuera de la paleta de estados |
+
+### Forma y trazo
+| Token | Valor | Uso |
+|---|---|---|
+| `--radio` | 8 px | Tarjetas |
+| `--radio-2` | 5 px | Incidentes y pastilla de estado |
+| `--radio-barra` | 4 px | Barras de uso (9 px de alto) |
+| `--radio-seg` | 1–2 px | Segmentos de las tiras |
+| `--trazo` | 2 px | Sparklines (la maqueta usa 1,8–2,6) |
+| `--calle` | 24 px | Margen exterior y separación entre columnas |
+| `--separador` | 3 px | Borde inferior de la cabecera |
+
+### Tipografía (Inter variable, HIG-222)
+| Token | Cuerpo / peso | Uso |
+|---|---|---|
+| `--t-marca` | 34 px / 700, espaciado 2 | YGGDRASIL |
+| `--t-identificador` | 14 px / 500, espaciado 1 | HLIDSKJALF / OBSERVABILITY WALLBOARD |
+| `--t-estado` | 21 px / 600 | Estado global |
+| `--t-reloj` | 48 px / 600, `tabular-nums` | Hora |
+| `--t-kpi` | 42 px / 700, `tabular-nums` | Cifra de cada KPI |
+| `--t-valor` | 32 px / 700, `tabular-nums` | Cifras de las tarjetas WAN y de los hosts |
+| `--t-titulo` | 27 px / 700 | WAN 01, MIDGARD… |
+| `--t-seccion` | 17 px / 700, espaciado 1 | 01 / CONECTIVIDAD… |
+| `--t-meta` | 15 px / 400–500 | Metadatos, títulos de KPI, líneas de incidente |
+| `--t-minimo` | 12 px | Etiquetas de ejes y de segmentos: **ningún texto por debajo** |
+
+Todas las cifras van con `font-variant-numeric: tabular-nums`, para que un contador que cambia no mueva nada.
+
+## 4. Validación de color
+Con el validador de paletas del skill dataviz (`validate_palette.js`, modo oscuro, superficie `#141C26`, todos los
+pares) y el contraste WCAG calculado.
+
+| Conjunto | Resultado |
+|---|---|
+| Estados de texto y marcas (`--ok`, `--atencion`, `--critico`) | Peor par con visión normal: ΔE 17,8, aprobado. Crítico y ok: ΔE 6,7 en deuteranopia. Está en la banda que exige codificación secundaria, que es la regla de «estado siempre con texto» |
+| Tiras de la maqueta (`#318A62`, ámbar, rojo, `#64748B`) | **Suspende.** Rojo y verde: ΔE 3,5 en protanopia. Verde y gris: ΔE 11,8 con visión normal, así que un tramo sin datos parecía sano |
+| Tiras ajustadas (`#2A7A57`, ámbar, rojo, `#293442`) | **Aprueba.** Rojo y verde: ΔE 8,5 en protanopia; peor par con visión normal: ΔE 17,8. El hueco sin datos tiene contraste 1,4:1 a propósito: se lee como vacío, no como estado |
+| Texto (WCAG AA ≥ 4,5:1) | Todos los colores de texto aprueban sobre `#090E15`, `#141C26`, `#0D141D`, los dos tintes de incidente y la pastilla de estado. El peor es `--tenue` sobre la pastilla `#30271A`, con 4,7:1 (4,9:1 sobre el tinte de atención). `#64748B` no aprueba (3,6:1 sobre la tarjeta) y no se usa en texto |
+
+Las comprobaciones de «banda de luminosidad» y «croma mínimo» del validador son para paletas de series, y no se
+aplican a una paleta de estados con un gris a propósito.
+
+## 5. Retícula
+Medida en la maqueta. Margen exterior y calles de 24 px; ancho útil de 1872 px.
+
+| Bloque | x | y | Ancho × alto | Notas |
+|---|---|---|---|---|
+| Cabecera | 0 | 0 | 1920 × 88 | Separador de 3 px en y = 85. Pastilla de estado de 575 × 54 en x = 700 |
+| KPI (4) | 24 / 498 / 972 / 1446 | 108 | 450 × 132 | La especificación decía 130; vale la maqueta |
+| Título 01 / CONECTIVIDAD | 24 | ≈ 266 | — | Títulos de sección de 17 px, unos 16 px sobre su bloque |
+| WAN 01 / WAN 02 | 24 | 296 / 500 | 1086 × 188 | 16 px entre las dos |
+| Centro de incidentes | 1134 | 296 | 762 × 392 | Hasta 3 incidentes de 734 × 100 (x = 1148; y = 310, 421, 532), y debajo la línea de eventos |
+| Título 03 | 24 | ≈ 713 | — | |
+| MIDGARD / NIDAVELLIR / PROTECCIÓN DE DATOS | 24 / 656 / 1288 | 744 | 608 × 250 | Barras de uso de 300 × 9 |
+| 04 / ECOSISTEMA DE SERVICIOS | 24 | 1014 | 1872 × 162 | El título y el resumen van dentro de la tarjeta; deja 24 px abajo |
+
+```
+y=0    ┌──────────────────────────── CABECERA 1920×88 (separador 3 px) ────────────────────────────┐
+y=108  │ KPI 450×132 │ KPI 450×132 │ KPI 450×132 │ KPI 450×132 │
+y=296  │ WAN 01  1086×188                          │ CENTRO DE INCIDENTES 762×392 │
+y=500  │ WAN 02  1086×188                          │                              │
+y=744  │ MIDGARD 608×250 │ NIDAVELLIR 608×250 │ PROTECCIÓN DE DATOS 608×250 │
+y=1014 │ ECOSISTEMA DE SERVICIOS 1872×162                                         │
+y=1200 └──────────────────────────────────────────────────────────────────────────┘
+```
+
+**Reglas de estabilidad (RNF01):**
+- **Cada bloque tiene ancho y alto fijos.** El contenido se adapta al bloque, nunca al revés.
+- **Sin datos, el bloque enseña su esqueleto atenuado.** Las etiquetas se ven y las cifras se sustituyen por «—».
+  Nunca se pinta un verde.
+- **Si el contenido no cabe**, se aplica la escalera de compresión de la V1 dentro del bloque: juntar lo sano, pasar
+  a una línea sin resumen y, al final, un pie que nombra lo tapado con el color del peor.
+  - En el Centro de incidentes: tres incidentes y una línea con el resto.
+  - En la matriz de servicios: las unidades del host solo con nombre si fallan.
+- **La vista previa** (`vista-previa.py` y su medidor) mide en px de maqueta. El escritorio con cualquier ventana
+  reproduce la tablet gracias al `zoom`.
+
+## Pendiente (fuera de este documento)
+- Isotipo final y sus variantes (HIG-227).
+- Contratos JSON (HIG-228).
+- Implementación de la retícula (HIG-232) y de la fuente (HIG-230).
+- HIG-231 ya no necesita tocar el viewport en `Tablero.java` (sección 1).

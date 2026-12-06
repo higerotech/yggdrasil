@@ -30,6 +30,15 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - Respuesta compacta de unos 34 KB, con presupuesto de 50 KB y 20 consultas por minuto. Los eventos de `ALERTS` se
     calculan en el servidor.
   - Sin reglas de grabación nuevas mientras ninguna consulta pase de 1 s.
+- **Sistema visual de Hlidskjalf V2** (`docs/02-design/hlidskjalf-v2-sistema-visual.md`, HIG-226).
+  - **Escala:** se maqueta en px de la maqueta con `html { zoom: calc(100vw / 1920px) }`. Comprobado en la tablet:
+    1 px de maqueta es 1 px físico, y no hace falta cambiar el APK.
+  - **Tokens:** superficies, texto, estados reservados, tiras, tintes, forma y tipografía, sacados de la maqueta.
+  - **Retícula** medida en la maqueta: calles de 24 px y alturas fijas por bloque.
+  - **Validación de color:** las tiras de la maqueta suspendían (rojo y verde con ΔE 3,5 en protanopia, y sin datos
+    casi igual que sano). Se ajustan el verde de los segmentos y el hueco sin datos, y todo el texto aprueba el WCAG AA.
+- **PRD de Hlidskjalf V2 0.2.0.** La tablet tiene 207 ppp reales (unas 11″). A 3 m, el estado y la gravedad se leen
+  por color; a 1 m, el detalle. Ningún texto baja de 12 px (decisión de Jeremi).
 
 ## [0.5.32] - 2026-12-06
 
