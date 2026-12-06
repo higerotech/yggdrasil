@@ -278,9 +278,9 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy):
 | `BaldrSinTerminar` | Baldr no terminó 3 h 10 min después del arranque |
 | `UnidadFallida` | una unidad de systemd lleva 15 min en `failed` y no está en ninguna lista de servicios (un montaje del NAS, un respaldo) |
 | `ContenedorCaido` | un contenedor con política de reinicio murió durante este arranque y lleva 10 min sin volver |
-| `CorrienteCaida` | ningún canario responde y el testigo sí, dos pasadas (crítica): se fue la luz y todo va con el UPS (ADR-0014) |
+| `CorrienteCaida` | ningún canario responde y el testigo sí, dos pasadas (crítica): se fue la luz y todo va con el UPS (ADR-0014). Ya disparada, sigue aunque el testigo calle después (nidavellir apagado por la fase 2), hasta que responde un canario |
 | `CorrienteCanarioMudo` | un canario no responde mientras otro sí, 30 min: el detector pierde una señal |
-| `CorrienteTestigoCaido` | el testigo no responde, 15 min: sin él, `CorrienteCaida` no puede concluir nada |
+| `CorrienteTestigoCaido` | el testigo no responde, 15 min: sin él, `CorrienteCaida` no puede concluir nada. Calla durante un `CorrienteCaida` y cuenta desde que vuelve la luz |
 | `ThorSinMetricas` | Mimir no recibe métricas frescas de Thor, 5 min; en otro host, que está colgado, apagado o sin red |
 
 ### Configuración del host
@@ -561,9 +561,7 @@ journalctl -u yggdrasil-corriente --since -7d | grep -E 'apagón|apagaría|despe
 ```
 
 Pasar a `CORRIENTE_MODO=actuar` es decisión de Jeremi, cuando la fase 1 lleve un tiempo sin falsos avisos. Antes
-quedan dos cosas pendientes (ADR-0014 1.2.0):
-- Un segundo canario.
-- Que `CorrienteCaida` siga disparada cuando nidavellir, testigo de midgard, se apaga en pleno apagón.
+conviene tener un segundo canario (ADR-0014 1.2.0).
 
 ```sh
 # /etc/default/yggdrasil-corriente (root, 600), en los dos hosts; los mismos canarios que Thor

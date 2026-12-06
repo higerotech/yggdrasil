@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 05-deployment
-* **Versión:** 1.2.0
+* **Versión:** 1.2.1
 * **ID:** ADR-0014
 * **Supersede / Superseded-by:** — (completa la ADR-0011, que asumía «midgard no tiene UPS»)
 * **Controles OWASP afectados:** A05 (sin puertos ni contenedores nuevos; las IP de los equipos van en la configuración del host, no en el repositorio público), A09 (cada apagón queda en Mimir y avisa por ntfy)
@@ -91,8 +91,12 @@ Se instaló en los dos hosts el 2026-12-06, en modo `observar`. Consecuencias de
   - El despertar no se ve afectado: midgard da la luz por vuelta en cuanto el canario responde, y para eso no
     necesita testigo.
 
-  Antes de `actuar` hay que resolverlo de una de dos formas: que `CorrienteCaida` se mantenga mientras está
-  disparada aunque el testigo calle, o que midgard tenga un testigo que no se apague. **Queda pendiente.**
+  **Resuelto en la 1.2.1:**
+  - `CorrienteCaida` sigue disparada aunque el testigo calle, y solo se resuelve cuando responde un canario. Solo
+    engancha la alerta disparada, no la pendiente: un switch que cae a la vez que los canarios sigue sin concluir
+    nada.
+  - `CorrienteTestigoCaido` calla mientras dura un `CorrienteCaida`. Su reloj de 15 min empieza al volver la luz,
+    así que avisa si el Wake-on-LAN no devuelve a nidavellir.
 
 Al llegar los enchufes, pasan a ser los canarios. Habrá que decidir entonces si el Archer vuelve al UPS como testigo,
 y con él el wifi durante los apagones.

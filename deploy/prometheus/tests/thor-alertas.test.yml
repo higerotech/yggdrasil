@@ -603,6 +603,65 @@ tests:
               resumen: "El testigo de corriente no responde: el detector de apagones está ciego"
               descripcion: "Mientras no responda, CorrienteCaida no puede avisar. Revisar el equipo de `THOR_CORRIENTE_TESTIGO` (/etc/default/yggdrasil-thor) y el camino hasta él."
 
+  # Fase 2 en `actuar`: nidavellir, testigo de midgard, se apaga a los 5 min de apagón (minuto 10). La alerta
+  # sigue disparada hasta que vuelve un canario (minuto 31), y el testigo mudo no avisa mientras dura el apagón.
+  # nidavellir no vuelve (falla el Wake-on-LAN): el testigo avisa 15 min después de la vuelta de la luz.
+  - name: apagón - el testigo se apaga en pleno apagón y la alerta sigue
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="archer"}'
+        values: '1x4 0x25 1x30'
+      - series: 'yggdrasil_corriente_testigo_up{job="thor", instance="thor:9471"}'
+        values: '1x9 0x51'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: CorrienteCaida
+        exp_alerts:
+          - exp_labels: {severity: critical, servicio: corriente, job: thor, instance: "thor:9471"}
+            exp_annotations: &corriente_caida
+              resumen: "Se fue la luz: midgard, nidavellir y la red van con el UPS"
+              descripcion: "No responde ningún equipo enchufado a la pared y el testigo, en el UPS, sí. El UPS aguanta del orden de 10 a 20 min con la carga actual. Si la luz no vuelve, apagar nidavellir en orden para alargar la batería: `ssh nidavellir.casa.lan sudo poweroff`."
+      - eval_time: 12m
+        alertname: CorrienteCaida
+        exp_alerts:             # el testigo ya calla: sigue disparada
+          - exp_labels: {severity: critical, servicio: corriente, job: thor, instance: "thor:9471"}
+            exp_annotations: *corriente_caida
+      - eval_time: 29m
+        alertname: CorrienteCaida
+        exp_alerts:
+          - exp_labels: {severity: critical, servicio: corriente, job: thor, instance: "thor:9471"}
+            exp_annotations: *corriente_caida
+      - eval_time: 32m
+        alertname: CorrienteCaida
+        exp_alerts: []          # vuelve la luz: responde el canario
+      - eval_time: 28m
+        alertname: CorrienteTestigoCaido
+        exp_alerts: []          # 18 min mudo, pero durante un apagón avisado
+      - eval_time: 40m
+        alertname: CorrienteTestigoCaido
+        exp_alerts: []          # el reloj empezó al volver la luz
+      - eval_time: 48m
+        alertname: CorrienteTestigoCaido
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: corriente, job: thor, instance: "thor:9471"}
+            exp_annotations:
+              resumen: "El testigo de corriente no responde: el detector de apagones está ciego"
+              descripcion: "Mientras no responda, CorrienteCaida no puede avisar. Revisar el equipo de `THOR_CORRIENTE_TESTIGO` (/etc/default/yggdrasil-thor) y el camino hasta él."
+
+  # El enganche solo vale para la alerta ya disparada: si el testigo calla mientras aún está pendiente (un switch
+  # que cae un minuto después que los canarios), no se concluye nada.
+  - name: el enganche no vale para la alerta pendiente
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="archer"}'
+        values: '1x4 0x20'
+      - series: 'yggdrasil_corriente_testigo_up{job="thor", instance="thor:9471"}'
+        values: '1x5 0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CorrienteCaida
+        exp_alerts: []
+
   - name: un canario mudo mientras el otro responde
     interval: 1m
     input_series:

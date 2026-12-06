@@ -21,8 +21,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - Las alertas `CorrienteCaida` y `CorrienteTestigoCaido` ya no nombran al punto de acceso, sino al testigo. El
     README de `deploy/cd` describe la configuración nueva.
   - Con un solo canario, un reinicio del Archer da un `CorrienteCaida` falso.
-  - Antes de pasar a `actuar` quedan dos cosas: un segundo canario, y que `CorrienteCaida` no se resuelva cuando
-    nidavellir, testigo de midgard, se apaga en pleno apagón.
+  - Antes de pasar a `actuar` conviene tener un segundo canario.
 
 ### Corregido
 
@@ -33,6 +32,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - Ahora recargan con una acción propia (`com.higerotech.hlidskjalf.RECARGAR`), que siempre llega a
     `onNewIntent()`. Ahí se relee `files/url`. `adb install -r` no provoca el fallo.
   - El README explica cómo recuperar la pantalla sin reiniciar la tablet: `cmd activity clear-bad-process`.
+- **`CorrienteCaida` se habría resuelto en pleno apagón con la fase 2 en `actuar`** (ADR-0014 1.2.1). nidavellir,
+  testigo de midgard, se apaga a los 5 min de apagón. Con el testigo mudo, la alerta dejaba de cumplirse y ntfy
+  avisaba de que se había resuelto, aunque la luz seguía sin volver.
+  - Ahora, una vez disparada, `CorrienteCaida` sigue activa aunque el testigo calle, y solo se resuelve cuando responde
+    un canario. La alerta pendiente no engancha: un switch que cae a la vez que los canarios sigue sin concluir nada.
+  - `CorrienteTestigoCaido` calla durante un `CorrienteCaida` y cuenta sus 15 min desde la vuelta de la luz.
+  - Dos pruebas nuevas en `thor-alertas.test.yml`; con la regla anterior fallan.
 
 ## [0.5.31] - 2026-12-06
 
