@@ -4,7 +4,7 @@
 * **Fecha:** 2026-10-16
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.1.0
+* **Versión:** 1.2.0
 * **ID:** ADR-0007
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (resumen de solo lectura con token propio), A03 (todo texto del servidor se escapa; CSP por hash), A05 (sin puertos nuevos en midgard; Mimir y Gjallarhorn siguen sin publicarse; desde la 1.1.0, Thor de nidavellir en su 9471, solo para midgard)
@@ -104,3 +104,26 @@ de métricas (9470) en la LAN, con el mismo filtro.
 
 **Impacto en el threat model:** nota en T2. El 9471 de nidavellir sirve Thor (Interno: discos, servicios y
 temperatura), no la API de Prometheus, y solo a midgard.
+
+## Revisión 2026-12-06 (1.2.0): la Galaxy Tab 2 deja de ser el objetivo
+
+**Contexto.** Desde el 2026-12-06 en la pared hay una tablet T11620-6: Android 16, WebView Chromium 140, 1920×1200
+físicos con `devicePixelRatio` 1,5. La V2 del tablero (proyecto YGGDRASIL en Linear, HIG-220) está pensada para
+esa resolución, con unas 40 gráficas SVG. La Galaxy Tab 2 (Chromium 81, 1 GB) obligaba a:
+- escribir ES2017;
+- prescindir del `gap` de flexbox;
+- recargar el WebView entero cada 6 h.
+
+Mantener las dos tablets duplicaba las pruebas de layout.
+
+**Decisión (Jeremi, 2026-12-06).** La Galaxy Tab 2 se retira y deja de probarse. El único objetivo es la T11620-6.
+- La app mantiene `minSdk` 25: no hace falta subirlo, y el APK actual funciona en Android 16.
+- El código de la V1 se queda como está. Lo nuevo puede usar lo que da Chromium 140.
+- La recarga de 6 h se revisará con medidas en la tablet nueva (HIG-245).
+
+**Consecuencias.**
+- **Sin `navigator.getBattery`.** Chromium 140 solo lo da a páginas seguras, así que la app lo sustituye con
+  `HlidskjalfBateria` (0.5.31).
+- **Se cumple la condición de revisión de este ADR** («si la tablet se cambia por un dispositivo con navegador
+  moderno, reconsiderar Odín en kiosco»). Se evalúa en el PRD de la V2 (HIG-223). Hasta entonces sigue la página
+  de Nornas: Odín exige guardar una credencial de Grafana en la tablet, y esa razón no depende del navegador.
