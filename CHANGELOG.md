@@ -16,6 +16,16 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   mantiene `minSdk` 25. El README de Hlidskjalf y el diagrama de despliegue (`deployment.md` 0.2.1) describen la
   tablet nueva.
 
+### Corregido
+
+- **Instalar Hlidskjalf o la vista previa dejaba el tablero en negro en la tablet T11620-6** (Android 16).
+  `instalar.sh` y `vista-previa.sh` relanzaban la app con `am start -S`. Parar a la fuerza la app que hace de
+  pantalla de inicio y relanzarla deja el renderer del WebView rechazado («process is bad»): pasó dos veces el
+  2026-12-06.
+  - Ahora recargan con una acción propia (`com.higerotech.hlidskjalf.RECARGAR`), que siempre llega a
+    `onNewIntent()`. Ahí se relee `files/url`. `adb install -r` no provoca el fallo.
+  - El README explica cómo recuperar la pantalla sin reiniciar la tablet: `cmd activity clear-bad-process`.
+
 ## [0.5.31] - 2026-12-06
 
 **nidavellir se apaga en un apagón y vuelve con Wake-on-LAN; el aviso de batería de Hlidskjalf funciona en la tablet
