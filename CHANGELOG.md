@@ -9,6 +9,26 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **Thor detecta los apagones aunque el UPS no dé datos** (ADR-0014, decisión de Jeremi del 2026-12-06). Desde
+  el 2026-12-05, midgard, nidavellir y la red van en un APC Easy UPS de 1200 VA. Ese modelo no tiene puerto de
+  datos, así que ni NUT ni apcupsd pueden leerlo.
+  - **Cómo se detecta.** Thor hace ping cada minuto a dos tipos de equipo:
+    - los **canarios** (`THOR_CORRIENTE_CANARIOS`): equipos enchufados a la pared, fuera de cualquier UPS;
+    - el **testigo** (`THOR_CORRIENTE_TESTIGO`): el punto de acceso, que va en el UPS y por el que pasan los
+      canarios.
+
+    Publica `yggdrasil_corriente_canario_up{canario}` y `yggdrasil_corriente_testigo_up`.
+  - **Tres alertas nuevas**, con 3 pruebas de promtool:
+    - `CorrienteCaida` (critical): ningún canario responde y el testigo sí, en dos pasadas seguidas;
+    - `CorrienteCanarioMudo`: un canario calla mientras otro responde;
+    - `CorrienteTestigoCaido`: el punto de acceso no responde y el detector queda ciego.
+  - **Sin las variables, no cambia nada.** Thor no publica estas métricas, así que se puede desplegar antes de
+    instalar los enchufes.
+  - **Pendiente** (fases 2 y 3 de la ADR): apagar nidavellir en orden durante el apagón y encenderlo con
+    Wake-on-LAN al volver la luz.
+
 ## [0.5.29] - 2026-11-20
 
 **Mimir mide a Hive desde fuera.** hive-api y hive-webhook tienen un SLO del 99,5 % en 30 días, con sondas por

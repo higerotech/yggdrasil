@@ -25,6 +25,8 @@
 #   - Cuando arranco el host y la temperatura del procesador. Un reinicio que nadie pidio delata un
 #     cuelgue: nidavellir se congelaba sin dejar rastro en el registro (2026-10-25) y ahora la
 #     reinicia su watchdog.
+#   - Si hay corriente en la red (ADR-0014): si responden los equipos enchufados a la pared, fuera del UPS
+#     (THOR_CORRIENTE_CANARIOS), y el equipo en el UPS por el que pasan (THOR_CORRIENTE_TESTIGO).
 #
 # La configuracion de cada host (discos, puntos, respaldos) va en /etc/default/yggdrasil-thor, que
 # lee la unidad: este repositorio es publico y no debe llevar numeros de serie. THOR_DISCOS admite
@@ -62,6 +64,10 @@ SYS=${THOR_SYS:-/sys}
 PROC=${THOR_PROC:-/proc}
 PIA_ESTADO=${THOR_PIA_ESTADO:-/run/yggdrasil-pia/estado}   # lo escribe pia-tunel.sh (ADR-0009)
 BALDR_ESTADO=${THOR_BALDR_ESTADO:-/var/lib/yggdrasil-baldr/estado}   # lo escribe yggdrasil-baldr.sh (ADR-0011)
+# Deteccion de apagones (ADR-0014): "nombre=ip" de equipos enchufados a la pared, y la IP del equipo en el
+# UPS por el que pasan. Vacios (por defecto, y en nidavellir), no se mira nada.
+CANARIOS=${THOR_CORRIENTE_CANARIOS:-}
+TESTIGO=${THOR_CORRIENTE_TESTIGO:-}
 AHORA=$(date +%s)
 
 mkdir -p "$DIR" "$CACHE"
@@ -341,6 +347,30 @@ if [ -r "$PIA_ESTADO" ]; then
             echo "yggdrasil_pia_rtt_ms $pia_rtt"
         fi
     fi
+fi
+
+# --- Corriente de la red (ADR-0014) ----------------------------------------------------------
+# El UPS de midgard (APC Easy UPS) no tiene puerto de datos: un apagon solo se ve de forma indirecta.
+# Los canarios son equipos enchufados a la PARED, fuera del UPS; el testigo, un equipo EN el UPS por el que
+# pasan los canarios (el punto de acceso). Si ningun canario responde y el testigo si, se fue la luz; si el
+# testigo tampoco, no se sabe y la regla no concluye nada. Tres pings por equipo: un enchufe wifi en ahorro
+# de energia puede perder uno. Una IP o un nombre con formato raro no se publica.
+if [ -n "$CANARIOS" ]; then
+    echo "# HELP yggdrasil_corriente_canario_up 1 si responde el equipo enchufado a la pared (fuera del UPS)."
+    echo "# TYPE yggdrasil_corriente_canario_up gauge"
+fi
+responde() { [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && ping -n -q -c 3 -i 0.3 -W 1 "$1" >/dev/null 2>&1; }
+for c in $CANARIOS; do
+    nombre=${c%%=*}; ip=${c#*=}
+    [[ "$nombre" =~ ^[a-z0-9_-]+$ && "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || continue
+    if responde "$ip"; then e=1; else e=0; fi
+    echo "yggdrasil_corriente_canario_up{canario=\"$nombre\"} $e"
+done
+if [[ "$TESTIGO" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+    echo "# HELP yggdrasil_corriente_testigo_up 1 si responde el equipo en el UPS por el que pasan los canarios."
+    echo "# TYPE yggdrasil_corriente_testigo_up gauge"
+    if responde "$TESTIGO"; then e=1; else e=0; fi
+    echo "yggdrasil_corriente_testigo_up $e"
 fi
 
 # --- Respaldos -------------------------------------------------------------------------------
