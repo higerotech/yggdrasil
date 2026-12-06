@@ -74,6 +74,8 @@ public class Tablero extends Activity {
             @Override public boolean onLongClick(View v) { return true; }   // sin menú de selección
         });
         web.setWebViewClient(new Cliente());
+        // La batería para la página: el WebView no da navigator.getBattery a una página http (Bateria.java)
+        web.addJavascriptInterface(new Bateria(this), "HlidskjalfBateria");
         setContentView(web);
         cargar();
     }
