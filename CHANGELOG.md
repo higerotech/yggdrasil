@@ -9,6 +9,31 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.30] - 2026-12-06
+
+**Mimir sabe cuándo se va la luz.** midgard y nidavellir van con un UPS sin puerto de datos. Thor deduce el
+apagón por ping a equipos enchufados a la pared y avisa con `CorrienteCaida` (ADR-0014).
+
+### Añadido
+
+- **Thor detecta los apagones aunque el UPS no dé datos** (ADR-0014, decisión de Jeremi del 2026-12-06). Desde
+  el 2026-12-05, midgard, nidavellir y la red van en un APC Easy UPS de 1200 VA. Ese modelo no tiene puerto de
+  datos, así que ni NUT ni apcupsd pueden leerlo.
+  - **Cómo se detecta.** Thor hace ping cada minuto a dos tipos de equipo:
+    - los **canarios** (`THOR_CORRIENTE_CANARIOS`): equipos enchufados a la pared, fuera de cualquier UPS;
+    - el **testigo** (`THOR_CORRIENTE_TESTIGO`): el punto de acceso, que va en el UPS y por el que pasan los
+      canarios.
+
+    Publica `yggdrasil_corriente_canario_up{canario}` y `yggdrasil_corriente_testigo_up`.
+  - **Tres alertas nuevas**, con 3 pruebas de promtool:
+    - `CorrienteCaida` (critical): ningún canario responde y el testigo sí, en dos pasadas seguidas;
+    - `CorrienteCanarioMudo`: un canario calla mientras otro responde;
+    - `CorrienteTestigoCaido`: el punto de acceso no responde y el detector queda ciego.
+  - **Sin las variables, no cambia nada.** Thor no publica estas métricas, así que se puede desplegar antes de
+    instalar los enchufes.
+  - **Pendiente** (fases 2 y 3 de la ADR): apagar nidavellir en orden durante el apagón y encenderlo con
+    Wake-on-LAN al volver la luz.
+
 ## [0.5.29] - 2026-11-20
 
 **Mimir mide a Hive desde fuera.** hive-api y hive-webhook tienen un SLO del 99,5 % en 30 días, con sondas por
@@ -1072,7 +1097,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...HEAD
+[0.5.30]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...v0.5.30
 [0.5.29]: https://github.com/higerotech/yggdrasil/compare/v0.5.28...v0.5.29
 [0.5.28]: https://github.com/higerotech/yggdrasil/compare/v0.5.27...v0.5.28
 [0.5.27]: https://github.com/higerotech/yggdrasil/compare/v0.5.26...v0.5.27

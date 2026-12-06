@@ -552,3 +552,77 @@ tests:
             exp_annotations:
               resumen: "El contenedor transmission murió y no ha vuelto"
               descripcion: "Revisar `docker ps -a --filter name=transmission` y `docker logs transmission`."
+
+  # --- Corriente de la red (ADR-0014) ---
+  - name: apagón - los canarios de la pared callan y el punto de acceso sigue
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="enchufe-sala"}'
+        values: '1x4 0x10 1x5'
+      - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="enchufe-cocina"}'
+        values: '1x4 0x10 1x5'
+      - series: 'yggdrasil_corriente_testigo_up{job="thor", instance="thor:9471"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CorrienteCaida
+        exp_alerts: []          # una sola pasada sin canarios: aún no
+      - eval_time: 7m
+        alertname: CorrienteCaida
+        exp_alerts:
+          - exp_labels: {severity: critical, servicio: corriente, job: thor, instance: "thor:9471"}
+            exp_annotations:
+              resumen: "Se fue la luz: midgard, nidavellir y la red van con el UPS"
+              descripcion: "No responde ningún equipo enchufado a la pared y el punto de acceso sí. El UPS aguanta del orden de 10 a 20 min con la carga actual. Si la luz no vuelve, apagar nidavellir en orden para alargar la batería: `ssh nidavellir.casa.lan sudo poweroff`."
+      - eval_time: 16m
+        alertname: CorrienteCaida
+        exp_alerts: []          # vuelve la luz
+      - eval_time: 14m
+        alertname: CorrienteCanarioMudo
+        exp_alerts: []          # todos mudos a la vez es el apagón, no un canario roto
+
+  - name: sin testigo no se concluye nada - el punto de acceso caído calla a los canarios
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="enchufe-sala"}'
+        values: '0x20'
+      - series: 'yggdrasil_corriente_testigo_up{job="thor", instance="thor:9471"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CorrienteCaida
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CorrienteTestigoCaido
+        exp_alerts: []          # aún dentro del for de 15 min
+      - eval_time: 16m
+        alertname: CorrienteTestigoCaido
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: corriente, job: thor, instance: "thor:9471"}
+            exp_annotations:
+              resumen: "El punto de acceso no responde: sin wifi en casa y el detector de apagones ciego"
+              descripcion: "Mientras no responda, CorrienteCaida no puede avisar. Revisar el punto de acceso y su IP reservada (`THOR_CORRIENTE_TESTIGO` en /etc/default/yggdrasil-thor)."
+
+  - name: un canario mudo mientras el otro responde
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="enchufe-sala"}'
+        values: '0x40'
+      - series: 'yggdrasil_corriente_canario_up{job="thor", instance="thor:9471", canario="enchufe-cocina"}'
+        values: '1x40'
+      - series: 'yggdrasil_corriente_testigo_up{job="thor", instance="thor:9471"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: CorrienteCanarioMudo
+        exp_alerts: []          # aún dentro del for de 30 min
+      - eval_time: 31m
+        alertname: CorrienteCanarioMudo
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: corriente, job: thor, instance: "thor:9471", canario: enchufe-sala}
+            exp_annotations:
+              resumen: "El canario enchufe-sala no responde: el detector de apagones pierde una señal"
+              descripcion: "Comprobar que sigue enchufado a la pared, con su IP reservada en dnsmasq y conectado al wifi (`THOR_CORRIENTE_CANARIOS` en /etc/default/yggdrasil-thor)."
+      - eval_time: 31m
+        alertname: CorrienteCaida
+        exp_alerts: []          # con un canario vivo hay luz

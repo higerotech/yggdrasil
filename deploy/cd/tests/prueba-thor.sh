@@ -89,6 +89,12 @@ cat > "$T/bin/journalctl" <<'EOF'
 [ -f "$STUB/journal-falla" ] && exit 1
 cat "$STUB/kernel"
 EOF
+# ping ... <ip>: responde si la IP esta en $STUB/responden; cada llamada queda en $STUB/ping.log
+cat > "$T/bin/ping" <<'EOF'
+#!/usr/bin/env bash
+echo "${*: -1}" >> "$STUB/ping.log"
+grep -qxF -- "${*: -1}" "$STUB/responden" 2>/dev/null
+EOF
 chmod +x "$T/bin/"*
 
 # /sys simulado: sda mecanico en ata1, sdb SSD en ata6. THOR_DISCOS nombra el SSD por una ruta
@@ -323,6 +329,34 @@ THOR_BALDR_ESTADO="$T/baldr-estado" pasada
 no_tiene "estado de Baldr ilegible: no se publica" 'yggdrasil_baldr_fase'
 THOR_BALDR_ESTADO="$T/no-existe" pasada
 no_tiene "Baldr sin instalar: no se publica" 'yggdrasil_baldr_'
+
+# --- Corriente de la red (ADR-0014) ---
+# Direcciones de documentacion (RFC 5737): el repositorio es publico.
+rm -f "$T/ping.log"
+pasada
+no_tiene "sin canarios ni testigo: no se publica la corriente" 'yggdrasil_corriente_'
+[ ! -s "$T/ping.log" ] && ok "sin canarios ni testigo: no hace ningun ping" || mal "sin canarios ni testigo: no hace ningun ping"
+printf '%s\n' 192.0.2.11 192.0.2.12 192.0.2.1 > "$T/responden"
+CANARIOS_PRUEBA="enchufe-sala=192.0.2.11 enchufe-cocina=192.0.2.12 Mal=192.0.2.13 roto=999.1 inyectado=192.0.2.14;id"
+THOR_CORRIENTE_CANARIOS="$CANARIOS_PRUEBA" THOR_CORRIENTE_TESTIGO=192.0.2.1 pasada
+tiene "con luz: canario de la sala" 'yggdrasil_corriente_canario_up{canario="enchufe-sala"} 1'
+tiene "con luz: canario de la cocina" 'yggdrasil_corriente_canario_up{canario="enchufe-cocina"} 1'
+tiene "con luz: testigo" 'yggdrasil_corriente_testigo_up 1'
+no_tiene "nombre con mayusculas: no se publica" 'canario="Mal"'
+no_tiene "IP mal formada: no se publica" 'canario="roto"'
+no_tiene "IP con algo detras: no se publica" 'canario="inyectado"'
+if grep -qvE '^192\.0\.2\.(1|11|12)$' "$T/ping.log"; then mal "solo hace ping a direcciones validas"; else ok "solo hace ping a direcciones validas"; fi
+echo 192.0.2.1 > "$T/responden"
+THOR_CORRIENTE_CANARIOS="$CANARIOS_PRUEBA" THOR_CORRIENTE_TESTIGO=192.0.2.1 pasada
+tiene "apagon: canario de la sala a 0" 'yggdrasil_corriente_canario_up{canario="enchufe-sala"} 0'
+tiene "apagon: canario de la cocina a 0" 'yggdrasil_corriente_canario_up{canario="enchufe-cocina"} 0'
+tiene "apagon: el testigo en el UPS sigue" 'yggdrasil_corriente_testigo_up 1'
+: > "$T/responden"
+THOR_CORRIENTE_CANARIOS="$CANARIOS_PRUEBA" THOR_CORRIENTE_TESTIGO=192.0.2.1 pasada
+tiene "punto de acceso caido: testigo a 0" 'yggdrasil_corriente_testigo_up 0'
+THOR_CORRIENTE_CANARIOS="enchufe-sala=192.0.2.11" THOR_CORRIENTE_TESTIGO="192.0.2.1 x" pasada
+no_tiene "testigo mal formado: no se publica" 'yggdrasil_corriente_testigo_up'
+tiene "testigo mal formado: los canarios siguen" 'yggdrasil_corriente_canario_up{canario="enchufe-sala"} 0'
 
 echo
 [ "$fallos" -eq 0 ] && echo "todas las pruebas pasan" || { echo "$fallos prueba(s) fallan"; exit 1; }
