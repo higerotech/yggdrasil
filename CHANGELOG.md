@@ -9,6 +9,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.30] - 2026-12-06
+
+**Mimir sabe cuándo se va la luz.** midgard y nidavellir van con un UPS sin puerto de datos. Thor deduce el
+apagón por ping a equipos enchufados a la pared y avisa con `CorrienteCaida` (ADR-0014).
+
 ### Añadido
 
 - **Thor detecta los apagones aunque el UPS no dé datos** (ADR-0014, decisión de Jeremi del 2026-12-06). Desde
@@ -1092,7 +1097,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...HEAD
+[0.5.30]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...v0.5.30
 [0.5.29]: https://github.com/higerotech/yggdrasil/compare/v0.5.28...v0.5.29
 [0.5.28]: https://github.com/higerotech/yggdrasil/compare/v0.5.27...v0.5.28
 [0.5.27]: https://github.com/higerotech/yggdrasil/compare/v0.5.26...v0.5.27
