@@ -9,6 +9,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.31] - 2026-12-06
+
+**nidavellir se apaga en un apagón y vuelve con Wake-on-LAN; el aviso de batería de Hlidskjalf funciona en la tablet
+nueva.** El apagado llega en modo `observar` (solo registra lo que haría) y se instala a mano en los dos hosts.
+
 ### Añadido
 
 - **El aviso de batería de Hlidskjalf funciona en la tablet nueva** (T11620-6, Android 16, WebView Chromium 140).
@@ -1127,7 +1132,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.31...HEAD
+[0.5.31]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...v0.5.31
 [0.5.30]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...v0.5.30
 [0.5.29]: https://github.com/higerotech/yggdrasil/compare/v0.5.28...v0.5.29
 [0.5.28]: https://github.com/higerotech/yggdrasil/compare/v0.5.27...v0.5.28
