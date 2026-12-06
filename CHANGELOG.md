@@ -12,7 +12,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 ### Añadido
 
 - **PRD de Hlidskjalf V2, el Observability Wallboard de YGGDRASIL** (`docs/01-requirements/hlidskjalf-v2.md`,
-  F-002, en revisión para el Gate 0 de la V2; HIG-223).
+  F-002, aprobado por Jeremi el 2026-12-06: cierra el Gate 0 de la V2; HIG-223).
   - **Identidad:** YGGDRASIL es el proyecto y HLIDSKJALF la interfaz; MIDGARD y NIDAVELLIR son nodos. No se renombra
     ningún identificador interno.
   - **Taxonomía del estado global** decidida por Jeremi (HIG-221): incidentes por entidad, avisos que no degradan y
@@ -23,6 +23,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     presupuestos de rendimiento y de carga en Mimir).
 - **Glosario 0.2.0:** contexto acotado «Observabilidad de la pared», con incidente, aviso, hallazgo operacional,
   estado global y frescura.
+- **ADR-0015 (propuesta): historia en Hlidskjalf V2** (HIG-224). Endpoint aparte, `/hlidskjalf/historia`, con
+  consultas de rango fijas en el servidor y caché por niveles: 60 min cada minuto, 24 h cada 5 min y 30 d cada hora.
+  - Coste medido contra el Mimir real: las 13 consultas leen 2,4 M de muestras, y las de 30 d se llevan el 94 %. Con
+    los niveles quedan unos 4,2 M por hora, frente a 144 M si se recalculara todo cada minuto.
+  - Respuesta compacta de unos 34 KB, con presupuesto de 50 KB y 20 consultas por minuto. Los eventos de `ALERTS` se
+    calculan en el servidor.
+  - Sin reglas de grabación nuevas mientras ninguna consulta pase de 1 s.
 
 ## [0.5.32] - 2026-12-06
 

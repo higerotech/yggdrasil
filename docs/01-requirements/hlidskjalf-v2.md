@@ -1,10 +1,10 @@
 # PRD — Hlidskjalf V2: Observability Wallboard de YGGDRASIL
 
-* **Estado:** review
+* **Estado:** approved (Jeremi, 2026-12-06)
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 01-requirements
-* **Versión:** 0.1.0
+* **Versión:** 0.1.1
 * **Gate:** 0 (V2)
 * **Feature/Épica ID:** F-002 (Linear: proyecto YGGDRASIL, hito «1 · Requisitos y decisiones», HIG-223)
 * **Nivel ASVS objetivo:** L1
@@ -189,7 +189,7 @@ en `tablero.js`, sin framework. Las medidas son las de la maqueta a 1920 × 1200
 ## Inventario de datos por bloque
 Series comprobadas en el Mimir de midgard el 2026-12-06 (HIG-224). La retención es de 30 d
 (`storage.tsdb.retention.time=30d`), así que la ventana de 30 d queda justo en el borde. Los pasos son una propuesta:
-los fija la ADR-0015 en Gate 1.
+los fija la [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) en Gate 1.
 
 | Bloque | Serie | Ventana | Paso propuesto | Fuente |
 |---|---|---|---|---|
@@ -445,6 +445,6 @@ quadrantChart
   escenarios con el estado real.
 
 ## Pendiente para Gate 1
-- ADR-0015 con la secuencia tablet → Nornas → Mimir y el presupuesto de carga.
+- ADR-0015 con la secuencia tablet → Nornas → Mimir y el presupuesto de carga: [propuesta](../00-project/adr/ADR-0015-historia-hlidskjalf.md).
 - Estrategia de escala: viewport de 1920 frente a CSS a 1280 con `devicePixelRatio` 1,5.
 - Contratos JSON del resumen v2 y de la historia, y delta del threat model (fila T6).
