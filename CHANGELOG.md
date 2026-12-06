@@ -9,6 +9,21 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **PRD de Hlidskjalf V2, el Observability Wallboard de YGGDRASIL** (`docs/01-requirements/hlidskjalf-v2.md`,
+  F-002, en revisión para el Gate 0 de la V2; HIG-223).
+  - **Identidad:** YGGDRASIL es el proyecto y HLIDSKJALF la interfaz; MIDGARD y NIDAVELLIR son nodos. No se renombra
+    ningún identificador interno.
+  - **Taxonomía del estado global** decidida por Jeremi (HIG-221): incidentes por entidad, avisos que no degradan y
+    hallazgos operacionales (alertas silenciadas y contadores estables de Thor).
+  - **Historia por bloque** de 60 min, 24 h y 30 d, según las series comprobadas en Mimir. Inter variable embebida
+    (HIG-222).
+  - Requisitos, escenarios de abuso, trazas a ASVS y criterios de aceptación medibles (prueba a 3 m, layout estable,
+    presupuestos de rendimiento y de carga en Mimir).
+- **Glosario 0.2.0:** contexto acotado «Observabilidad de la pared», con incidente, aviso, hallazgo operacional,
+  estado global y frescura.
+
 ## [0.5.32] - 2026-12-06
 
 **El detector de apagones usa el Archer como canario y no da la luz por vuelta cuando se apaga nidavellir;

@@ -4,8 +4,8 @@
 * **Fecha:** 2026-09-01
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 00-project
-* **Versión:** 0.1.2
-* **Contextos acotados:** Observabilidad SLA, Domótica/Eventos
+* **Versión:** 0.2.0 (revisión 2026-12-06, al pie)
+* **Contextos acotados:** Observabilidad SLA, Domótica/Eventos, Observabilidad de la pared
 
 | Término | Definición | Contexto acotado (Bounded Context) |
 |---|---|---|
@@ -21,6 +21,12 @@
 | Objetivo de sondeo | Host externo estable contra el que se mide: 1.1.1.1, 8.8.8.8 y 208.67.222.222 por ICMP (pérdida y latencia); `www.gstatic.com:443`, `1.1.1.1:443` y `8.8.8.8:443` por TCP+TLS (quórum de caída, 2 de 3). Confirmados en Gate 0, ampliados el 2026-10-06 y el 2026-10-17 | Observabilidad SLA |
 | Alerta | Evento generado al violar un SLO, ruteado a notificación y publicado en `midgard/wan/<id>/alerta` | Observabilidad SLA |
 | Tópico de estado | Tópicos MQTT retained `midgard/wan/<id>/estado`, `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado` que reflejan el estado de cada enlace y del hogar | Domótica/Eventos |
+| YGGDRASIL / HLIDSKJALF | **YGGDRASIL** es el proyecto entero; **HLIDSKJALF**, su interfaz de observabilidad (el tablero de pared, «Observability Wallboard»); **MIDGARD** y **NIDAVELLIR** son nodos de infraestructura, no la identidad del proyecto | Observabilidad de la pared |
+| Incidente | Una o más alertas `firing`, sin silenciar ni inhibir, de la misma entidad (una WAN, un host, un servicio o una colección de FAFNIR). Su severidad es la mayor de sus alertas. Una alerta `info` de la misma entidad entra como impacto y no cuenta aparte | Observabilidad de la pared |
+| Aviso | Alerta `severity=info` que no pertenece a ningún incidente. Se ve en el tablero, pero no cambia el estado global | Observabilidad de la pared |
+| Hallazgo operacional | Condición aceptada o estable que pide revisión pero no empeora: una alerta silenciada en Gjallarhorn (con su comentario) o un contador de Thor distinto de cero que no ha subido en 24 h. Si empeora, salta la alerta y pasa a incidente. No cambia el estado global | Observabilidad de la pared |
+| Estado global | OPERACIÓN CRÍTICA (algún incidente `critical`), DEGRADADA (algún incidente `warning`), NORMAL (sin incidentes) o SIN DATOS (el último resumen tiene más de 60 s) | Observabilidad de la pared |
+| Frescura | Antigüedad del último resumen que recibió el tablero y de los datos de cada fuente (Thor, Sleipnir). El tablero la enseña siempre: nunca pinta en verde lo que no sabe | Observabilidad de la pared |
 
 ## Revisiones
 
@@ -48,3 +54,8 @@
 > `WanThroughputBajo` seguía disparada para wan2 a 420 Mbps de bajada, por encima de su plan. Los
 > contactos de soporte de cada proveedor no van en el repo, que es público. Planes y garantías
 > dados por el owner (Jeremi) el 2026-10-30.
+
+> **Revisión 2026-12-06 — contexto «Observabilidad de la pared».** Se añaden la identidad YGGDRASIL /
+> HLIDSKJALF y los términos del estado global de Hlidskjalf V2: incidente, aviso, hallazgo operacional,
+> estado global y frescura ([PRD F-002](../01-requirements/hlidskjalf-v2.md)). Taxonomía decidida por el
+> owner (Jeremi) el 2026-12-06.
