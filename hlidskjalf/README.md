@@ -44,16 +44,18 @@ igual si la columna izquierda no da para Respaldos.
 
 ## Tablet
 
-Samsung Galaxy Tab 2 10.1 3G (GT-P5100, `espresso3g`), LineageOS 14.1 no oficial (Android 7.1.2,
-API 25), 1280×800 a 160 dpi, WebView Chromium 81, sin servicios de Google. Llega a midgard por la
-Wi-Fi de casa. **Necesita su cargador de pared** (5 V / 2 A): con un puerto USB de PC se descarga
-aunque esté enchufada.
+**Tablet T11620-6**, la única que se soporta desde el 2026-12-06 (ADR-0007 1.2.0):
+- Android 16 (API 36) y WebView Chromium 140.
+- Pantalla de 1920×1200 a 240 dpi: la página ve 1280×800 px CSS con `devicePixelRatio` 1,5.
+- Llega a midgard por la Wi-Fi de casa, con su cargador de pared.
+- Se instala por adb inalámbrico (*Opciones de desarrollador → Depuración inalámbrica*). Esa opción se apaga al
+  reiniciar la tablet y el puerto cambia cada vez que se activa.
 
-El WebView es Chromium 81: nada de `gap` en flexbox (llegó en la 84), ni sintaxis o APIs
-posteriores a 2020. `tablero.js` es ES2017 sin dependencias.
+La app sigue con `minSdk` 25. La Galaxy Tab 2 10.1 (GT-P5100, Android 7.1.2, WebView Chromium 81) **se retiró**
+y ya no se prueba en ella. El código de la V1 sigue siendo ES2017, pero lo nuevo puede usar CSS y JavaScript
+de Chromium 140.
 
-Desde el 2026-12-06 hay también una tablet T11620-6 (Android 16, WebView Chromium 140, 1280×800 con
-`devicePixelRatio` 1,5), instalada por adb inalámbrico. En ella `navigator.getBattery` no existe:
+En esta tablet `navigator.getBattery` no existe:
 desde la 103, Chromium solo la da a páginas seguras, y el tablero se sirve por http en la LAN. Por eso
 la app expone la batería de Android a la página (`Bateria.java`, `HlidskjalfBateria.estado()`, que
 devuelve `{"nivel":0.46,"cargando":true,"enchufe":"ac"}`), y la página la consulta cada minuto

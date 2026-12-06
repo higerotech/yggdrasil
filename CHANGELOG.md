@@ -9,6 +9,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Cambiado
+
+- **Hlidskjalf apunta solo a la tablet T11620-6** (Android 16, WebView Chromium 140, 1920×1200). La Galaxy Tab 2
+  (Chromium 81) se retira y deja de probarse (ADR-0007 1.2.0, decisión de Jeremi del 2026-12-06, HIG-220). La app
+  mantiene `minSdk` 25. El README de Hlidskjalf y el diagrama de despliegue (`deployment.md` 0.2.1) describen la
+  tablet nueva.
+
 ## [0.5.31] - 2026-12-06
 
 **nidavellir se apaga en un apagón y vuelve con Wake-on-LAN; el aviso de batería de Hlidskjalf funciona en la tablet
