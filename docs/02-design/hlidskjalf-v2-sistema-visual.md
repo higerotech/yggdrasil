@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.10
+* **Versión:** 0.1.11
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -244,3 +244,20 @@ Tarjetas WAN con su historia (HIG-239):
 - Sin historia, o sin el dato actual de la WAN, los cuatro gráficos salen con la línea de «sin historia» y la tira en
   gris.
 - El pie dice «Referencia: 900 Mbps» si las dos direcciones piden lo mismo. Si no, da las dos.
+
+Centro de incidentes (HIG-240): tres huecos de 734 × 100 y la línea de eventos.
+
+| Fila | Qué lleva | Estilo |
+|---|---|---|
+| Incidente | título (21 px); entidad, métrica y duración (17 px, color de la severidad); impacto o contexto (15 px); tendencia de 24 h de su entidad, 190 × 30, a la derecha | barra de 4 px y fondo teñido de su severidad |
+| Hallazgo | título; contadores SMART o «Silenciada hasta el…»; el host o el comentario del silencio; tendencia | barra ámbar, **sin fondo teñido** y con un borde de 1 px: un escalón por debajo de un incidente |
+| Aviso | título; «Recordatorio» o «Aviso» y la duración; el resumen | barra azul (`--dato`), sin fondo teñido |
+
+- **Orden:** incidentes (del más grave al menos y, a igual severidad, el más antiguo), hallazgos y avisos.
+- **Si no caben**, las tres primeras filas pasan a 72 px, sin la tercera línea, y una línea dice «y N más:». La cifra
+  va en el color del peor de los que no caben, y cada nombre en el suyo.
+- **Sin incidentes**, «Sin incidentes · N h desde el último» en verde. Ocupa un hueco, y los hallazgos y avisos van
+  debajo. Las horas salen del fin más reciente de una racha crítica o de atención de los eventos de 24 h; sin
+  eventos, «Sin incidentes activos».
+- **Eventos de 24 h:** una pista de 730 × 4 con un punto de 10 px donde empezó cada racha, en el color de su
+  severidad. Las críticas se pintan encima. Sin historia, la línea de «sin historia».

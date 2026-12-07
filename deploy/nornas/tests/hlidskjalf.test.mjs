@@ -1264,30 +1264,140 @@ test("tablero: la batería que da la app cuando el WebView no tiene getBattery (
 });
 
 test("tablero: el texto del servidor se escapa (una anotación no puede inyectar HTML)", () => {
-    const html = tablero.vistaIncidentes([{ nombre: "<img src=x onerror=alert(1)>", severidad: "warning", resumen: "NAS <b>lleno</b>", desde: "2026-10-16T10:00:00Z" }], AHORA, true);
+    const v1 = { generado: AHORA, fuentes: { mimir: true, gjallarhorn: true },
+        alertas: [{ nombre: "<img src=x onerror=alert(1)>", severidad: "warning", resumen: "NAS <b>lleno</b>", desde: "2026-10-16T10:00:00Z" }] };
+    const html = tablero.vistaIncidentes(v1, null);
     assert.ok(!html.includes("<img"));
     assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
     assert.ok(html.includes("NAS &lt;b&gt;lleno&lt;/b&gt;"));
-    assert.match(tablero.vistaIncidentes([], AHORA, false), /nota nodato">Gjallarhorn no responde/, "sin Gjallarhorn, gris: no se sabe");
-    assert.match(tablero.vistaIncidentes([], AHORA, true), /nota ok">Sin incidentes activos/);
+    // El comentario de un silencio es texto libre (RS02): el fixture lleva HTML a propósito
+    const silencio = fixtureV2("critica-silencio-aviso").hallazgos[0];
+    const conSilencio = tablero.vistaIncidentes({ ...fixtureV2("maqueta"), hallazgos: [silencio] }, null);
+    assert.ok(conSilencio.includes("<span class=\"meta-inc\">Hallazgo · Aceptado hasta comprar disco &lt;b&gt;sin HTML&lt;/b&gt;</span>"));
+    assert.ok(!conSilencio.includes("<b>sin HTML</b>"));
+    assert.match(conSilencio, /<span class="detalle">Silenciada hasta el 26\/12<\/span>/);
+    assert.match(tablero.vistaIncidentes({ ...v1, fuentes: { mimir: true, gjallarhorn: false } }, null), /nota nodato">Gjallarhorn no responde/, "sin Gjallarhorn, gris: no se sabe");
+    assert.match(tablero.vistaIncidentes({ ...v1, alertas: [] }, null), /^<p class="nota ok">Sin incidentes activos<\/p>$/);
 });
 
-test("tablero: tres incidentes en sus huecos; con más, dos líneas cada uno y el resto en una línea", () => {
+test("tablero: con un resumen v1, cada alerta es un incidente; con más de tres, dos líneas y el resto en una línea", () => {
     const alerta = (n) => ({ nombre: `A${n}`, severidad: "warning", resumen: `resumen ${n}`, desde: "2026-10-19T10:00:00Z" });
-    const tres = tablero.vistaIncidentes([1, 2, 3].map(alerta), AHORA, true);
+    const v1 = (alertas) => tablero.vistaIncidentes({ generado: AHORA, fuentes: { mimir: true, gjallarhorn: true }, alertas }, null);
+    const tres = v1([1, 2, 3].map(alerta));
     assert.equal((tres.match(/<div class="incidente aviso">/g) || []).length, 3);
     assert.match(tres, /<b>resumen 1<\/b><span class="detalle">A1 · \d+ d<\/span><span class="meta-inc">Atención · desde las \d\d\/\d\d \d\d:\d\d<\/span>/);
-    assert.ok(!/class="mas"/.test(tres));
-    const cinco = tablero.vistaIncidentes([1, 2, 3, 4, 5].map(alerta), AHORA, true);
+    assert.ok(!/class="mas/.test(tres));
+    const cinco = v1([1, 2, 3, 4, 5].map(alerta));
     assert.equal((cinco.match(/<div class="incidente aviso compacta">/g) || []).length, 3, "compactas: sin la tercera línea");
     assert.ok(!cinco.includes("meta-inc"));
     assert.ok(!cinco.includes("<b>resumen 4<"));
-    assert.match(cinco, /<p class="mas">y 2 alertas más: <span class="aviso">A4<\/span> · <span class="aviso">A5<\/span><\/p>$/);
-    assert.match(tablero.vistaIncidentes([1, 2, 3, 4].map(alerta), AHORA, true), /y 1 alerta más: <span class="aviso">A4</);
-    const wan = tablero.vistaIncidentes([{ nombre: "WanCaida", wan: "wan2", severidad: "critical", resumen: "wan2 caída" },
-        { nombre: "Recordatorio", severidad: "info" }], AHORA, true);
+    assert.match(cinco, /<p class="mas aviso"><b>y 2 más:<\/b> <span class="aviso">A4<\/span> · <span class="aviso">A5<\/span><\/p>$/);
+    const wan = v1([{ nombre: "WanCaida", wan: "wan2", severidad: "critical", resumen: "wan2 caída" }, { nombre: "Recordatorio", severidad: "info" }]);
     assert.match(wan, /incidente critico"><b>wan2 caída<\/b><span class="detalle">WanCaida · WAN 02<\/span><span class="meta-inc">Crítica<\/span>/, "sin «desde» no inventa la hora");
-    assert.match(wan, /incidente info"><b>Recordatorio<\/b>/, "una info es un aviso: azul, y sin resumen, el nombre");
+    assert.match(wan, /incidente info es-aviso"><b>Recordatorio<\/b>/, "una info es un aviso: azul, sin fondo, y sin resumen, el nombre");
+    // Solo avisos: no hay incidentes, y la línea lo dice antes
+    assert.match(v1([{ nombre: "Recordatorio", severidad: "info" }]), /^<p class="nota ok">Sin incidentes activos<\/p><div class="incidente info es-aviso">/);
+});
+
+const incidentesDe = (html) => [...html.matchAll(/<div class="incidente ([a-z -]+)"><b>([^<]*)<\/b><span class="detalle">([^<]*)<\/span>(?:<span class="meta-inc">([^<]*)<\/span>)?/g)]
+    .map((m) => ({ clase: m[1], titulo: m[2], linea: m[3], contexto: m[4] }));
+const tendencias = (html) => [...html.matchAll(/<div class="tendencia"><svg class="spark ([a-z]+)"/g)].map((m) => m[1]);
+
+test("tablero: el Centro de incidentes de la maqueta; incidentes con métrica, impacto y tendencia, y el hallazgo de sda (HIG-240)", () => {
+    const html = tablero.vistaIncidentes(fixtureV2("maqueta"), fixtureHistoria("maqueta"));
+    assert.deepEqual(incidentesDe(html), [
+        { clase: "aviso con-tendencia", titulo: "Redundancia insuficiente", linea: "FAFNIR · medios · 215,9 GB · 26 h",
+            contexto: "La colección medios (201,1 GB) tiene menos de 2 copias sanas" },
+        { clase: "aviso con-tendencia", titulo: "WAN 02 degradada", linea: "Packet loss 5,0 % · 9 min", contexto: "Impacto: no apta para llamadas" },
+        { clase: "aviso hallazgo con-tendencia", titulo: "HDD sda requiere revisión", linea: "16 pendientes · 16 incorregibles",
+            contexto: "MIDGARD · Hallazgo SMART: estable en 24 h" },
+    ]);
+    assert.deepEqual(tendencias(html), ["aviso", "aviso", "aviso"], "la tendencia con el color de su severidad");
+    assert.equal((html.match(/<polyline /g) || []).length, 3, "las tres con historia: en riesgo de medios, pérdida de wan2 y contadores de sda");
+    assert.ok(!html.includes("class=\"mas"), "tres caben: sin línea de resto");
+    assert.ok(!html.includes("nota ok"), "hay incidentes: sin la línea de «Sin incidentes»");
+    // Sin historia: las mismas tarjetas, la tendencia con la línea de «sin historia» y sin los bytes de FAFNIR
+    const sinHistoria = tablero.vistaIncidentes(fixtureV2("maqueta"), null);
+    assert.deepEqual(tendencias(sinHistoria), ["vacio", "vacio", "vacio"]);
+    assert.equal(incidentesDe(sinHistoria)[0].linea, "FAFNIR · medios · 26 h");
+});
+
+test("tablero: incidentes de cada entidad; la WAN caída, el disco, el servicio, varias alertas y los avisos en azul (HIG-240)", () => {
+    const r = fixtureV2("maqueta"), h = fixtureHistoria("maqueta");
+    const inc = (entidad, alertas, extra = {}) => ({ id: `${entidad.tipo}:${entidad.host || ""}:${entidad.id}`, entidad, severidad: "critical",
+        desde: new Date((r.generado - 7200) * 1000).toISOString(), titulo: alertas[0].titulo, alertas, impactos: [], ...extra });
+    const al = (nombre, titulo, resumen = titulo) => ({ nombre, severidad: "critical", titulo, resumen, desde: "2026-12-06T19:00:00.000Z" });
+    const v = (incidentes, extra = {}) => incidentesDe(tablero.vistaIncidentes({ ...r, incidentes, hallazgos: [], avisos: [], ...extra }, h));
+    // WAN caída: «Sin servicio», sin cifras
+    const wan = { ...r, wan: r.wan.map((w) => (w.wan === "wan1" ? { ...w, up: 0 } : w)) };
+    assert.equal(v([inc({ tipo: "wan", id: "wan1", host: null }, [al("WanCaida", "WAN 01 caída")])], { wan: wan.wan })[0].linea, "Sin servicio · 2 h");
+    // Host: con una alerta de disco, los contadores de sus discos; sin ella, el host
+    assert.equal(v([inc({ tipo: "host", id: "midgard", host: null }, [al("DiscoEmpeora", "sda empeora")])])[0].linea, "sda: 16 pendientes · 16 incorregibles · 2 h");
+    assert.equal(v([inc({ tipo: "host", id: "nidavellir", host: null }, [al("ThorSinMetricas", "Thor de nidavellir no publica")])])[0].linea, "NIDAVELLIR · 2 h");
+    // Servicio: su nombre sin prefijo y su host; la tendencia es su servicio_ok si la historia lo tiene
+    const loki = tablero.vistaIncidentes({ ...r, hallazgos: [], avisos: [],
+        incidentes: [inc({ tipo: "servicio", id: "yggdrasil-loki", host: "midgard" }, [al("ContenedorCaido", "Loki caído")]),
+            inc({ tipo: "servicio", id: "hive", host: null }, [al("HiveSLOQuemaRapida", "Hive quema su SLO")])] }, h);
+    assert.deepEqual(incidentesDe(loki).map((i) => [i.linea, i.clase]), [["loki · midgard · 2 h", "critico con-tendencia"], ["hive · 2 h", "critico"]],
+        "un servicio sin serie en la historia no tiene tendencia: nada, no una línea vacía");
+    // Varias alertas: el resumen de la primera y las demás nombradas
+    const varias = v([inc({ tipo: "wan", id: "wan2", host: null }, [al("WanDegradada", "WAN 02 degradada", "wan2 con 5,0 % de pérdida"), al("WanThroughputBajo", "Velocidad baja")])]);
+    assert.equal(varias[0].contexto, "wan2 con 5,0 % de pérdida · +1 alerta: Velocidad baja");
+    // Sin un resumen distinto del título, la severidad y desde cuándo
+    assert.match(v([inc({ tipo: "wan", id: "wan2", host: null }, [al("WanCaida", "WAN 02 caída")])])[0].contexto, /^Crítica · desde las \d\d:\d\d$/);
+    // Avisos en azul, sin fondo, después de los hallazgos
+    const conAvisos = incidentesDe(tablero.vistaIncidentes(fixtureV2("critica-silencio-aviso"), h));
+    assert.deepEqual(conAvisos.map((i) => i.clase), ["critico compacta con-tendencia", "aviso compacta con-tendencia", "aviso hallazgo compacta con-tendencia"]);
+    const html = tablero.vistaIncidentes(fixtureV2("critica-silencio-aviso"), h);
+    assert.match(html, /<p class="mas aviso"><b>y 3 más:<\/b> <span class="aviso">HDD sda requiere revisión<\/span> · <span class="info">Pago de Servitel<\/span> · <span class="info">Transcodificación con la WAN degradada<\/span><\/p>$/,
+        "el resto con el color del peor: un hallazgo ámbar por encima de dos avisos azules");
+});
+
+test("tablero: sin incidentes, una línea con las horas desde el último; ocupa un hueco y los hallazgos van debajo (HIG-240)", () => {
+    const G = 1796585100;
+    const normal = { ...fixtureV2("maqueta"), generado: G, incidentes: [], avisos: [], hallazgos: [], estado_global: { estado: "NORMAL", motivo: null } };
+    const conEventos = (eventos) => ({ niveles: { "24h": { generado_en: G, eventos, bloques: {} } } });
+    const ev = (severidad, inicio, fin) => ({ alerta: "X", severidad, entidad: { tipo: "wan", id: "wan1", host: null }, inicio, fin });
+    assert.equal(tablero.vistaIncidentes(normal, conEventos([ev("warning", G - 9 * 3600, G - 3 * 3600 - 60), ev("info", G - 600, G - 60)])),
+        "<p class=\"nota ok\">Sin incidentes · 3 h desde el último</p>", "un info no cuenta como incidente");
+    assert.equal(tablero.vistaIncidentes(normal, conEventos([ev("info", G - 600, null)])), "<p class=\"nota ok\">Sin incidentes en las últimas 24 h</p>");
+    assert.equal(tablero.vistaIncidentes(normal, conEventos(null)), "<p class=\"nota ok\">Sin incidentes activos</p>", "eventos caídos: no se sabe cuándo fue el último");
+    assert.match(tablero.vistaIncidentes(normal, fixtureHistoria("maqueta")), /Sin incidentes · 1 h desde el último/);
+    // La línea ocupa un hueco: con tres hallazgos caben dos, compactos, y el tercero se nombra
+    const hallazgo = fixtureV2("maqueta").hallazgos[0];
+    const tres = tablero.vistaIncidentes({ ...normal, hallazgos: [hallazgo, hallazgo, { ...hallazgo, titulo: "SSD sdb requiere revisión" }] }, null);
+    assert.match(tres, /^<p class="nota ok">Sin incidentes activos<\/p>/);
+    assert.equal(incidentesDe(tres).length, 2);
+    assert.match(tres, /<p class="mas aviso"><b>y 1 más:<\/b> <span class="aviso">SSD sdb requiere revisión<\/span><\/p>$/);
+});
+
+test("tablero: seis incidentes; tres en dos líneas y los otros tres nombrados con el color del peor (HIG-240)", () => {
+    const r = fixtureV2("maqueta");
+    const inc = (n, severidad) => ({ id: `servicio::s${n}`, entidad: { tipo: "servicio", id: `s${n}`, host: null }, severidad, desde: "2026-12-06T19:00:00.000Z",
+        titulo: `Servicio ${n} caído`, alertas: [{ nombre: "X", severidad, titulo: `Servicio ${n} caído`, resumen: `s${n} no responde`, desde: "2026-12-06T19:00:00.000Z" }], impactos: [] });
+    const seis = [inc(1, "critical"), inc(2, "warning"), inc(3, "warning"), inc(4, "warning"), inc(5, "critical"), inc(6, "warning")];
+    const html = tablero.vistaIncidentes({ ...r, incidentes: seis, hallazgos: [], avisos: [] }, null);
+    assert.equal(incidentesDe(html).length, 3);
+    assert.ok(incidentesDe(html).every((i) => /compacta/.test(i.clase) && i.contexto === undefined));
+    assert.match(html, /<p class="mas critico"><b>y 3 más:<\/b> <span class="aviso">Servicio 4 caído<\/span> · <span class="critico">Servicio 5 caído<\/span> · <span class="aviso">Servicio 6 caído<\/span><\/p>$/);
+});
+
+test("tablero: la línea de eventos de 24 h; un punto donde empezó cada racha, las críticas encima (HIG-240)", () => {
+    const G = 1796584980;
+    const h = (eventos) => ({ niveles: { "24h": { generado_en: G + 30, eventos, bloques: {} } } });
+    const ev = (severidad, inicio) => ({ alerta: "X", severidad, entidad: { tipo: "wan", id: "wan1", host: null }, inicio, fin: null });
+    const html = tablero.vistaEventos(h([ev("critical", G - 3600), ev("info", G - 7200), ev("warning", G - 90000), ev("warning", G - 86400)]));
+    assert.match(html, /^<svg class="eventos-24h" width="730" height="12" viewBox="0 0 730 12" aria-hidden="true"><rect class="pista" y="4" width="730" height="4" rx="2"\/>/);
+    assert.deepEqual([...html.matchAll(/<circle class="([a-z]+)" cx="([\d.]+)"/g)].map((m) => [m[1], Number(m[2])]),
+        [["info", 665], ["aviso", 5], ["critico", 695]], "la de antes de la ventana no tiene punto; la del borde, en el borde");
+    assert.doesNotMatch(html, /style=/);
+    assert.match(tablero.vistaEventos(h(null)), /class="spark vacio" width="730"/, "eventos caídos: «sin historia»");
+    assert.match(tablero.vistaEventos(null), /class="spark vacio"/);
+    assert.match(tablero.vistaEventos(h([])), /<rect class="pista"[^>]*\/><\/svg>$/, "sin rachas: la pista sola");
+    // Con la historia de la maqueta: todas las rachas que empezaron en la ventana
+    const fx = fixtureHistoria("maqueta"), n = fx.niveles["24h"], fin = Math.floor(n.generado_en / 60) * 60;
+    const dentro = n.eventos.filter((e) => e.inicio >= fin - 86400).length;
+    assert.equal((tablero.vistaEventos(fx).match(/<circle /g) || []).length, dentro);
 });
 
 test("tablero: las unidades del host en orden se resumen; los contenedores y las caídas, con nombre", () => {

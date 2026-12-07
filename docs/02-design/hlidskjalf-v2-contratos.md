@@ -1,10 +1,10 @@
 # Hlidskjalf V2 — contratos JSON del resumen v2 y de la historia
 
 * **Estado:** approved
-* **Fecha:** 2026-12-06
+* **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.6.0
+* **Versión:** 0.6.1
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -72,8 +72,8 @@ etiquetas de la alerta, en este orden; gana la primera regla que encaja. Antes d
 - **Las alertas `info` de una entidad con incidente van en `impactos`** («no apta para llamadas»): no cuentan aparte
   y no son avisos.
 - **Título:** la anotación nueva `titulo` («WAN 02 degradada», «Redundancia insuficiente»). Si una regla no la tiene,
-  se usa `resumen`, y si tampoco, el nombre de la alerta. Añadir `titulo` a las reglas es trabajo de la implementación
-  del Centro de incidentes (HIG-240), con pruebas de `promtool`.
+  se usa `resumen`, y si tampoco, el nombre de la alerta. Añadir `titulo` a las reglas, con pruebas de `promtool`, es
+  HIG-251 (separado de HIG-240 en la 0.6.1).
 
 ## 4. Estado global
 
@@ -180,7 +180,8 @@ Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
   - Entran las `info`: la línea de 24 h enseña todos los cambios de estado (RF08).
 - **Tendencia de un incidente** (RF03). La tablet la saca del bloque de 24 h de la entidad del incidente: WAN →
   `wan_perdida_pct`; colección → `fafnir_en_riesgo_bytes`; host con un disco en el incidente → `smart_contadores`
-  de ese host. Es el máximo de cada media hora, para que un pico no se pierda.
+  de ese host. Es el máximo de cada media hora, para que un pico no se pierda. Un servicio usa su `servicio_ok`
+  (mismo `host` y `nombre`) si la historia lo tiene; si no, como en los servicios de la regla 6, no tiene tendencia.
 - **Respaldos** (HIG-234). Thor publica el resultado del último intento de cada respaldo, y la tira de 30 d da uno
   por día local: el último intento de ese día.
   - Un día sin intento es `null`, aunque Thor siga publicando el resultado anterior. Lo garantiza el filtro por la
@@ -311,3 +312,7 @@ classDiagram
 > - **Consultas.** Pasan a 19. Contra el Mimir real, la nueva da 5 series y lee 219 000 muestras, como la de
 >   `fafnir_en_riesgo_bytes`. El total sube de 2,52 M a 2,74 M, y el nivel de 30 d se recalcula una vez por hora.
 
+> **2026-12-07 (0.6.1).** Centro de incidentes (HIG-240), sin cambios en el JSON.
+> - **`titulo` en las reglas.** Pasa a HIG-251: son las 69 reglas y sus pruebas de promtool, otra clase de cambio que
+>   la página. Mientras tanto, el título es el `resumen` de la alerta (sección 3).
+> - **Tendencia de un servicio.** La tablet usa su `servicio_ok` de 24 h cuando la historia lo tiene (sección 7).

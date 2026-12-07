@@ -14,8 +14,9 @@ medidor compara cada bloque con la retícula de la V2 y dice qué queda recortad
     POST /medida               lo que mide la página; va a build/vista-previa/medidas.jsonl
 
 El escenario se elige con `vista-previa.sh probar <fichero>`, que escribe su ruta en
-build/vista-previa/escenario y el servidor lo relee en cada petición. Las alertas del escenario
-conservan su antigüedad: «desde» se desplaza lo mismo que «generado» hasta ahora. Un escenario con
+build/vista-previa/escenario y el servidor lo relee en cada petición. Las alertas, los incidentes,
+los avisos y los hallazgos conservan su antigüedad: todo «desde» y «hasta» se desplaza lo mismo que
+«generado» hasta ahora, y las marcas de la historia, lo mismo que su `generado_en`. Un escenario con
 `"_sin_conexion": true` (escenarios/sin-conexion.json) corta la conexión sin responder, como una
 tablet que pierde la red: la página pinta SIN DATOS y la frescura en rojo.
 
@@ -109,18 +110,48 @@ def pagina():
     return compilar.pagina(scripts_extra=(MEDIDOR,))
 
 
+def desplazar_fechas(x, delta):
+    """Desplaza `delta` segundos toda fecha ISO de un campo `desde` o `hasta`, a cualquier profundidad: las
+    alertas del v1 y los incidentes, alertas, impactos, avisos y silencios del v2."""
+    if isinstance(x, list):
+        for v in x:
+            desplazar_fechas(v, delta)
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            if k in ("desde", "hasta") and isinstance(v, str):
+                try:
+                    t = datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp() + delta
+                    x[k] = datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                except ValueError:
+                    pass
+            else:
+                desplazar_fechas(v, delta)
+
+
 def escenario():
     r = json.loads(Path((TRABAJO / "escenario").read_text(encoding="utf-8").strip()).read_text(encoding="utf-8"))
     ahora = int(time.time())
-    delta = ahora - int(r.get("generado") or ahora)
-    for a in r.get("alertas") or []:
-        try:
-            desde = datetime.fromisoformat(a["desde"].replace("Z", "+00:00")).timestamp() + delta
-            a["desde"] = datetime.fromtimestamp(desde, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        except (KeyError, ValueError, AttributeError):
-            pass
+    desplazar_fechas(r, ahora - int(r.get("generado") or ahora))
     r["generado"] = ahora
     return r
+
+
+def historia_al_dia(h):
+    """La historia, con sus marcas (generado_en, inicio de cada nivel, inicio y fin de cada evento) desplazadas
+    hasta ahora: los eventos de 24 h y las horas desde el último incidente se ven como en producción."""
+    if not isinstance(h, dict) or not isinstance(h.get("generado_en"), (int, float)):
+        return h
+    delta = int(time.time()) - int(h["generado_en"])
+    h["generado_en"] += delta
+    for n in (h.get("niveles") or {}).values():
+        for k in ("generado_en", "inicio"):
+            if isinstance(n.get(k), (int, float)):
+                n[k] += delta
+        for e in n.get("eventos") or []:
+            for k in ("inicio", "fin"):
+                if isinstance(e.get(k), (int, float)):
+                    e[k] += delta
+    return h
 
 
 HISTORIA_MAQUETA = AQUI.parent / "deploy" / "nornas" / "tests" / "fixtures" / "historia-v1-maqueta.json"
@@ -129,11 +160,11 @@ HISTORIA_MAQUETA = AQUI.parent / "deploy" / "nornas" / "tests" / "fixtures" / "h
 def historia(r):
     """La historia del escenario `r`, o None si el escenario la quiere caída (`_historia` a null)."""
     if "_historia" not in r:
-        return json.loads(HISTORIA_MAQUETA.read_text(encoding="utf-8"))
+        return historia_al_dia(json.loads(HISTORIA_MAQUETA.read_text(encoding="utf-8")))
     if r["_historia"] is None:
         return None
     base = Path((TRABAJO / "escenario").read_text(encoding="utf-8").strip()).parent
-    return json.loads((base / r["_historia"]).read_text(encoding="utf-8"))
+    return historia_al_dia(json.loads((base / r["_historia"]).read_text(encoding="utf-8")))
 
 
 class Servidor(ThreadingHTTPServer):

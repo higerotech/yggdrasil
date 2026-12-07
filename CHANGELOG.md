@@ -290,6 +290,22 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Escenarios nuevos de la vista previa:** `wan2-degradada.json` (wan2 al 5,5 % de pérdida y wan1 midiendo), y
     la historia de `wan2-caida.json`, con la caída.
   - **Pruebas:** 4 nuevas y la del esqueleto reescrita, verificadas con cinco mutaciones. Hay 95 de 95.
+- **Centro de incidentes de la V2** (HIG-240, hito 5). Sustituye a «Alertas activas» y pinta el resumen v2.
+  - **Orden de las filas:** incidentes, hallazgos y avisos, en tres huecos de 100 px.
+  - **Cada incidente** lleva su título, la entidad con su métrica y su duración en el color de la severidad
+    («Packet loss 5,0 % · 9 min», «FAFNIR · medios · 215,9 GB · 26 h»), el impacto o el resumen de la alerta, y la
+    tendencia de 24 h de su entidad a la derecha.
+  - **Los hallazgos** van sin fondo teñido, un escalón por debajo de los incidentes, y los avisos en azul.
+  - **Si no caben,** dos líneas por fila y «y N más:» en el color del peor de los que quedan.
+  - **Sin incidentes,** «Sin incidentes · N h desde el último», con las horas sacadas de los eventos de 24 h.
+  - **La línea de eventos de 24 h** pinta un punto donde empezó cada racha, con el color de su severidad.
+  - **Con un resumen v1,** el de los escenarios de la vista previa, cada alerta sigue siendo un incidente.
+  - **El título** es por ahora el `resumen` de la alerta: añadir la anotación `titulo` a las 69 reglas pasa a
+    HIG-251 (contratos 0.6.1).
+  - **Corregido:** la pista vacía de la línea de eventos no se veía desde el #167, que quitó su regla de CSS.
+  - **Vista previa:** escenarios v2 con 0, 1, 3 y 6 incidentes, que cumplen el esquema. El servidor desplaza
+    hasta ahora todas las fechas del v2 y las marcas de la historia.
+  - **Pruebas:** 7 nuevas, que sustituyen a las 2 del bloque V1, verificadas con ocho mutaciones. Hay 100 de 100.
 
 
 ### Cambiado
