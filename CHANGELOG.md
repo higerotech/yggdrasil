@@ -147,6 +147,27 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     - se instaló con `instalar.sh`, que conserva la URL con el token y no fuerza ninguna parada;
     - la ficha de Ajustes enseña el icono del isotipo y «HLIDSKJALF»;
     - el tablero volvió solo, sin `process is bad`.
+- **Resumen v2 de Hlidskjalf: correlación de incidentes** (HIG-235, hito 4). `GET /hlidskjalf/resumen` pasa a la
+  versión 2. Conserva todo el v1, así que la página de hoy sigue igual, y añade estado global, contadores, incidentes,
+  avisos, hallazgos y frescura, según `docs/02-design/hlidskjalf-v2-contratos.md` (0.3.0).
+  - **Incidentes:** las alertas activas de una misma entidad (WAN, host, servicio o colección de FAFNIR) forman un
+    incidente. Su severidad es la mayor, y las `info` de esa entidad van como impacto («no apta para llamadas»).
+    Orden: crítico primero y, a igual severidad, el más antiguo.
+  - **Avisos:** las `info` sin incidente y los recordatorios de pago. Nunca degradan la cabecera.
+  - **Hallazgos:** las alertas silenciadas, con el comentario y el fin del silencio pero sin quién lo puso, y los
+    contadores SMART distintos de cero sin `DiscoEmpeora` (estables en 24 h).
+  - **Nornas lee también las silenciadas, las inhibidas y `/api/v2/silences`.** Si los silencios no se pueden leer,
+    las alertas silenciadas cuentan como activas: mejor enseñar de más que esconder.
+  - **Contrato 0.3.0:** regla nueva `disco` → host, antes de `nombre`. `DiscoEmpeora` lleva el `nombre` del atributo
+    SMART y, con la regla anterior, habría salido como un servicio «Current_Pending_Sector».
+  - **Con los datos reales de midgard del 2026-12-06:**
+    - el resultado cumple el esquema y pesa 10 KB;
+    - sale DEGRADADA, con dos incidentes: «personal» sin copias y WAN 02 degradada, con su impacto;
+    - hay tres hallazgos: dos silencios de Hive y el SMART de sda;
+    - las alertas activas coinciden con las de Gjallarhorn.
+  - **Efecto en la tablet al desplegar:** la cabecera de HIG-229 pasa a contar incidentes, avisos y hallazgos.
+  - **Pruebas:** siete nuevas. Reproducen los tres fixtures del contrato y cubren un host sin Thor, `DiscoEmpeora`
+    activa y silenciada, lo inhibido, los silencios que no se leen y el recorte de textos. 68 de 68.
 
 ## [0.5.32] - 2026-12-06
 

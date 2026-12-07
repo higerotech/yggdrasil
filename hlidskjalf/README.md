@@ -6,7 +6,7 @@ la pared que enseña de un vistazo el estado de midgard. Decisión y alternativa
 
 ```
 tablet (WebView) ──GET /hlidskjalf/──────────▶ Nornas :1880 ─┬─▶ Mimir       (una consulta instantánea)
-                 ──GET /hlidskjalf/resumen───▶  (Bearer)     └─▶ Gjallarhorn (alertas activas)
+                 ──GET /hlidskjalf/resumen───▶  (Bearer)     └─▶ Gjallarhorn (alertas y silencios)
                                                                    ▲
                                          Thor (host) ── servicios, respaldo, disco, NAS, ruta
 ```
@@ -47,7 +47,9 @@ más de tres incidentes, los tres primeros pasan a dos líneas y los demás se n
   contenedor con fontTools fijado. El resultado es el mismo byte a byte. Solo hace falta para cambiar los caracteres
   o los ejes. Después hay que regenerar el flujo:
   `bash hlidskjalf/fuente/subconjunto-inter.sh && python3 deploy/nornas/generar-flujo.py`.
-- `deploy/nornas/src/hlidskjalf-*.js`: autorización y resumen (nodos function de Nornas).
+- `deploy/nornas/src/hlidskjalf-*.js`: autorización y resumen (nodos function de Nornas). El resumen es la
+  versión 2 desde HIG-235: el v1 de siempre más el estado global, los incidentes correlacionados, los avisos, los
+  hallazgos y la frescura ([contratos](../docs/02-design/hlidskjalf-v2-contratos.md)).
 - `hlidskjalf/app/`: la app Android «HLIDSKJALF», versión 0.2.0 (una actividad con WebView, `minSdk` 25),
   con el icono adaptativo del isotipo. La página se titula «YGGDRASIL | HLIDSKJALF» y lleva el favicon del
   isotipo en `data:` (HIG-231).

@@ -125,7 +125,7 @@ const ALERTAS = [
     { labels: { alertname: "WanCaida", severity: "critical", wan: "wan2" }, annotations: { resumen: "wan2 caída" }, startsAt: "2026-10-16T12:00:00Z" },
     { labels: { alertname: "WanNoAptaLlamadas", severity: "info", wan: "wan1" }, annotations: {}, startsAt: "2026-10-16T09:00:00Z" },
 ];
-function fuentes({ mimir = true, gjallarhorn = true, series = SERIES } = {}) {
+function fuentes({ mimir = true, gjallarhorn = true, series = SERIES, alertas = ALERTAS, silencios = [] } = {}) {
     const urls = [];
     return {
         urls,
@@ -136,20 +136,26 @@ function fuentes({ mimir = true, gjallarhorn = true, series = SERIES } = {}) {
                 return { status: "success", data: { resultType: "vector", result: series } };
             }
             if (!gjallarhorn) throw new Error("timeout");
-            return ALERTAS;
+            if (url.includes("/api/v2/silences")) {
+                if (silencios instanceof Error) throw silencios;
+                return silencios;
+            }
+            return alertas;
         },
     };
 }
 
-test("resumen: una sola consulta a Mimir con todas las series y las alertas activas sin silenciar", async () => {
+test("resumen: una consulta a Mimir con todas las series, y a Gjallarhorn todas las alertas y los silencios", async () => {
     const f = fuentes();
     await nodo("hlidskjalf-resumen.js", { globales: f }).ejecutar({});
-    assert.equal(f.urls.length, 2);
+    assert.equal(f.urls.length, 3);
     const q = decodeURIComponent(f.urls[0].split("query=")[1]);
     // `or` compara sin el nombre: sin la etiqueta `serie`, el `up` de un host en marcha se perdía (0.5.17)
     assert.match(q, /^\{__name__=~".*wan:up.*yggdrasil_servicio_ok.*"\} or label_replace\(up\{job="thor"\}, "serie", "up", "", ""\)$/);
     assert.ok(f.urls[0].startsWith("http://mimir:9090/"));
-    assert.equal(f.urls[1], "http://gjallarhorn:9093/api/v2/alerts?active=true&silenced=false&inhibited=false");
+    // También las silenciadas e inhibidas: el reparto se hace aquí (HIG-235)
+    assert.equal(f.urls[1], "http://gjallarhorn:9093/api/v2/alerts?active=true&silenced=true&inhibited=true&unprocessed=false");
+    assert.equal(f.urls[2], "http://gjallarhorn:9093/api/v2/silences");
 });
 
 test("resumen: WAN, host, servicios y alertas ordenadas por gravedad", async () => {
@@ -242,6 +248,123 @@ test("resumen: si una fuente cae, su sección va vacía, fuentes lo dice y el av
     await n.ejecutar({});
     assert.equal(n.registro.avisos.length, 1);
     assert.match(n.registro.avisos[0], /Mimir no respondió \(connect ECONNREFUSED\)/);
+});
+
+// --- Resumen v2: correlación (HIG-235) --------------------------------------------------------
+const esquemaResumenV2 = () => JSON.parse(leer("../contratos/hlidskjalf-resumen-v2.schema.json"));
+const fixtureV2 = (n) => JSON.parse(leer(`./fixtures/resumen-v2-${n}.json`));
+// Una alerta como la devuelve /api/v2/alerts. Los textos salen del fixture, que es el contrato.
+function alertaAm(fx, nombre, etiquetas, estado = { state: "active", silencedBy: [], inhibitedBy: [] }) {
+    const todas = fx.incidentes.flatMap((i) => i.alertas.concat(i.impactos))
+        .concat(fx.avisos.map((a) => a.alerta), fx.hallazgos.filter((h) => h.silencio).map((h) => h.silencio.alerta));
+    const a = todas.find((x) => x.nombre === nombre);
+    return { labels: { alertname: nombre, severity: a.severidad, ...etiquetas }, annotations: { titulo: a.titulo, resumen: a.resumen },
+        startsAt: a.desde, endsAt: "2026-12-07T00:00:00.000Z", status: estado };
+}
+// El sda de midgard de la maqueta: 16 pendientes y 16 incorregibles, estables (sin DiscoEmpeora)
+const SERIES_V2 = SERIES.concat([s("yggdrasil_smart_atributo", { disco: "sda", id: "198", nombre: "Offline_Uncorrectable" }, 16)]);
+const v2 = (r) => ({ estado_global: r.estado_global, contadores: r.contadores, incidentes: r.incidentes, avisos: r.avisos, hallazgos: r.hallazgos });
+
+test("resumen v2: la maqueta, con WAN 02 degradada e impacto, la colección sin copias y el SMART de sda como hallazgo", async () => {
+    const fx = fixtureV2("maqueta");
+    const alertas = [
+        alertaAm(fx, "FafnirColeccionSinCopias", { servicio: "fafnir", coleccion: "medios", copias_minimas: "2", plataforma: "yggdrasil" }),
+        alertaAm(fx, "WanDegradada", { servicio: "heimdall", wan: "wan2", plataforma: "yggdrasil" }),
+        alertaAm(fx, "WanNoAptaLlamadas", { servicio: "heimdall", wan: "wan2", plataforma: "yggdrasil" }),
+    ];
+    const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series: SERIES_V2, alertas }) }).ejecutar({});
+    assert.deepEqual(validar(esquemaResumenV2(), r), [], "cumple el esquema v2");
+    assert.equal(r.version, 2);
+    assert.deepEqual(v2(r), v2(fx), "lo mismo que el fixture del contrato");
+    assert.deepEqual(r.alertas.map((a) => a.nombre), ["FafnirColeccionSinCopias", "WanDegradada", "WanNoAptaLlamadas"], "la lista v1 sigue igual");
+});
+
+test("resumen v2: crítico con WAN caída, un silencio que pasa a hallazgo, un recordatorio y un info sin incidente", async () => {
+    const fx = fixtureV2("critica-silencio-aviso");
+    const silenciada = { state: "suppressed", silencedBy: ["s-1"], inhibitedBy: [] };
+    const alertas = [
+        alertaAm(fx, "WanCaida", { servicio: "heimdall", wan: "wan1" }),
+        alertaAm(fx, "WanDegradada", { servicio: "heimdall", wan: "wan2" }),
+        alertaAm(fx, "WanNoAptaLlamadas", { servicio: "heimdall", wan: "wan2" }),
+        alertaAm(fx, "RecordatorioPagoServitel", { servicio: "heimdall", tipo: "recordatorio", proveedor: "servitel" }),
+        alertaAm(fx, "BragiTranscodeConWanDegradada", { servicio: "bragi", host: "nidavellir" }),
+        alertaAm(fx, "FafnirColeccionSinCopias", { servicio: "fafnir", coleccion: "medios", copias_minimas: "2" }, silenciada),
+    ];
+    const silencios = [{ id: "s-1", comment: "Aceptado hasta comprar disco <b>sin HTML</b>", endsAt: "2026-12-26T19:25:00.000Z",
+        startsAt: "2026-12-05T19:25:00.000Z", createdBy: "quien-silencia@example.org", matchers: [], status: { state: "active" } }];
+    const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series: SERIES_V2, alertas, silencios }) }).ejecutar({});
+    assert.deepEqual(validar(esquemaResumenV2(), r), []);
+    assert.deepEqual(v2(r), v2(fx));
+    assert.ok(!JSON.stringify(r).includes("quien-silencia"), "no se expone quién silencia");
+    assert.ok(!r.alertas.some((a) => a.nombre === "FafnirColeccionSinCopias"), "la silenciada no está en la lista v1");
+});
+
+test("resumen v2: sin Gjallarhorn, SIN DATOS y sin incidentes, avisos ni hallazgos (no se sabe si DiscoEmpeora está activa)", async () => {
+    const fx = fixtureV2("sin-gjallarhorn");
+    const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series: SERIES_V2, gjallarhorn: false }) }).ejecutar({});
+    assert.deepEqual(validar(esquemaResumenV2(), r), []);
+    assert.deepEqual(v2(r), v2(fx));
+    assert.deepEqual(r.frescura.slice(0, 2).map((f) => [f.fuente, f.ok]), [["mimir", true], ["gjallarhorn", false]]);
+});
+
+test("resumen v2: un host sin datos de Thor es un incidente del host y su frescura no está bien", async () => {
+    const series = SERIES_V2.concat([s("up", { job: "thor", host: "nidavellir", instance: "192.0.2.2:9471" }, 0),
+        s("wan_throughput_ultima_medicion_timestamp_seconds", { wan: "wan2", direccion: "down" }, AHORA - 9 * 3600)]);
+    const alertas = [{ labels: { alertname: "ThorSinMetricas", severity: "warning", servicio: "thor", host: "nidavellir", job: "thor" },
+        annotations: { resumen: "Thor de nidavellir no publica" }, startsAt: "2026-12-06T20:00:00.000Z", status: { state: "active", silencedBy: [], inhibitedBy: [] } }];
+    const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series, alertas }) }).ejecutar({});
+    assert.deepEqual(validar(esquemaResumenV2(), r), []);
+    assert.equal(r.estado_global.estado, "DEGRADADA");
+    assert.deepEqual(r.incidentes.map((i) => [i.id, i.titulo]), [["host::nidavellir", "Thor de nidavellir no publica"]], "sin `titulo`, el resumen");
+    const f = Object.fromEntries(r.frescura.map((x) => [`${x.fuente}:${x.entidad}`, x]));
+    assert.deepEqual(Object.keys(f), ["mimir:null", "gjallarhorn:null", "thor:midgard", "thor:nidavellir", "sleipnir:wan1", "sleipnir:wan2"]);
+    assert.deepEqual([f["thor:nidavellir"].ok, f["thor:nidavellir"].hace_s], [false, null], "colgado: sin dato, no fresco");
+    assert.equal(f["thor:midgard"].ok, true);
+    casi(f["thor:midgard"].hace_s, 30, "thor midgard");
+    assert.ok(Number.isInteger(f["thor:midgard"].hace_s));
+    assert.deepEqual([f["sleipnir:wan1"].ok, f["sleipnir:wan2"].ok], [true, false], "Sleipnir con 9 h pasa del umbral de 8 h");
+});
+
+test("resumen v2: DiscoEmpeora es del host aunque lleve `nombre`, y su disco deja de ser hallazgo por contador", async () => {
+    const empeora = (estado) => ({ labels: { alertname: "DiscoEmpeora", severity: "warning", servicio: "thor", disco: "sda", id: "197",
+        nombre: "Current_Pending_Sector", job: "thor" }, annotations: { resumen: "sda empeora" }, startsAt: "2026-12-06T20:00:00.000Z", status: estado });
+    const activa = { state: "active", silencedBy: [], inhibitedBy: [] };
+    let { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series: SERIES_V2, alertas: [empeora(activa)] }) }).ejecutar({});
+    assert.deepEqual(r.incidentes.map((i) => i.id), ["host::midgard"], "no un servicio «Current_Pending_Sector»");
+    assert.deepEqual(r.hallazgos, [], "el disco ya está en un incidente");
+    // Silenciada: hallazgo por silencio, y tampoco por contador
+    const silencios = [{ id: "s-2", comment: "Disco pedido", endsAt: "2026-12-20T00:00:00.000Z", createdBy: "x", status: { state: "active" } }];
+    ({ payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series: SERIES_V2, silencios,
+        alertas: [empeora({ state: "suppressed", silencedBy: ["s-2"], inhibitedBy: [] })] }) }).ejecutar({}));
+    assert.deepEqual(r.incidentes, []);
+    assert.deepEqual(r.hallazgos.map((h) => [h.origen, h.entidad.id, h.silencio.comentario]), [["silencio", "midgard", "Disco pedido"]]);
+    assert.equal(r.estado_global.estado, "NORMAL", "un silencio no degrada");
+});
+
+test("resumen v2: lo inhibido no cuenta; si no se leen los silencios, lo silenciado cuenta como activo y se avisa una vez", async () => {
+    const alertas = [
+        { labels: { alertname: "WanDegradada", severity: "warning", wan: "wan2", servicio: "heimdall" }, annotations: {}, startsAt: "2026-12-06T19:16:00.000Z",
+            status: { state: "suppressed", silencedBy: [], inhibitedBy: ["x"] } },
+        { labels: { alertname: "LokiCaido", severity: "warning", servicio: "loki" }, annotations: {}, startsAt: "2026-12-06T19:00:00.000Z",
+            status: { state: "suppressed", silencedBy: ["s-9"], inhibitedBy: [] } },
+    ];
+    const n = nodo("hlidskjalf-resumen.js", { globales: fuentes({ series: SERIES_V2, alertas, silencios: new Error("HTTP 500") }) });
+    const { payload: r } = await n.ejecutar({});
+    assert.deepEqual(validar(esquemaResumenV2(), r), []);
+    assert.deepEqual(r.incidentes.map((i) => i.id), ["servicio::loki"], "mejor enseñar de más que esconder");
+    assert.deepEqual(r.alertas.map((a) => a.nombre), ["LokiCaido"]);
+    await n.ejecutar({});
+    assert.equal(n.registro.avisos.filter((t) => /silencios/.test(t)).length, 1);
+});
+
+test("resumen v2: el texto del servidor se recorta a lo que admite el contrato", async () => {
+    const largo = "x".repeat(400);
+    const alertas = [{ labels: { alertname: "SagaCaida", severity: "warning", servicio: "saga" }, annotations: { resumen: largo, titulo: largo },
+        startsAt: "2026-12-06T19:00:00.000Z" }];
+    const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series: SERIES_V2, alertas }) }).ejecutar({});
+    assert.deepEqual(validar(esquemaResumenV2(), r), []);
+    assert.equal(r.incidentes[0].titulo.length, 300);
+    assert.equal(r.alertas[0].resumen.length, 300);
 });
 
 // --- Página --------------------------------------------------------------------------------

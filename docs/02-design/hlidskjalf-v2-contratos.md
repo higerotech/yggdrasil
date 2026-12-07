@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.1
+* **Versión:** 0.3.0
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -51,11 +51,16 @@ etiquetas de la alerta, en este orden; gana la primera regla que encaja. Antes d
 |---|---|---|---|
 | 1 | `wan` | `{tipo: "wan", id: <wan>}` | `WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`, `SleipnirSinMedicion` |
 | 2 | `coleccion` | `{tipo: "coleccion", id: <coleccion>}` | `FafnirColeccionSinCopias` |
-| 3 | `nombre` (un contenedor o una unidad) | `{tipo: "servicio", id: <nombre>, host: <host> o "midgard"}` | `ServicioDeHostCaido`, `ContenedorCaido`, `UnidadFallida`, `BifrostCaido` |
-| 4 | `servicio` igual a `thor` o `baldr` | `{tipo: "host", id: <host> o "midgard"}` | `DiscoErroresKernel`, `DiscoEmpeora`, `NasNoMontado`, `HostReiniciado`, `ThorSinMetricas` |
-| 5 | Cualquier otra | `{tipo: "servicio", id: <servicio>, host: <host> o null}` | `HiveSLOQuemaRapida` (hive), `LokiCaido`, `BragiCaido`, `ZitadelExternoCaido` |
+| 3 | `disco` | `{tipo: "host", id: <host> o "midgard"}` | `DiscoEmpeora`, `DiscoErroresDeCable`, `DiscoErroresKernel`, `DiscoSmartFalla` |
+| 4 | `nombre` (un contenedor o una unidad) | `{tipo: "servicio", id: <nombre>, host: <host> o "midgard"}` | `ServicioDeHostCaido`, `ContenedorCaido`, `UnidadFallida`, `BifrostCaido` |
+| 5 | `servicio` igual a `thor` o `baldr` | `{tipo: "host", id: <host> o "midgard"}` | `NasNoMontado`, `HostReiniciado`, `ThorSinMetricas`, `BaldrConPendientes` |
+| 6 | Cualquier otra | `{tipo: "servicio", id: <servicio>, host: <host> o null}` | `HiveSLOQuemaRapida` (hive), `LokiCaido`, `BragiCaido`, `ZitadelExternoCaido` |
 
-- **Las 39 series de `ALERTS` de los últimos 30 d llevan la etiqueta `servicio`,** así que la regla 5 siempre
+- **`disco` va antes que `nombre`** (0.3.0). `DiscoEmpeora` y `DiscoErroresDeCable` restan dos series de
+  `yggdrasil_smart_atributo`, y la resta conserva la etiqueta `nombre` del atributo (`Current_Pending_Sector`). Con
+  `nombre` primero serían un servicio con ese nombre en vez de un incidente del host.
+
+- **Las 39 series de `ALERTS` de los últimos 30 d llevan la etiqueta `servicio`,** así que la regla 6 siempre
   encuentra entidad.
 - **Las series de midgard no llevan `host`**, así que en la entidad su host es `"midgard"`. Es lo mismo que hace la
   historia.
@@ -100,7 +105,9 @@ etiquetas de la alerta, en este orden; gana la primera regla que encaja. Antes d
     `/api/v2/silences` por `status.silencedBy`;
   - lleva la alerta, el `comment` del silencio y su `endsAt`;
   - **no lleva `createdBy`**, para no exponer quién silencia;
-  - el comentario es texto libre del servidor y la página lo escapa (RS02): un fixture lleva HTML a propósito.
+  - el comentario es texto libre del servidor y la página lo escapa (RS02): un fixture lleva HTML a propósito;
+  - si no se puede leer el silencio (falla `/api/v2/silences` o caduca entre las dos peticiones), la alerta cuenta
+    como activa y entra en su incidente: es más seguro enseñar de más que esconder.
 - **Hallazgo por contador:**
   - un disco con alguno de los atributos SMART que vigila `DiscoEmpeora` mayor que cero: reasignados (5), no
     corregidos (187), pendientes (197) e incorregibles (198);
@@ -240,3 +247,9 @@ classDiagram
 > **2026-12-06 (0.2.0).** Los recordatorios son avisos (decisión de Jeremi). El aviso gana el campo obligatorio
 > `motivo` (`info` o `recordatorio`). Cambia el contrato, pero la versión del resumen sigue en 2 porque aún no está
 > implementada.
+
+> **2026-12-06 (0.3.0).** Implementado en `deploy/nornas/src/hlidskjalf-resumen.js` (HIG-235): Nornas ya devuelve el
+> resumen v2. Una regla nueva en la sección 3, `disco` → host, va antes que `nombre`: las alertas de SMART llevan el
+> `nombre` del atributo. Con los datos reales del 2026-12-06 sale DEGRADADA, con 2 incidentes y 3 hallazgos (dos
+> silencios de Hive y el SMART de sda); cumple el esquema y pesa 10 KB. Si `/api/v2/silences` no responde, las alertas
+> silenciadas cuentan como activas: es más seguro enseñar de más que esconder.
