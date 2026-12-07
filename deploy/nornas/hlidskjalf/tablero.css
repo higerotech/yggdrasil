@@ -74,13 +74,20 @@ h2, h3 { margin: 0; }
 .pastilla.aviso { background: var(--tinte-estado); }
 .pastilla.critico { background: var(--tinte-critico); }
 .pastilla .punto { position: absolute; left: 16px; top: 21px; width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
-#estado { font-size: 21px; line-height: 24px; font-weight: 600; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#contadores { font-size: 14px; line-height: 18px; color: var(--contador); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#estado { font-size: 21px; line-height: 28px; font-weight: 600; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#contadores { font-size: 14px; line-height: 18px; color: var(--contador); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums; }
 .contexto { position: absolute; left: 1300px; right: 26px; top: 0; height: 85px; display: flex; align-items: center;
-    justify-content: flex-end; gap: 28px; }
-.meta { display: flex; flex-direction: column; align-items: flex-end; font-size: 15px; line-height: 24px; color: var(--texto-2); white-space: nowrap; }
+    justify-content: flex-end; gap: 20px; }
+/* Ancho fijo en la meta y en el reloj: la antigüedad o un dígito que cambia no mueven nada (HIG-229) */
+.meta { flex: none; width: 220px; display: flex; flex-direction: column; align-items: flex-end; font-size: 15px; line-height: 24px;
+    color: var(--texto-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.frescura { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.frescura::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%;
+    background: var(--c); vertical-align: 1px; }
+.frescura.aviso, .frescura.critico { color: var(--c); font-weight: 600; }
 #fecha { font-size: 14px; }
-#reloj { font-size: 48px; line-height: 56px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#reloj { flex: none; width: 132px; text-align: right; font-size: 48px; line-height: 56px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .chip { padding: 3px 12px; border-radius: 99px; font-size: 14px; font-weight: 600; border: 1px solid var(--c); color: var(--c); white-space: nowrap; }
 
 /* Sin un resumen nuevo en 60 s, todo lo que está debajo de la cabecera se atenúa (PRD, escenario 6) */

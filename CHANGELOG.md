@@ -114,6 +114,25 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     ahora cubre la fuente.
   - Cinco escenarios en la tablet, con Inter cargada, la retícula exacta y nada recortado. 57 de 57 pruebas en la
     imagen de Node-RED.
+- **Cabecera global de Hlidskjalf** (HIG-229).
+  - **Estado y contadores:** con el resumen v2, la cabecera pinta `estado_global`, que decide el servidor. La línea
+    cuenta los incidentes siempre, y los avisos y hallazgos solo si los hay: «2 incidentes · 1 hallazgo operacional».
+    Si el servidor da SIN DATOS, la línea es su `motivo`. Un estado desconocido no se pinta: vuelve a la cabecera de
+    transición. Con el v1, que es lo que manda Nornas hasta el hito 4, todo sigue como en HIG-232.
+  - **Frescura del resumen, con color y palabra:**
+    - fresca hasta 30 s: «Actualizado hace 14 s»;
+    - retrasada hasta 60 s, en ámbar;
+    - vieja a partir del minuto, el mismo umbral de SIN DATOS de la V1;
+    - sin conexión en rojo desde el primer fallo, aunque la cabecera espere al minuto para pasar a SIN DATOS.
+  - **Zonas de ancho fijo:** frescura y fecha en 220 px y reloj en 132 px, con `tabular-nums`, igual que los
+    contadores. Un contador que pasa de 9 a 10 no mueve nada.
+  - **Corregido:** con Inter, la línea justa de la pastilla recortaba la tilde de «OPERACIÓN CRÍTICA». Pasa de 24 a
+    28 px, y una prueba lo vigila.
+  - **Vista previa:** escenario `sin-conexion.json`, en el que el servidor corta sin responder. El medidor también mira
+    si la frescura y la fecha caben.
+  - **En la tablet T11620-6:** los cuatro estados (normal, degradado y crítico con los fixtures v2, y sin conexión),
+    más sin Gjallarhorn, wan2-caída, estrés y extremo. En todos, la retícula queda exacta y no hay nada recortado.
+    60 de 60 pruebas.
 
 ## [0.5.32] - 2026-12-06
 

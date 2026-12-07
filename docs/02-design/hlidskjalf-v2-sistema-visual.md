@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.4
+* **Versión:** 0.1.5
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -167,7 +167,7 @@ Medida en la maqueta. Margen exterior y calles de 24 px; ancho útil de 1872 px.
 
 | Bloque | x | y | Ancho × alto | Notas |
 |---|---|---|---|---|
-| Cabecera | 0 | 0 | 1920 × 88 | Separador de 3 px en y = 85. Pastilla de estado de 575 × 54 en x = 700 |
+| Cabecera | 0 | 0 | 1920 × 88 | Separador de 3 px en y = 85. Pastilla de estado de 575 × 54 en x = 700. Contexto temporal de x = 1300 a 1894: frescura y fecha en 220 px y reloj en 132 px, los dos de ancho fijo y con `tabular-nums` (HIG-229) |
 | KPI (4) | 24 / 498 / 972 / 1446 | 108 | 450 × 132 | La especificación decía 130; vale la maqueta |
 | Título 01 / CONECTIVIDAD | 24 | ≈ 266 | — | Títulos de sección de 17 px, unos 16 px sobre su bloque |
 | WAN 01 / WAN 02 | 24 | 296 / 500 | 1086 × 188 | 16 px entre las dos |

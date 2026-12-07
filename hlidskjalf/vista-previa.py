@@ -12,7 +12,9 @@ medidor compara cada bloque con la retícula de la V2 y dice qué queda recortad
 
 El escenario se elige con `vista-previa.sh probar <fichero>`, que escribe su ruta en
 build/vista-previa/escenario y el servidor lo relee en cada petición. Las alertas del escenario
-conservan su antigüedad: «desde» se desplaza lo mismo que «generado» hasta ahora.
+conservan su antigüedad: «desde» se desplaza lo mismo que «generado» hasta ahora. Un escenario con
+`"_sin_conexion": true` (escenarios/sin-conexion.json) corta la conexión sin responder, como una
+tablet que pierde la red: la página pinta SIN DATOS y la frescura en rojo.
 
     python3 hlidskjalf/vista-previa.py [puerto]        # 8099 por defecto
     python3 hlidskjalf/vista-previa.py --informe        # resume la última medida; sale con 1 si algo se pierde
@@ -66,7 +68,7 @@ MEDIDOR = """
       });
     });
     // Lo que se corta a lo ancho con puntos suspensivos: no es un fallo de la retícula, pero se pierde texto
-    Array.prototype.forEach.call(document.querySelectorAll(".fila > b, .fila > span, .incidente > *, .servicio, .kpi .sub, .kpi .valor, #estado, #contadores, .col .valor, .ocultas"), function (e) {
+    Array.prototype.forEach.call(document.querySelectorAll(".fila > b, .fila > span, .incidente > *, .servicio, .kpi .sub, .kpi .valor, #estado, #contadores, #frescura, #fecha, .col .valor, .ocultas"), function (e) {
       if (visible(e) && e.scrollWidth > e.clientWidth + 1) out.anchos.push({ elemento: texto(e), px: Math.round((e.scrollWidth - e.clientWidth) / z) });
     });
     // Hermanos que se pisan dentro de la cabecera y de las tarjetas WAN (todo va en posición absoluta)
@@ -143,7 +145,11 @@ class Manejador(BaseHTTPRequestHandler):
                 html, csp = pagina()
                 self.responder(200, html, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
             elif ruta == "/hlidskjalf/resumen":
-                self.responder(200, json.dumps(escenario(), ensure_ascii=False), "application/json")
+                r = escenario()
+                if r.get("_sin_conexion"):
+                    self.close_connection = True   # sin respuesta: el fetch de la página falla con TypeError
+                    return
+                self.responder(200, json.dumps(r, ensure_ascii=False), "application/json")
             else:
                 self.send_error(404)
         except (OSError, ValueError, AssertionError) as e:

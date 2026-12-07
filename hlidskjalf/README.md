@@ -13,7 +13,7 @@ tablet (WebView) ──GET /hlidskjalf/──────────▶ Nornas 
 
 | Bloque | Qué enseña | Fuente |
 |---|---|---|
-| Cabecera | YGGDRASIL / HLIDSKJALF, el estado global (OPERACIÓN NORMAL, DEGRADADA, CRÍTICA o SIN DATOS) con su frase, la frescura, la fecha y la hora. En la transición sale del resumen v1; con el resumen v2 saldrá de `estado_global` (HIG-229) | Resumen |
+| Cabecera | YGGDRASIL / HLIDSKJALF, el estado global (OPERACIÓN NORMAL, DEGRADADA, CRÍTICA o SIN DATOS) con su frase, la frescura, la fecha y la hora. Con el resumen v2, el estado es `estado_global` y la línea cuenta incidentes, avisos y hallazgos («2 incidentes · 1 hallazgo operacional»); con el v1, en la transición, sale de las alertas. La frescura dice con color y palabra si el resumen es fresco (hasta 30 s), va retrasado (hasta 60 s), es viejo o no hay conexión (en rojo desde el primer fallo). Zonas de ancho fijo (HIG-229) | Resumen |
 | KPI | internet de 30 días, WAN en línea, respaldos al día y servicios operativos, cada uno con el hueco de su tira de historia | Resumen |
 | 01 / Conectividad | una tarjeta por WAN: estado, ruta, latencia p95, pérdida, disponibilidad de 30 días y la última medición de bajada y subida frente al SLO. Caída, en vez de las velocidades, desde cuándo (la hora de su `WanCaida`) | `wan:*`, Sleipnir, Thor, Alertmanager |
 | 02 / Centro de incidentes | las alertas de Gjallarhorn sin silenciar ni inhibir, de la más grave a la más leve: tres en sus huecos y una línea que nombra las demás. Hasta la correlación (HIG-235), cada alerta es un incidente | Alertmanager |
@@ -170,9 +170,11 @@ se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no 
 | Escenario | Qué tiene |
 |---|---|
 | `normal.json` | todo en orden |
+| `deploy/nornas/tests/fixtures/resumen-v2-*.json` | los resúmenes v2 del contrato: degradado (la maqueta), crítico con silencio y avisos, y sin Gjallarhorn |
 | `wan2-caida.json` | el resumen real del 2026-10-19, con wan2 caída |
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
+| `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y la frescura en rojo |
 
 Las alertas conservan su antigüedad: el servidor desplaza su `desde` lo mismo que `generado` hasta
 la hora actual. Para un escenario con datos de hoy, el resumen de midgard se guarda en `build/`, con el
