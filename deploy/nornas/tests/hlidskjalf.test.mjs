@@ -547,6 +547,9 @@ test("contratos: el esquema rechaza lo que no admite (el validador no es de ador
     assert.ok(mal((r) => { r.incidentes[0].severidad = "info"; }).length, "un incidente nunca es info");
     assert.ok(mal((r) => { r.incidentes[0].alertas = []; }).length);
     assert.ok(mal((r) => { r.hallazgos[0].contador.atributos = { pendientes: 0 }; }).length, "un contador a cero no es hallazgo");
+    const s = fixture("resumen-v2-critica-silencio-aviso");
+    s.avisos[0].motivo = "warning";
+    assert.ok(validar(e, s).length, "el motivo de un aviso es info o recordatorio");
     const h = esquema("hlidskjalf-historia-v1");
     const malH = (cambio) => { const r = fixture("historia-v1-maqueta"); cambio(r); return validar(h, r); };
     assert.ok(malH((r) => { r.niveles["60m"].bloques.wan_perdida_pct.series[0].valores[3] = "0"; }).length, "un hueco es null, no texto");
@@ -583,9 +586,14 @@ test("contratos: el resumen v2 es coherente (estado, contadores, orden, impactos
         }
         const conIncidente = new Set(r.incidentes.map((i) => i.id));
         for (const a of r.avisos) {
-            assert.equal(a.alerta.severidad, "info");
-            assert.ok(!conIncidente.has(`${a.entidad.tipo}:${a.entidad.host || ""}:${a.entidad.id}`), "un info de una entidad con incidente es impacto");
+            if (a.motivo === "info") {
+                assert.equal(a.alerta.severidad, "info");
+                assert.ok(!conIncidente.has(`${a.entidad.tipo}:${a.entidad.host || ""}:${a.entidad.id}`), "un info de una entidad con incidente es impacto");
+            }
         }
+        // Un recordatorio es siempre aviso, aunque sea warning: nunca abre un incidente ni degrada la cabecera.
+        const recordatorios = new Set(r.avisos.filter((a) => a.motivo === "recordatorio").map((a) => a.alerta.nombre));
+        for (const i of r.incidentes) for (const a of i.alertas.concat(i.impactos)) assert.ok(!recordatorios.has(a.nombre), `${n}: ${a.nombre}`);
         for (const h of r.hallazgos) assert.ok((h.origen === "silencio") === (h.silencio !== null) && (h.origen === "contador") === (h.contador !== null));
     }
 });
