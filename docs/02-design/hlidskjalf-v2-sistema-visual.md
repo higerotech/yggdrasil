@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.6
+* **Versión:** 0.1.7
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -205,3 +205,8 @@ La retícula ya está en la página (HIG-232): `deploy/nornas/tests/hlidskjalf.t
 la sección 5, y el medidor de la vista previa lo comprueba en la tablet. El isotipo está en
 [`docs/00-project/identidad/`](../00-project/identidad/README.md) y los contratos en
 [`hlidskjalf-v2-contratos.md`](hlidskjalf-v2-contratos.md).
+
+Los tres gráficos de la maqueta están en `tablero.js` desde HIG-237: `sparkline`, `tira` (con `segmentos`) y
+`barraUso`. Generan SVG de ancho y alto fijos y se colorean por clase con los tokens `--seg-*`, `--dato` y `--trazo`
+de la sección 3, porque la CSP no admite atributos `style`. El hueco sin dato de una tira usa `--seg-nodato`, nunca
+un verde.
