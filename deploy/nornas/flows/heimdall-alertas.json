@@ -9,7 +9,7 @@
       {
         "name": "HEIMDALL_FLOW_REV",
         "type": "str",
-        "value": "0546607ca060"
+        "value": "bb40f221f6f9"
       }
     ]
   },
@@ -245,7 +245,7 @@
     "type": "tab",
     "label": "Hlidskjalf · tablero de pared",
     "disabled": false,
-    "info": "Hlidskjalf, el tablero de pared de midgard (ADR-0007). GET /hlidskjalf/ sirve la página (HTML, CSS y JS en línea, con CSP por hash) y GET /hlidskjalf/resumen el JSON que pinta, a partir de una consulta a Mimir y de las alertas activas de Gjallarhorn por la red interna. El resumen exige el token de solo lectura HLIDSKJALF_TOKEN (Bearer); sin él configurado responde 503. Fuentes en deploy/nornas/hlidskjalf/.",
+    "info": "Hlidskjalf, el tablero de pared de midgard (ADR-0007). GET /hlidskjalf/ sirve la página (HTML, CSS y JS en línea, con CSP por hash) y GET /hlidskjalf/resumen el JSON que pinta, a partir de una consulta a Mimir y de las alertas y silencios de Gjallarhorn por la red interna. GET /hlidskjalf/historia da la historia en tres niveles (60 min, 24 h y 30 d) con consultas de rango fijas y caché por nivel (ADR-0015). Los dos exigen el token de solo lectura HLIDSKJALF_TOKEN (Bearer); sin él configurado responden 503. Fuentes en deploy/nornas/hlidskjalf/.",
     "env": []
   },
   {
@@ -253,7 +253,7 @@
     "type": "comment",
     "z": "hlidskjalf.tab",
     "name": "Tablet de pared → página y resumen de midgard (solo lectura)",
-    "info": "Hlidskjalf, el tablero de pared de midgard (ADR-0007). GET /hlidskjalf/ sirve la página (HTML, CSS y JS en línea, con CSP por hash) y GET /hlidskjalf/resumen el JSON que pinta, a partir de una consulta a Mimir y de las alertas activas de Gjallarhorn por la red interna. El resumen exige el token de solo lectura HLIDSKJALF_TOKEN (Bearer); sin él configurado responde 503. Fuentes en deploy/nornas/hlidskjalf/.",
+    "info": "Hlidskjalf, el tablero de pared de midgard (ADR-0007). GET /hlidskjalf/ sirve la página (HTML, CSS y JS en línea, con CSP por hash) y GET /hlidskjalf/resumen el JSON que pinta, a partir de una consulta a Mimir y de las alertas y silencios de Gjallarhorn por la red interna. GET /hlidskjalf/historia da la historia en tres niveles (60 min, 24 h y 30 d) con consultas de rango fijas y caché por nivel (ADR-0015). Los dos exigen el token de solo lectura HLIDSKJALF_TOKEN (Bearer); sin él configurado responden 503. Fuentes en deploy/nornas/hlidskjalf/.",
     "x": 330,
     "y": 40,
     "wires": []
@@ -380,6 +380,77 @@
     "headers": {},
     "x": 980,
     "y": 280,
+    "wires": []
+  },
+  {
+    "id": "t.historia.in",
+    "type": "http in",
+    "z": "hlidskjalf.tab",
+    "name": "GET /hlidskjalf/historia",
+    "url": "/hlidskjalf/historia",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 360,
+    "wires": [
+      [
+        "t.auth.historia"
+      ]
+    ]
+  },
+  {
+    "id": "t.auth.historia",
+    "type": "function",
+    "z": "hlidskjalf.tab",
+    "name": "Autorizar historia (HLIDSKJALF_TOKEN)",
+    "func": "// Nodo function \"Autorizar tablero\": token de solo lectura de Hlidskjalf (HLIDSKJALF_TOKEN), que\n// la página manda como Bearer. Es otro token que el del webhook: quien lo tenga ve el estado de\n// midgard, pero no puede inyectar alertas. Sin token configurado, o con uno corto, el tablero\n// queda cerrado (503) en vez de abierto. Salida 1 = autorizado, salida 2 = respuesta de error.\nconst esperado = env.get(\"HLIDSKJALF_TOKEN\") || \"\";\nconst igual = global.get(\"secretoIgual\");\nconst cabecera = (msg.req && msg.req.headers && msg.req.headers.authorization) || \"\";\nconst recibido = cabecera.startsWith(\"Bearer \") ? cabecera.slice(7) : \"\";\nmsg.headers = { \"Cache-Control\": \"no-store\" };\nif (esperado.length < 32 || typeof igual !== \"function\") {\n    msg.statusCode = 503;\n    msg.payload = { error: \"tablero sin configurar: falta HLIDSKJALF_TOKEN (32 caracteres o más) en Nornas\" };\n    return [null, msg];\n}\nif (!recibido || !igual(recibido, esperado)) {\n    msg.statusCode = 401;\n    msg.payload = { error: \"no autorizado\" };\n    return [null, msg];\n}\nreturn [msg, null];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 360,
+    "wires": [
+      [
+        "t.historia"
+      ],
+      [
+        "t.historia.res"
+      ]
+    ]
+  },
+  {
+    "id": "t.historia",
+    "type": "function",
+    "z": "hlidskjalf.tab",
+    "name": "Historia de midgard (Mimir, 3 niveles con caché)",
+    "func": "// Nodo function \"Historia de midgard\" del tablero Hlidskjalf (HIG-233, ADR-0015): consultas de rango\n// fijas a Mimir, agregadas en tres niveles (60 min, 24 h y 30 d), cada uno con su propia caché en el\n// contexto del nodo. La respuesta sigue contratos/hlidskjalf-historia-v1.schema.json.\n//\n// - No lee parámetros: las consultas, las ventanas y los pasos viven aquí. Quien tenga el token no\n//   puede usar el tablero para pedirle a Mimir rangos enormes en bucle.\n// - Un nivel se recalcula cuando caduca su TTL, una sola vez aunque lleguen varias peticiones: las\n//   que llegan mientras se calcula esperan al mismo resultado. Como mucho 4 consultas a la vez.\n// - Nunca se inventa historia: los huecos van como null, nunca como 0. Si falla una consulta, su\n//   bloque va a null y el nivel lleva `parcial`. Si fallan todas las de un nivel (Mimir no responde),\n//   se sirve la última caché buena con su `generado_en`, que deja ver su edad.\n// - Los eventos de ALERTS de 24 h llegan con HIG-236: hasta entonces van a null y el nivel es parcial.\nconst consultar = global.get(\"consultarJson\");\nconst MIMIR = env.get(\"HLIDSKJALF_MIMIR_URL\") || \"http://mimir:9090\";\nconst DESFASE_UTC_S = -14400;   // los días de la tira de 30 d son días locales de midgard (UTC−4)\nconst A_LA_VEZ = 4;\nconst LIMITE_MS = 5000;\nconst TTL_PARCIAL_S = 60;       // un nivel parcial se reintenta pronto aunque su TTL sea de 1 h\n\nconst r1 = (v) => Math.round(v * 10) / 10;\nconst r4 = (v) => Math.round(v * 1e4) / 1e4;\nconst entero = (v) => Math.round(v);\n\n// Las consultas de la ADR-0015 (sección 7 de los contratos), con un `by` explícito: deja solo las\n// etiquetas útiles (sin `instance` ni `job`) y garantiza una serie por combinación. Las series de\n// midgard no llevan `host`: salen como host \"midgard\".\nconst NIVELES = {\n    \"60m\": {\n        paso: 60, puntos: 60, ttl: 60,\n        bloques: {\n            wan_latencia_p95_ms: { q: \"max by (wan) (wan:latencia_p95:5m) * 1000\", etiquetas: [\"wan\"], redondeo: r1 },\n            wan_perdida_pct: { q: \"max by (wan) (wan:perdida_pct:5m)\", etiquetas: [\"wan\"], redondeo: r1 },\n        },\n    },\n    \"24h\": {\n        paso: 1800, puntos: 48, ttl: 300, eventos: true,\n        bloques: {\n            wan_up: { q: \"avg by (wan) (avg_over_time(wan:up[30m]))\", etiquetas: [\"wan\"], redondeo: r4 },\n            // Sleipnir publica el último resultado en cada scrape: solo cuenta la media hora en la que\n            // cambió la marca de su última medición (que lleva `wan`, no `direccion`). El resto, null.\n            wan_throughput_mbps: {\n                q: \"max by (wan, direccion) (last_over_time(wan_throughput_mbps[30m]) and on (wan) (changes(wan_throughput_ultima_medicion_timestamp_seconds[30m]) > 0))\",\n                etiquetas: [\"wan\", \"direccion\"], redondeo: r1,\n            },\n            disco_temperatura_c: { q: 'avg by (host, disco) (avg_over_time(yggdrasil_smart_atributo{id=\"194\"}[30m]))', etiquetas: [\"host\", \"disco\"], redondeo: r1 },\n            cpu_temperatura_c: { q: \"avg by (host) (avg_over_time(yggdrasil_cpu_temperatura_celsius[30m]))\", etiquetas: [\"host\"], redondeo: r1 },\n            fs_uso: { q: \"1 - max by (host, punto) (yggdrasil_fs_libre_bytes) / max by (host, punto) (yggdrasil_fs_tamano_bytes)\", etiquetas: [\"host\", \"punto\"], redondeo: r4 },\n            servicio_ok: { q: \"min by (host, tipo, nombre) (min_over_time(yggdrasil_servicio_ok[30m]))\", etiquetas: [\"host\", \"tipo\", \"nombre\"], redondeo: entero },\n        },\n    },\n    \"30d\": {\n        paso: 86400, puntos: 31, ttl: 3600, local: true,\n        bloques: {\n            hogar_up: { q: \"avg(avg_over_time(hogar:up[1d]))\", etiquetas: [], redondeo: r4 },\n            wan_up: { q: \"avg by (wan) (avg_over_time(wan:up[1d]))\", etiquetas: [\"wan\"], redondeo: r4 },\n            fafnir_en_riesgo_bytes: { q: \"max by (coleccion) (max_over_time(fafnir_coleccion_en_riesgo_bytes[1d]))\", etiquetas: [\"coleccion\"], redondeo: entero },\n            servicios_host_ok: { q: 'min by (host) (avg_over_time(yggdrasil_servicio_ok{tipo=\"contenedor\"}[1d]))', etiquetas: [\"host\"], redondeo: r4 },\n        },\n    },\n};\n// Valores que admite el esquema en las etiquetas con forma fija: una serie que no cuadra se descarta.\nconst VALIDAS = { wan: /^wan[0-9]+$/, direccion: /^(down|up)$/, tipo: /^(contenedor|unidad)$/ };\n\n// Rejilla de un nivel. 60m y 24h acaban en el último múltiplo del paso. En 30d cada punto es un día\n// local que empieza a medianoche y se evalúa al final del día (`[1d]` mira hacia atrás); el último es\n// el día en curso, que se evalúa a la medianoche siguiente y solo ve las muestras hasta ahora.\nfunction rejilla(def, ahora) {\n    const fin = def.local\n        ? Math.floor((ahora + DESFASE_UTC_S) / def.paso) * def.paso - DESFASE_UTC_S\n        : Math.floor(ahora / def.paso) * def.paso;\n    return { inicio: fin - (def.puntos - 1) * def.paso, evaluacion: def.local ? def.paso : 0 };\n}\n\nconst corto = (v) => String(v).slice(0, 100);\nconst numero = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };\n// La matriz de query_range, en series con sus etiquetas útiles y exactamente `puntos` valores.\nfunction series(resultado, b, def, inicio, evaluacion) {\n    const salida = [];\n    for (const s of resultado) {\n        const m = s.metric || {};\n        const etiquetas = {};\n        for (const e of b.etiquetas) etiquetas[e] = e === \"host\" ? corto(m.host || \"midgard\") : m[e] === undefined ? null : corto(m[e]);\n        if (Object.entries(etiquetas).some(([e, v]) => v === null || (VALIDAS[e] && !VALIDAS[e].test(v)))) continue;\n        const valores = new Array(def.puntos).fill(null);\n        for (const [t, v] of s.values || []) {\n            const i = Math.round((Number(t) - evaluacion - inicio) / def.paso);\n            const n = numero(v);\n            if (i >= 0 && i < def.puntos && n !== null) valores[i] = b.redondeo(n);\n        }\n        salida.push({ ...etiquetas, valores });\n    }\n    // Orden estable entre refrescos: midgard primero y después por etiquetas\n    const clave = (s) => b.etiquetas.map((e) => (e === \"host\" && s.host === \"midgard\" ? \"\" : s[e])).join(\"\\u0000\");\n    return salida.sort((x, y) => (clave(x) < clave(y) ? -1 : clave(x) > clave(y) ? 1 : 0));\n}\n\n// Ejecuta las tareas con un máximo de A_LA_VEZ en vuelo.\nasync function enLotes(tareas) {\n    const resultados = new Array(tareas.length);\n    let siguiente = 0;\n    const trabajador = async () => {\n        while (siguiente < tareas.length) { const i = siguiente++; resultados[i] = await tareas[i](); }\n    };\n    await Promise.all(Array.from({ length: Math.min(A_LA_VEZ, tareas.length) }, trabajador));\n    return resultados;\n}\n\nconst consultaRango = (q, desde, hasta, paso) =>\n    `${MIMIR}/api/v1/query_range?query=${encodeURIComponent(q)}&start=${desde}&end=${hasta}&step=${paso}`;\n\n// Calcula los niveles pedidos con un solo grupo de hasta A_LA_VEZ consultas.\nasync function calcular(nombres, ahora) {\n    const tareas = [];\n    const planes = nombres.map((nombre) => {\n        const def = NIVELES[nombre];\n        const { inicio, evaluacion } = rejilla(def, ahora);\n        const bloques = {};\n        const errores = [];\n        for (const [clave, b] of Object.entries(def.bloques)) {\n            tareas.push(async () => {\n                try {\n                    const r = await consultar(consultaRango(b.q, inicio + evaluacion, inicio + evaluacion + (def.puntos - 1) * def.paso, def.paso), LIMITE_MS);\n                    if (!r || r.status !== \"success\" || !r.data || r.data.resultType !== \"matrix\") throw new Error(\"respuesta inesperada\");\n                    bloques[clave] = { series: series(r.data.result, b, def, inicio, evaluacion) };\n                } catch (e) {\n                    bloques[clave] = null;\n                    errores.push(`${clave}: ${e.message}`);\n                }\n            });\n        }\n        return { nombre, def, inicio, bloques, errores };\n    });\n    await enLotes(tareas);\n    return planes.map(({ nombre, def, inicio, bloques, errores }) => {\n        const ordenados = Object.fromEntries(Object.keys(def.bloques).map((k) => [k, bloques[k]]));\n        const nivel = { generado_en: ahora, inicio, paso: def.paso, puntos: def.puntos, parcial: false, bloques: ordenados };\n        if (def.eventos) nivel.eventos = null;   // HIG-236\n        if (def.local) nivel.ultimo_parcial = true;\n        nivel.parcial = errores.length > 0 || Object.values(ordenados).some((v) => v === null) || nivel.eventos === null;\n        return { nombre, nivel, errores, todosFallan: errores.length === Object.keys(def.bloques).length };\n    });\n}\n\nconst ahora = Math.floor(Date.now() / 1000);\n// estado = { cache: { nivel: { nivel, vence } }, vuelo: Promise | null, aviso: texto del último fallo }\nconst estado = context.get(\"historia\") || { cache: {}, vuelo: null, aviso: null };\ncontext.set(\"historia\", estado);\n\nconst caducados = () => Object.keys(NIVELES).filter((n) => !estado.cache[n] || estado.cache[n].vence <= ahora);\n// Una sola petición en vuelo: las demás esperan al mismo cálculo antes de mirar la caché.\nwhile (estado.vuelo) await estado.vuelo.catch(() => {});\nconst pendientes = caducados();\nif (pendientes.length) {\n    estado.vuelo = (async () => {\n        const calculados = await calcular(pendientes, ahora);\n        const fallos = [];\n        for (const { nombre, nivel, errores, todosFallan } of calculados) {\n            const anterior = estado.cache[nombre];\n            if (todosFallan && anterior) {\n                // Mimir no responde: la última caché buena, con su generado_en; se reintenta en la próxima\n                anterior.vence = ahora;\n            } else {\n                estado.cache[nombre] = { nivel, vence: ahora + (nivel.parcial && errores.length ? TTL_PARCIAL_S : NIVELES[nombre].ttl) };\n            }\n            fallos.push(...errores.map((e) => `${nombre} ${e}`));\n        }\n        // Un aviso por cambio, no uno por petición (la tablet pide cada 60 s)\n        const aviso = fallos.length ? `Hlidskjalf: la historia salió incompleta (${fallos.join(\"; \")})` : null;\n        if (aviso !== estado.aviso) node.warn(aviso || \"Hlidskjalf: la historia vuelve a estar completa\");\n        estado.aviso = aviso;\n    })();\n    try { await estado.vuelo; } finally { estado.vuelo = null; }\n}\n\nconst niveles = Object.fromEntries(Object.keys(NIVELES).map((n) => [n, estado.cache[n].nivel]));\nmsg.payload = {\n    version: 1,\n    generado_en: ahora,\n    parcial: Object.values(niveles).some((n) => n.parcial),\n    desfase_utc_s: DESFASE_UTC_S,\n    niveles,\n};\nmsg.statusCode = 200;\nmsg.headers = { \"Cache-Control\": \"no-store\" };\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 720,
+    "y": 360,
+    "wires": [
+      [
+        "t.historia.res"
+      ]
+    ]
+  },
+  {
+    "id": "t.historia.res",
+    "type": "http response",
+    "z": "hlidskjalf.tab",
+    "name": "JSON",
+    "statusCode": "",
+    "headers": {},
+    "x": 980,
+    "y": 420,
     "wires": []
   }
 ]

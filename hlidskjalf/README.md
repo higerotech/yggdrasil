@@ -49,7 +49,9 @@ más de tres incidentes, los tres primeros pasan a dos líneas y los demás se n
   `bash hlidskjalf/fuente/subconjunto-inter.sh && python3 deploy/nornas/generar-flujo.py`.
 - `deploy/nornas/src/hlidskjalf-*.js`: autorización y resumen (nodos function de Nornas). El resumen es la
   versión 2 desde HIG-235: el v1 de siempre más el estado global, los incidentes correlacionados, los avisos, los
-  hallazgos y la frescura ([contratos](../docs/02-design/hlidskjalf-v2-contratos.md)).
+  hallazgos y la frescura ([contratos](../docs/02-design/hlidskjalf-v2-contratos.md)). Desde HIG-233,
+  `GET /hlidskjalf/historia` da la historia en tres niveles (60 min, 24 h y 30 d), con consultas de rango fijas y
+  una caché por nivel ([ADR-0015](../docs/00-project/adr/ADR-0015-historia-hlidskjalf.md)).
 - `hlidskjalf/app/`: la app Android «HLIDSKJALF», versión 0.2.0 (una actividad con WebView, `minSdk` 25),
   con el icono adaptativo del isotipo. La página se titula «YGGDRASIL | HLIDSKJALF» y lleva el favicon del
   isotipo en `data:` (HIG-231).

@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.3.0
+* **Versión:** 0.3.1
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -145,7 +145,7 @@ Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
 | 60m (60 × 60 s) | `wan_latencia_p95_ms` | `wan:latencia_p95:5m` × 1000 | ms, 1 decimal | `wan` |
 | | `wan_perdida_pct` | `wan:perdida_pct:5m` | %, 1 decimal | `wan` |
 | 24h (48 × 30 min) | `wan_up` | `avg_over_time(wan:up[30m])` | fracción 0–1 | `wan` |
-| | `wan_throughput_mbps` | `max_over_time(wan_throughput_mbps[30m])` | Mbps; `null` si no hubo medición | `wan`, `direccion` |
+| | `wan_throughput_mbps` | `last_over_time(wan_throughput_mbps[30m])` si cambió `wan_throughput_ultima_medicion_timestamp_seconds` en esa media hora | Mbps; `null` si no hubo medición | `wan`, `direccion` |
 | | `disco_temperatura_c` | `avg_over_time(yggdrasil_smart_atributo{id="194"}[30m])` | °C | `host`, `disco` |
 | | `cpu_temperatura_c` | `avg_over_time(yggdrasil_cpu_temperatura_celsius[30m])` | °C | `host` |
 | | `fs_uso` | `1 - libre / tamaño` | fracción usada | `host`, `punto` |
@@ -253,3 +253,13 @@ classDiagram
 > `nombre` del atributo. Con los datos reales del 2026-12-06 sale DEGRADADA, con 2 incidentes y 3 hallazgos (dos
 > silencios de Hive y el SMART de sda); cumple el esquema y pesa 10 KB. Si `/api/v2/silences` no responde, las alertas
 > silenciadas cuentan como activas: es más seguro enseñar de más que esconder.
+
+> **2026-12-07 (0.3.1).** Historia implementada en `deploy/nornas/src/hlidskjalf-historia.js` (HIG-233).
+> - **Throughput de 24 h.** Cuenta solo las medias horas en las que cambió la marca de la última medición de Sleipnir
+>   (`and on (wan)`, porque la marca no lleva `direccion`). Sleipnir publica el último resultado en cada scrape:
+>   con `max_over_time` salían las 48 medias horas llenas en vez de `null` donde no se midió.
+> - **Etiquetas.** Cada consulta lleva un `by` explícito con las etiquetas de la tabla, para quitar `instance` y
+>   `job` y garantizar una serie por combinación.
+> - **Contra el Mimir real.** Las 12 consultas leen 2,48 M de muestras y evalúan en 245 ms. La respuesta cumple el
+>   esquema y pesa 20 KB.
+> - **Eventos.** Hasta HIG-236 van a `null` y el nivel de 24 h sale `parcial`.
