@@ -1,8 +1,11 @@
-/* Hlidskjalf — tablero de pared de midgard.
+/* Hlidskjalf — tablero de pared de midgard, retícula V2 de 1920 × 1200 (HIG-232).
  *
- * Pide /hlidskjalf/resumen a Nornas cada 15 s y pinta WAN, alertas activas, salud de midgard y de
- * cada otro host con Thor (nidavellir), respaldos y servicios. Escrito para el WebView de la Galaxy Tab 2 (Chromium 81, 1 GB de RAM):
- * sin framework ni dependencias, todo el HTML sale de funciones puras que también se prueban
+ * Pide /hlidskjalf/resumen a Nornas cada 15 s y lo pinta en la retícula de la V2: cabecera, fila de
+ * KPI, 01 / CONECTIVIDAD, 02 / CENTRO DE INCIDENTES, 03 / INFRAESTRUCTURA Y PROTECCIÓN DE DATOS y
+ * 04 / ECOSISTEMA DE SERVICIOS. Es la versión de transición: pinta el resumen v1 (los bloques de la V1
+ * reubicados) y deja a la vista, vacíos, los huecos de historia que llegan en el hito 4.
+ *
+ * Sin framework ni dependencias: cada bloque tiene su función de render, pura, que también se prueba
  * en Node (tests/hlidskjalf.test.mjs), y todo texto que viene del servidor pasa por esc().
  *
  * El token de lectura llega una vez en el fragmento (#t=...), que el navegador no envía al
@@ -13,6 +16,7 @@
 
     var CADA_MS = 15000;
     var LIMITE_MS = 10000;
+    var VIEJO_S = 60;
     var CLAVE_TOKEN = "hlidskjalf.token";
 
     // container_name → nombre nórdico (docs/00-project/naming.md)
@@ -62,6 +66,8 @@
         return Math.floor(s / 86400) + " d";
     }
     function sinPrefijo(nombre) { return String(nombre).replace(/^yggdrasil-/, ""); }
+    function plural(n, uno, varios) { return n + " " + (n === 1 ? uno : varios); }
+    function mimirOk(r) { return !!(r.fuentes && r.fuentes.mimir); }
 
     // --- Niveles -----------------------------------------------------------------------------
     // Sleipnir satura el enlace unos 70 s al medir la velocidad: las sondas ICMP ven pérdida y la
@@ -79,9 +85,10 @@
         if ((hay(w.perdida_pct) && w.perdida_pct >= 1) || (hay(w.latencia_p95_ms) && w.latencia_p95_ms >= 200)) return "aviso";
         return "ok";
     }
+    // Sin SLO la cifra se pinta igual, sin juzgarla: solo es «sin datos» si no hay medición
     function nivelVelocidad(medido, slo) {
-        if (!hay(medido) || !hay(slo)) return "nodato";
-        return medido < slo ? "aviso" : "ok";
+        if (!hay(medido)) return "nodato";
+        return hay(slo) && medido < slo ? "aviso" : "ok";
     }
     function nivelDisco(d) {
         // Antes que SMART: un disco que se cae del bus puede tener SMART limpio (el SSD, 2026-10-19)
@@ -102,8 +109,13 @@
         if (!r || !hay(r.hace_h)) return "aviso";
         return r.hace_h >= 26 ? "aviso" : "ok";
     }
-    function nivelAlerta(a) { return a.severidad === "critical" ? "critico" : a.severidad === "info" ? "ok" : "aviso"; }
+    // Una alerta info es un aviso (taxonomía de la V2): se ve en azul y no cambia el estado
+    function nivelAlerta(a) { return a.severidad === "critical" ? "critico" : a.severidad === "info" ? "info" : "aviso"; }
     function nivelCpu(t) { return !hay(t) ? "nodato" : t >= 90 ? "critico" : t >= 80 ? "aviso" : "ok"; }
+    var ORDEN_NIVEL = { critico: 0, aviso: 1, nodato: 2, info: 3, ok: 4 };
+    function peor(niveles) {
+        return niveles.slice().sort(function (a, b) { return ORDEN_NIVEL[a] - ORDEN_NIVEL[b]; })[0] || "nodato";
+    }
 
     // Otro host con Thor (nidavellir). Sin `up` o a 0, no responde; con Thor parado o datos de más de
     // 5 min, no se sabe cómo está; si arrancó hace menos de 15 min, se reinició (HostReiniciado).
@@ -120,7 +132,8 @@
         return (r.hosts || []).filter(function (h) { return estadoHost(h).nivel === "critico"; });
     }
 
-    // Estado de la cabecera: el peor de todo lo que se ve, con una frase que lo explique.
+    // El peor de todo lo que se ve, con una frase que lo explique. Una alerta crítica pasa por delante
+    // de «Sin datos de Mimir»: llega de Gjallarhorn y se sabe aunque Mimir no responda.
     function estadoGeneral(r) {
         var todos = r.servicios || [];
         (r.hosts || []).forEach(function (h) { todos = todos.concat(h.servicios || []); });
@@ -129,83 +142,183 @@
         var criticas = alertas.filter(function (a) { return a.severidad === "critical"; });
         var mudos = hostsSinRespuesta(r);
         if (r.hogar && r.hogar.up === 0) return { nivel: "critico", texto: "Midgard sin internet" };
+        if (criticas.length) return { nivel: "critico", texto: plural(criticas.length, "alerta crítica", "alertas críticas") };
         if (!r.fuentes || !r.fuentes.mimir) return { nivel: "aviso", texto: "Sin datos de Mimir" };
-        if (criticas.length) return { nivel: "critico", texto: criticas.length === 1 ? "1 alerta crítica" : criticas.length + " alertas críticas" };
         if (mudos.length) return { nivel: "critico", texto: mudos.map(nombreHost).join(" y ") + (mudos.length === 1 ? " no responde" : " no responden") };
-        if (caidos.length) return { nivel: "critico", texto: caidos.length === 1 ? "1 servicio caído" : caidos.length + " servicios caídos" };
-        if (alertas.length) return { nivel: "aviso", texto: alertas.length === 1 ? "1 alerta activa" : alertas.length + " alertas activas" };
+        if (caidos.length) return { nivel: "critico", texto: plural(caidos.length, "servicio caído", "servicios caídos") };
+        if (alertas.length) return { nivel: "aviso", texto: plural(alertas.length, "alerta activa", "alertas activas") };
         if (!r.fuentes.gjallarhorn) return { nivel: "aviso", texto: "Sin datos de Gjallarhorn" };
         return { nivel: "ok", texto: "Todo en orden" };
     }
 
-    // --- Vistas (HTML) -----------------------------------------------------------------------
-    var ETIQUETA_WAN = { ok: "EN LÍNEA", aviso: "EN LÍNEA", critico: "CAÍDA", nodato: "SIN DATOS" };
-
-    function velocidad(flecha, medido, slo) {
-        return "<span class=\"vel " + nivelVelocidad(medido, slo) + "\">" + flecha + " " + numero(medido) +
-            "<small> / " + numero(slo) + " Mbps</small></span>";
+    // --- Cabecera de transición ----------------------------------------------------------------
+    // Los cuatro estados de la V2 (PRD, taxonomía) con los datos del resumen v1: el estado sale de
+    // estadoGeneral y su frase va en la línea de contadores. Con resumen v2, HIG-229 pasará a
+    // estado_global y a los contadores de incidentes, avisos y hallazgos.
+    var ESTADOS = {
+        CRITICA: { nivel: "critico", texto: "OPERACIÓN CRÍTICA" },
+        DEGRADADA: { nivel: "aviso", texto: "OPERACIÓN DEGRADADA" },
+        NORMAL: { nivel: "ok", texto: "OPERACIÓN NORMAL" },
+        SIN_DATOS: { nivel: "nodato", texto: "SIN DATOS" }
+    };
+    function estadoCabecera(r) {
+        var e = estadoGeneral(r), f = r.fuentes || {};
+        var estado = e.nivel === "critico" ? "CRITICA" : !f.gjallarhorn ? "SIN_DATOS" : e.nivel === "aviso" ? "DEGRADADA" : "NORMAL";
+        var linea = e.texto;
+        if (estado === "SIN_DATOS") linea = f.mimir ? "Gjallarhorn no responde: no se sabe qué alertas hay" : "Sin datos de Mimir ni de Gjallarhorn";
+        var avisos = (r.alertas || []).filter(function (a) { return a.severidad === "info"; }).length;
+        if (avisos && estado !== "SIN_DATOS") linea += " · " + plural(avisos, "aviso", "avisos");
+        return { estado: estado, nivel: ESTADOS[estado].nivel, texto: ESTADOS[estado].texto, linea: linea };
     }
+    // La tablet pone SIN DATOS por su cuenta: sin un resumen nuevo en 60 s, o sin ninguno todavía
+    function estadoSinDatos(t, error) {
+        return { estado: "SIN_DATOS", nivel: "nodato", texto: ESTADOS.SIN_DATOS.texto,
+            linea: error || (hay(t) ? "Sin un resumen nuevo desde hace " + duracion(t) : "Esperando el primer resumen de midgard") };
+    }
+    var DIAS = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
+    var MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+    function dos(n) { return (n < 10 ? "0" : "") + n; }
+    function fechaCorta(d) { return DIAS[d.getDay()] + " · " + dos(d.getDate()) + " " + MESES[d.getMonth()] + " " + d.getFullYear(); }
     function hora(ms, ahoraMs) {
         var d = new Date(ms);
-        var hm = d.toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", hour12: false });
-        return ahoraMs - ms < 86400000 ? hm : d.toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit" }) + " " + hm;
+        var hm = dos(d.getHours()) + ":" + dos(d.getMinutes());
+        return ahoraMs - ms < 86400000 ? hm : dos(d.getDate()) + "/" + dos(d.getMonth() + 1) + " " + hm;
+    }
+
+    // --- Huecos de historia --------------------------------------------------------------------
+    // Hasta /hlidskjalf/historia (hito 4) cada hueco enseña su eje y una pista vacía.
+    function hist(tipo, desde, hasta) {
+        return "<div class=\"hist " + tipo + "\"></div><div class=\"eje\"><span>" + desde + "</span>" +
+            (hasta ? "<span>" + hasta + "</span>" : "") + "</div>";
+    }
+
+    // --- Fila de KPI ---------------------------------------------------------------------------
+    function kpi(titulo, nivel, valor, sub) {
+        return { nivel: nivel, vacio: nivel === "nodato",
+            html: "<h3>" + titulo + "</h3><span class=\"valor\">" + valor + "</span><span class=\"sub\">" + sub + "</span><div class=\"hist tira\"></div>" };
+    }
+    function sinDatos(titulo) { return kpi(titulo, "nodato", "—", "Sin datos"); }
+    function kpiInternet(r) {
+        var t = "Internet · 30 días", h = r.hogar || {};
+        if (!mimirOk(r) || !hay(h.up)) return sinDatos(t);
+        return h.up === 0 ? kpi(t, "critico", porcentaje(h.disponibilidad_30d, 2), "Midgard sin internet ahora")
+            : kpi(t, "ok", porcentaje(h.disponibilidad_30d, 2), "Disponible");
+    }
+    function kpiConectividad(r) {
+        var t = "Conectividad", ws = r.wan || [];
+        if (!mimirOk(r) || !ws.length) return sinDatos(t);
+        var niveles = ws.map(nivelWan);
+        var cuenta = function (n) { return niveles.filter(function (x) { return x === n; }).length; };
+        var arriba = ws.filter(function (w) { return w.up === 1; }).length;
+        var sub = cuenta("critico") ? plural(cuenta("critico"), "enlace caído", "enlaces caídos")
+            : cuenta("aviso") ? plural(cuenta("aviso"), "enlace degradado", "enlaces degradados")
+                : cuenta("nodato") ? plural(cuenta("nodato"), "enlace sin datos", "enlaces sin datos") : "Enlaces en línea";
+        return kpi(t, peor(niveles), arriba + " / " + ws.length, sub);
+    }
+    function listaRespaldos(h) {
+        // Un resumen anterior a los respaldos por nombre solo trae el de Yggdrasil
+        return h.respaldos && h.respaldos.length ? h.respaldos : [{ nombre: "yggdrasil", hace_h: (h.respaldo || {}).hace_h }];
+    }
+    function kpiProteccion(r) {
+        var t = "Protección de datos";
+        if (!mimirOk(r)) return sinDatos(t);
+        var niveles = listaRespaldos(r.host || {}).map(nivelRespaldo);
+        var bien = niveles.filter(function (n) { return n === "ok"; }).length, mal = niveles.length - bien;
+        return kpi(t, peor(niveles), bien + " / " + niveles.length, mal ? plural(mal, "respaldo atrasado", "respaldos atrasados") : "Respaldos al día");
+    }
+    function todosLosServicios(r) {
+        var todos = r.servicios || [];
+        // De un host que no responde no se cuenta nada: sus servicios serían datos viejos
+        (r.hosts || []).forEach(function (h) { if (estadoHost(h).nivel !== "critico") todos = todos.concat(h.servicios || []); });
+        return todos;
+    }
+    function kpiServicios(r) {
+        var t = "Servicios", todos = todosLosServicios(r);
+        if (!mimirOk(r) || !todos.length) return sinDatos(t);
+        var caidos = todos.filter(function (s) { return s.ok !== 1; }).length;
+        return kpi(t, caidos ? "critico" : "ok", (todos.length - caidos) + " / " + todos.length,
+            caidos ? plural(caidos, "caído", "caídos") : "Operativos");
+    }
+    function vistaKpis(r) { return [kpiInternet(r), kpiConectividad(r), kpiProteccion(r), kpiServicios(r)]; }
+
+    // --- 01 / Conectividad ---------------------------------------------------------------------
+    var ETIQUETA_WAN = { ok: "SALUDABLE", aviso: "DEGRADADA", critico: "CAÍDA", nodato: "SIN DATOS" };
+    function nombreWan(w) {
+        var m = /^wan(\d+)$/i.exec(String(w));
+        return m ? "WAN " + dos(Number(m[1])) : esc(String(w).toUpperCase());
+    }
+    function cifra(v, decimales, unidad, clase) {
+        return "<span class=\"valor" + (clase ? " " + clase : "") + "\">" + (hay(v) ? numero(v, decimales) + "<small>" + unidad + "</small>" : "—") + "</span>";
+    }
+    function columna(clase, etiqueta, valor, hueco) {
+        return "<div class=\"col " + clase + "\"><small>" + etiqueta + "</small>" + valor + hueco + "</div>";
     }
     // Con la WAN caída, latencia y velocidades no dicen nada (Mimir da 0 ms y la última medición
-    // falló): el pie de la tarjeta cuenta desde cuándo está caída, con la hora de su WanCaida.
-    function pieCaida(w, alertas, ahora) {
+    // falló): el lado de las velocidades cuenta desde cuándo está caída, con la hora de su WanCaida.
+    function bloqueCaida(w, alertas, ahora) {
         var a = (alertas || []).filter(function (x) { return x.nombre === "WanCaida" && x.wan === w.wan; })[0];
         var desde = a ? Date.parse(a.desde) : NaN;
-        if (isNaN(desde)) return "<div class=\"velocidades caida\"><b>Sin servicio</b><small class=\"medido\">Gjallarhorn no da la hora de inicio</small></div>";
-        return "<div class=\"velocidades caida\"><b>Caída hace " + duracion(ahora - desde / 1000) + "</b>" +
-            "<small class=\"medido\">desde las " + hora(desde, ahora * 1000) + "</small></div>";
+        if (isNaN(desde)) return "<div class=\"caida\"><small>Sin servicio</small><b>Sin servicio</b><span>Gjallarhorn no da la hora de inicio</span></div>";
+        return "<div class=\"caida\"><small>Sin servicio</small><b>Caída hace " + duracion(ahora - desde / 1000) + "</b>" +
+            "<span>desde las " + hora(desde, ahora * 1000) + "</span></div>";
     }
     function vistaWan(w, alertas, ahora) {
-        var n = nivelWan(w);
-        var caida = w.up === 0;
-        var ruta = !hay(w.en_ruta) ? "" : w.en_ruta === 1
-            ? "<span class=\"chip " + (w.up === 0 ? "critico" : "ok") + "\">en la ruta</span>"
-            : "<span class=\"chip " + (w.up === 1 ? "aviso" : "nodato") + "\">fuera de la ruta</span>";
-        var medicion = !enMedicion(w) ? "" : "<span class=\"chip medicion\">" +
-            (w.sleipnir_midiendo === 1 ? "Sleipnir midiendo" : "tras medir la velocidad") + "</span>";
-        return "<section class=\"tarjeta wan " + n + "\">" +
-            "<header><h2>" + esc(w.wan) + "</h2><span class=\"estado " + n + "\">" + ETIQUETA_WAN[n] + "</span>" + medicion + ruta + "</header>" +
-            "<div class=\"cifras\">" +
-            "<div><small>latencia p95</small><b>" + (caida ? "—" : numero(w.latencia_p95_ms, w.latencia_p95_ms < 10 ? 1 : 0)) + "<small> ms</small></b></div>" +
-            "<div><small>pérdida</small><b>" + (caida ? "—" : numero(w.perdida_pct, 1)) + "<small> %</small></b></div>" +
-            "<div><small>30 días</small><b>" + porcentaje(w.disponibilidad_30d, 1) + "</b></div>" +
-            "</div>" +
-            (caida ? pieCaida(w, alertas, ahora) :
-                "<div class=\"velocidades\">" + velocidad("↓", w.bajada_mbps, w.slo_bajada_mbps) + velocidad("↑", w.subida_mbps, w.slo_subida_mbps) +
-                "<small class=\"medido\">medido hace " + duracion(w.medicion_hace_s) + "</small></div>") +
-            "</section>";
+        var n = nivelWan(w), caida = w.up === 0, medicion = enMedicion(w);
+        var chips = (medicion ? "<span class=\"chip medicion\">" + (w.sleipnir_midiendo === 1 ? "Sleipnir midiendo" : "tras medir la velocidad") + "</span>" : "") +
+            (!hay(w.en_ruta) ? "" : w.en_ruta === 1 ? "<span class=\"chip " + (caida ? "critico" : "ok") + "\">en la ruta</span>"
+                : "<span class=\"chip " + (w.up === 1 ? "aviso" : "nodato") + "\">fuera de la ruta</span>");
+        var lat = caida ? null : w.latencia_p95_ms, perdida = caida ? null : w.perdida_pct;
+        var nivelLat = hay(lat) && lat >= 200 && !medicion ? "aviso" : "";
+        var nivelPerdida = !hay(perdida) ? "" : perdida >= 1 && !medicion ? "aviso" : "ok";
+        var velocidades = caida ? bloqueCaida(w, alertas, ahora) :
+            columna("c4", "Download", cifra(w.bajada_mbps, 0, "Mbps", "vel " + nivelVelocidad(w.bajada_mbps, w.slo_bajada_mbps)), hist("linea", "24 h · Mediciones")) +
+            columna("c5", "Upload", cifra(w.subida_mbps, 0, "Mbps", "vel " + nivelVelocidad(w.subida_mbps, w.slo_subida_mbps)), hist("linea", "24 h · Mediciones"));
+        var referencia = hay(w.slo_bajada_mbps) || hay(w.slo_subida_mbps)
+            ? "Referencia: ↓ " + numero(w.slo_bajada_mbps) + " · ↑ " + numero(w.slo_subida_mbps) + " Mbps" : "Referencia: —";
+        return "<h3>" + nombreWan(w.wan) + "</h3><span class=\"estado\">● " + ETIQUETA_WAN[n] + "</span>" +
+            "<div class=\"chips\">" + chips + "</div>" +
+            columna("c1", "Latencia p95", cifra(lat, hay(lat) && lat < 10 ? 1 : 0, "ms", nivelLat), hist("linea", "60 min", "Ahora")) +
+            columna("c2", "Packet loss", cifra(perdida, 1, "%", nivelPerdida), hist("linea", "60 min", "Ahora")) +
+            columna("c3", "Uptime 30 d", "<span class=\"valor\">" + porcentaje(w.disponibilidad_30d, 1) + "</span>", hist("tira", "24 h", "Ahora")) +
+            "<div class=\"divisor\"></div>" + velocidades +
+            "<div class=\"pie\"><span>" + referencia + "</span><span>" +
+            (caida || !hay(w.medicion_hace_s) ? "" : "Medido hace " + duracion(w.medicion_hace_s)) + "</span></div>";
     }
-    function vistaHogar(h) {
-        var n = !h || !hay(h.up) ? "nodato" : h.up === 1 ? "ok" : "critico";
-        return "<div class=\"hogar " + n + "\">Hogar con internet: <b>" + (n === "ok" ? "sí" : n === "critico" ? "NO" : "—") +
-            "</b> · 30 días " + porcentaje(h && h.disponibilidad_30d, 2) + "</div>";
+    // Dos huecos fijos: sin datos de Mimir, las dos tarjetas salen en esqueleto con su nombre
+    function vistaWans(r) {
+        var ws = (r.wan || []).length ? r.wan : [{ wan: "wan1" }, { wan: "wan2" }];
+        return ws.slice(0, 2).map(function (w) {
+            var n = nivelWan(w);
+            return { nivel: n, vacio: n === "nodato", html: vistaWan(w, r.alertas, r.generado) };
+        });
     }
-    // Más de tres alertas empujarían Host fuera de la pantalla: las demás se resumen en una línea.
-    // El resumen ya las trae ordenadas de la más grave a la menos.
-    var MAX_ALERTAS = 3;
-    // compactas: una línea por alerta, sin el resumen. Es el penúltimo recurso para que Host quepa
-    // (ver ajustarDerecha): el detalle de las alertas del host ya está en sus filas.
-    function vistaAlertas(lista, ahora, fuenteOk, compactas) {
-        if (!fuenteOk) return "<p class=\"vacio aviso\">Gjallarhorn no responde: no se sabe qué alertas hay.</p>";
-        if (!lista.length) return "<p class=\"vacio ok\">Sin alertas activas</p>";
-        var resto = lista.length - MAX_ALERTAS;
-        return "<ul class=\"alertas\">" + lista.slice(0, MAX_ALERTAS).map(function (a) {
+
+    // --- 02 / Centro de incidentes -------------------------------------------------------------
+    // Tres huecos de 100 px. Con más alertas, las tres primeras pasan a dos líneas y las demás se
+    // nombran en una línea; el resumen ya las trae de la más grave a la menos. Mientras no llegue la
+    // correlación (HIG-235), cada alerta es un incidente.
+    var MAX_INCIDENTES = 3;
+    var SEVERIDAD = { critical: "Crítica", warning: "Atención", info: "Aviso" };
+    function vistaIncidentes(lista, ahora, fuenteOk) {
+        if (!fuenteOk) return "<p class=\"nota nodato\">Gjallarhorn no responde: no se sabe qué incidentes hay</p>";
+        if (!lista.length) return "<p class=\"nota ok\">Sin incidentes activos</p>";
+        var compactas = lista.length > MAX_INCIDENTES, resto = lista.length - MAX_INCIDENTES;
+        return lista.slice(0, MAX_INCIDENTES).map(function (a) {
             var desde = Date.parse(a.desde);
-            var t = isNaN(desde) ? "" : duracion(ahora - desde / 1000);
-            return "<li class=\"" + nivelAlerta(a) + (compactas ? " compacta" : "") + "\"><span class=\"punto\"></span><div><b>" + esc(a.nombre) +
-                (a.wan ? " <small>" + esc(a.wan) + "</small>" : "") + "</b>" + (compactas ? "" : "<span>" + esc(a.resumen) + "</span>") + "</div>" +
-                "<time>" + esc(t) + "</time></li>";
-        }).join("") + (resto > 0 ? "<li class=\"mas\">y " + resto + (resto === 1 ? " alerta más: " : " alertas más: ") +
-            lista.slice(MAX_ALERTAS).map(function (a) {
+            var detalle = [esc(a.nombre)].concat(a.wan ? [nombreWan(a.wan)] : []).concat(isNaN(desde) ? [] : [duracion(ahora - desde / 1000)]);
+            return "<div class=\"incidente " + nivelAlerta(a) + (compactas ? " compacta" : "") + "\"><b>" + esc(a.resumen || a.nombre) + "</b>" +
+                "<span class=\"detalle\">" + detalle.join(" · ") + "</span>" +
+                (compactas ? "" : "<span class=\"meta-inc\">" + (SEVERIDAD[a.severidad] || "Atención") +
+                    (isNaN(desde) ? "" : " · desde las " + hora(desde, ahora * 1000)) + "</span>") + "</div>";
+        }).join("") + (resto > 0 ? "<p class=\"mas\">y " + plural(resto, "alerta más", "alertas más") + ": " +
+            lista.slice(MAX_INCIDENTES).map(function (a) {
                 return "<span class=\"" + nivelAlerta(a) + "\">" + esc(a.nombre) + (a.wan ? " " + esc(a.wan) : "") + "</span>";
-            }).join(" · ") + "</li>" : "") + "</ul>";
+            }).join(" · ") + "</p>" : "");
     }
-    function fila(nivel, nombre, valor) {
-        return "<div class=\"fila " + nivel + "\"><span>" + nombre + "</span><b>" + valor + "</b></div>";
+
+    // --- 03 / Infraestructura y protección de datos ----------------------------------------------
+    function fila(nivel, nombre, valor, barra) {
+        return "<div class=\"fila " + nivel + "\"><span>" + nombre + "</span><b>" + valor + "</b>" + (barra || "") + "</div>";
     }
     // Solo los contadores SMART que no están a cero: «— pendientes · 0 incorregibles · 0 reasignados»
     // de un disco sano ocupaba una línea entera para no decir nada, y con errores pasaba a dos.
@@ -223,41 +336,40 @@
     }
     function tipoDisco(d) { return d.rotacional === 1 ? "HDD " : d.rotacional === 0 ? "SSD " : "Disco "; }
     function nombrePunto(p) { return PUNTOS[p] || (/nas/.test(p) ? "NAS" : esc(p)); }
-    // Filas del panel Host como datos: nivel, nombre, valor completo y valor corto (el que lleva en
-    // la fila «En orden» cuando no cabe todo).
+    // Filas de un host como datos: nivel, nombre, valor completo, valor corto (el que lleva en la
+    // fila «En orden» cuando no cabe todo) y, en los volúmenes, la barra de uso.
     function filasHost(h) {
         var filas = [];
         (h.discos || []).forEach(function (d) {
-            // «HDD sda» y no «Disco sda · HDD»: en la columna de 92 px ocupaba dos líneas
             filas.push({ nivel: nivelDisco(d), nombre: tipoDisco(d) + esc(d.disco), valor: detalleDisco(d),
                 corto: hay(d.temperatura_c) ? numero(d.temperatura_c) + " °C" : "sano" });
         });
         (h.fs || []).forEach(function (f) {
-            var nombre = nombrePunto(f.punto);
             var r = libreRatio(f);
             var valor = f.montado === 0 ? "NO MONTADO"
                 : porcentaje(r, 1) + " libre <small>(" + bytes(f.libre_bytes) + " de " + bytes(f.tamano_bytes) + ")</small>";
             // <progress> y no un atributo de estilo: la CSP no admite estilos en línea
-            var barra = hay(r) ? "<progress class=\"barra\" max=\"100\" value=\"" + Math.max(0, Math.min(100, (1 - r) * 100)).toFixed(1) + "\"></progress>" : "";
-            filas.push({ nivel: nivelFs(f), nombre: nombre, valor: valor + barra, corto: porcentaje(r, 0) + " libre" });
+            var barra = hay(r) && f.montado !== 0 ? "<progress class=\"barra\" max=\"100\" value=\"" + Math.max(0, Math.min(100, (1 - r) * 100)).toFixed(1) + "\"></progress>" : "";
+            filas.push({ nivel: nivelFs(f), nombre: nombrePunto(f.punto), valor: valor, barra: barra, corto: porcentaje(r, 0) + " libre" });
         });
         return filas;
     }
-    // La frescura de Thor va en el título de Host y no en una fila: afecta a todo el panel, y
-    // como fila era la primera en quedarse sin sitio.
+    // La frescura de Thor va en la etiqueta de estado del bloque y no en una fila: afecta a todo.
     function frescuraHost(h) {
         if (!hay(h.thor_hace_s)) return { nivel: "nodato", texto: "sin datos de Thor" };
         if (h.thor_hace_s > 300) return { nivel: "aviso", texto: "datos de hace " + duracion(h.thor_hace_s) };
         return null;
     }
-    // Otro host con Thor (nidavellir): un bloque en el mismo panel, debajo de midgard, que abre una
-    // fila de cabecera con su estado y la temperatura del procesador. Siguen sus discos, volúmenes y
-    // servicios. Si no responde, solo la cabecera: el resto serían datos viejos. (Como panel propio en
-    // la columna de las WAN no cabía: a 705 px de alto tapaba la segunda WAN.)
-    function filasOtroHost(h) {
+    function nombreServicio(s) {
+        return s.tipo === "contenedor" ? (NORDICOS[s.nombre] || sinPrefijo(s.nombre)) : sinPrefijo(s.nombre).replace(/\.(service|timer)$/, "");
+    }
+    // Otro host con Thor: una fila de cabecera con su estado y la temperatura del procesador, y
+    // después sus discos, volúmenes y servicios. Si no responde, solo la cabecera: el resto serían
+    // datos viejos. `propio`: el host es el titular del bloque, y la cabecera se rotula «Estado».
+    function filasOtroHost(h, propio) {
         var e = estadoHost(h), cpu = nivelCpu(h.cpu_temperatura_c);
         var mudo = e.nivel === "critico";
-        var cabecera = { cabecera: true, nombre: esc(nombreHost(h)),
+        var cabecera = { cabecera: true, propio: !!propio, nombre: propio ? "Estado" : esc(nombreHost(h)),
             nivel: !mudo && ORDEN_NIVEL[cpu] < ORDEN_NIVEL[e.nivel] ? cpu : e.nivel,
             valor: esc(e.texto) + (!mudo && cpu !== "nodato" ? " · CPU " + numero(h.cpu_temperatura_c) + " °C" : "") };
         if (mudo) return [cabecera];
@@ -270,21 +382,21 @@
         if (bien) filas.push({ nivel: "ok", nombre: "Servicios", valor: bien + " en orden", corto: String(bien) });
         return filas;
     }
-    // Densidad del panel Host. El navegador empieza en 0 y sube mientras el panel desborde:
+    // Densidad de un bloque de filas. El navegador empieza en 0 y sube mientras el bloque desborde:
     //   0  todas las filas completas, en su orden de siempre
-    //   1  primero lo que no está en orden; discos y volúmenes sanos, juntos en «En orden» con su cifra
+    //   1  primero lo que no está en orden; lo sano, junto en «En orden» con su cifra
     //   2  como 1, pero «En orden» solo los nombra
-    // Así lo que se queda sin sitio es siempre lo que está bien, nunca un aviso. Cada host se aprieta
-    // por separado, y la cabecera de otro host no se agrupa nunca: dice de quién son las filas.
+    // Así lo que se queda sin sitio es siempre lo que está bien, nunca un aviso. La cabecera de un
+    // host no se agrupa nunca: dice de quién son las filas.
     var DENSIDADES = 3;
     function bloqueHost(filas, d) {
         var html = filas.filter(function (f) { return f.cabecera; }).map(function (f) {
-            return fila(f.nivel + " otro-host", f.nombre, f.valor);
+            return fila(f.nivel + (f.propio ? "" : " otro-host"), f.nombre, f.valor);
         }).join("");
         filas = filas.filter(function (f) { return !f.cabecera; });
-        if (d === 0) return html + filas.map(function (f) { return fila(f.nivel, f.nombre, f.valor); }).join("");
+        if (d === 0) return html + filas.map(function (f) { return fila(f.nivel, f.nombre, f.valor, f.barra); }).join("");
         var sanas = filas.filter(function (f) { return f.nivel === "ok"; });
-        html += filas.filter(function (f) { return f.nivel !== "ok"; }).map(function (f) { return fila(f.nivel, f.nombre, f.valor); }).join("");
+        html += filas.filter(function (f) { return f.nivel !== "ok"; }).map(function (f) { return fila(f.nivel, f.nombre, f.valor, f.barra); }).join("");
         if (sanas.length) {
             html += fila("ok", "En orden", "<span class=\"lista\">" + sanas.map(function (f) {
                 return d === 2 ? "<span class=\"ok\">" + f.nombre + "</span>"
@@ -297,26 +409,96 @@
         var d = densidad || 0;
         return bloqueHost(filasHost(h), d) + (otros || []).map(function (o) { return bloqueHost(filasOtroHost(o), d); }).join("");
     }
-    // Respaldos: panel propio en la columna de las WAN, que tenía alto de sobra; en Host eran la
-    // fila que primero se quedaba sin sitio. Una línea, cada uno con su color.
-    function vistaRespaldos(h) {
-        // Un resumen anterior a los respaldos por nombre solo trae el de Yggdrasil
-        var lista = h.respaldos && h.respaldos.length ? h.respaldos : [{ nombre: "yggdrasil", hace_h: (h.respaldo || {}).hace_h }];
-        return "<span class=\"lista\">" + lista.map(function (rsp) {
-            var propio = String(rsp.nombre || "");
-            var nombre = RESPALDOS[propio] || esc(propio.charAt(0).toUpperCase() + propio.slice(1));
-            return "<span class=\"" + nivelRespaldo(rsp) + "\"><small>" + nombre + "</small>" +
-                (hay(rsp.hace_h) ? duracion(rsp.hace_h * 3600) : "sin constancia") + "</span>";
-        }).join("") + "</span>";
+    var ETIQUETA_BLOQUE = { ok: "SALUDABLE", aviso: "ATENCIÓN", critico: "CRÍTICO", nodato: "SIN DATOS", info: "SALUDABLE" };
+    function tituloBloque(titulo, nivel, etiqueta) {
+        return "<h3>" + titulo + "</h3><span class=\"estado " + nivel + "\">● " + esc(etiqueta || ETIQUETA_BLOQUE[nivel]) + "</span>";
     }
-    // Último recurso si ni la densidad 2 cabe: un pie que nombra lo que queda tapado, con el color
-    // del peor. Recibe [{nombre, nivel}] de las filas que no se ven.
-    var ORDEN_NIVEL = { critico: 0, aviso: 1, nodato: 2, ok: 3 };
+    function vacio(titulo, texto) {
+        return { nivel: "nodato", vacio: true, cabecera: tituloBloque(titulo, "nodato"),
+            cuerpo: function () { return "<p class=\"nota nodato\">" + texto + "</p>"; } };
+    }
+    // MIDGARD: sus discos y volúmenes, como en el panel Host de la V1
+    function vistaMidgard(r) {
+        var h = r.host || {};
+        if (!mimirOk(r) || (!(h.discos || []).length && !(h.fs || []).length)) return vacio("MIDGARD", "Sin datos de Thor");
+        var fresca = frescuraHost(h);
+        var nivel = peor(filasHost(h).map(function (f) { return f.nivel; }).concat(fresca ? [fresca.nivel] : []));
+        return { nivel: nivel, vacio: false, cabecera: tituloBloque("MIDGARD", nivel, fresca && fresca.texto.toUpperCase()),
+            cuerpo: function (d) { return vistaHost(h, d); } };
+    }
+    // El segundo hueco es de nidavellir (ADR-0012); si hubiera más hosts con Thor, van debajo con su
+    // fila de cabecera, como en la V1.
+    var SEGUNDO_HOST = "nidavellir";
+    function vistaOtroHost(r) {
+        var otros = (r.hosts || []).slice();
+        if (!mimirOk(r) || !otros.length) return vacio(SEGUNDO_HOST.toUpperCase(), "Sin datos de Thor");
+        var i = otros.map(function (o) { return o.nombre; }).indexOf(SEGUNDO_HOST);
+        var titular = otros.splice(i < 0 ? 0 : i, 1)[0];
+        var filas = filasOtroHost(titular, true), e = estadoHost(titular);
+        var resto = otros.map(function (o) { return filasOtroHost(o); });
+        var nivel = peor([].concat.apply(filas, resto).map(function (f) { return f.nivel; }));
+        return { nivel: nivel, vacio: false,
+            cabecera: tituloBloque(esc(String(titular.nombre || "").toUpperCase()), nivel, e.nivel === "critico" ? e.texto : null),
+            cuerpo: function (d) { return bloqueHost(filas, d) + resto.map(function (f) { return bloqueHost(f, d); }).join(""); } };
+    }
+    // PROTECCIÓN DE DATOS: un respaldo por fila, y el hueco del historial de ejecuciones (HIG-234)
+    function filasRespaldos(h) {
+        return listaRespaldos(h).map(function (rsp) {
+            var propio = String(rsp.nombre || "");
+            return { nivel: nivelRespaldo(rsp), nombre: RESPALDOS[propio] || esc(propio.charAt(0).toUpperCase() + propio.slice(1)),
+                valor: hay(rsp.hace_h) ? "último correcto hace " + duracion(rsp.hace_h * 3600) : "sin constancia",
+                corto: hay(rsp.hace_h) ? duracion(rsp.hace_h * 3600) : "sin constancia" };
+        });
+    }
+    function vistaProteccion(r) {
+        if (!mimirOk(r)) return vacio("PROTECCIÓN DE DATOS", "Sin datos de Thor");
+        var filas = filasRespaldos(r.host || {});
+        var nivel = peor(filas.map(function (f) { return f.nivel; }));
+        return { nivel: nivel, vacio: false, cabecera: tituloBloque("PROTECCIÓN DE DATOS", nivel),
+            cuerpo: function (d) {
+                return bloqueHost(filas, d) + "<div class=\"hist-bloque\"><div class=\"eje\"><span>Historial de ejecuciones</span><span>30 días</span></div>" +
+                    "<div class=\"hist tira\"></div></div>";
+            } };
+    }
+
+    // --- 04 / Ecosistema de servicios ----------------------------------------------------------
+    function fichaServicio(s) {
+        var n = s.ok === 1 ? "ok" : "critico";
+        var tecnico = s.tipo === "contenedor" ? sinPrefijo(s.nombre) : (/\.timer$/.test(s.nombre) ? "temporizador" : "unidad");
+        return "<span class=\"servicio " + n + "\" title=\"" + esc(s.nombre) + "\"><i></i>" + esc(nombreServicio(s)) +
+            "<small>" + esc(tecnico) + "</small></span>";
+    }
+    // Densidad 0: los contenedores con su nombre (primero los caídos) y las unidades del host solo si
+    // fallan; las demás, en una ficha. Densidad 1: lo que está en orden, todo en una ficha.
+    function vistaServicios(lista, densidad) {
+        if (!lista.length) return "<p class=\"nota nodato\">Sin datos de servicios</p>";
+        var caidos = lista.filter(function (s) { return s.ok !== 1; });
+        var contenedores = lista.filter(function (s) { return s.ok === 1 && s.tipo === "contenedor"; });
+        var unidades = lista.filter(function (s) { return s.ok === 1 && s.tipo !== "contenedor"; }).length;
+        var resumen = function (texto) { return "<span class=\"servicio resumen ok\"><i></i>" + texto + "</span>"; };
+        if (densidad) {
+            var partes = (contenedores.length ? [plural(contenedores.length, "contenedor", "contenedores")] : [])
+                .concat(unidades ? [plural(unidades, "unidad", "unidades")] : []);
+            return caidos.map(fichaServicio).join("") + (partes.length ? resumen(partes.join(" y ") + " en orden") : "");
+        }
+        return caidos.concat(contenedores).map(fichaServicio).join("") +
+            (unidades ? resumen(plural(unidades, "unidad del host en orden", "unidades del host en orden")) : "");
+    }
+    function resumenServicios(lista) {
+        if (!lista.length) return { nivel: "nodato", texto: "Sin datos" };
+        var cont = lista.filter(function (s) { return s.tipo === "contenedor"; });
+        var uni = lista.filter(function (s) { return s.tipo !== "contenedor"; });
+        var bien = function (l) { return l.filter(function (s) { return s.ok === 1; }).length; };
+        return { nivel: bien(lista) === lista.length ? "ok" : "critico",
+            texto: bien(cont) + "/" + cont.length + " contenedores operativos · " + bien(uni) + "/" + uni.length + " unidades del host en orden" };
+    }
+
+    // Último recurso si ni la densidad más alta cabe: un pie que nombra lo que queda tapado, con el
+    // color del peor. Recibe [{nombre, nivel}] de lo que no se ve.
     function vistaOcultas(filas) {
         if (!filas.length) return null;
-        var peor = filas.map(function (f) { return f.nivel; }).sort(function (a, b) { return ORDEN_NIVEL[a] - ORDEN_NIVEL[b]; })[0];
-        return { nivel: peor, texto: "Sin sitio para " + filas.length + (filas.length === 1 ? " fila: " : " filas: ") +
-            filas.map(function (f) { return f.nombre; }).join(" · ") };
+        return { nivel: peor(filas.map(function (f) { return f.nivel; })), texto: "Sin sitio para " +
+            plural(filas.length, "elemento", "elementos") + ": " + filas.map(function (f) { return f.nombre; }).join(" · ") };
     }
     // La propia tablet: si se queda sin batería, el tablero se apaga sin que nadie lo note. El
     // WebView da `charging` en cuanto hay algo enchufado, aunque no cargue: el 2026-10-19, con el
@@ -344,41 +526,25 @@
         if (!b || typeof b.nivel !== "number" || !(b.nivel >= 0 && b.nivel <= 1) || typeof b.cargando !== "boolean") return null;
         return { nivel: b.nivel, cargando: b.cargando };
     }
-    function nombreServicio(s) {
-        return s.tipo === "contenedor" ? (NORDICOS[s.nombre] || sinPrefijo(s.nombre)) : sinPrefijo(s.nombre).replace(/\.(service|timer)$/, "");
-    }
-    function fichaServicio(s) {
-        var n = s.ok === 1 ? "ok" : "critico";
-        var nombre = nombreServicio(s);
-        var tecnico = s.tipo === "contenedor" ? sinPrefijo(s.nombre) : (/\.timer$/.test(s.nombre) ? "temporizador" : "unidad");
-        return "<span class=\"servicio " + n + "\" title=\"" + esc(s.nombre) + "\"><i></i>" + esc(nombre) +
-            "<small>" + esc(tecnico) + "</small></span>";
-    }
-    // Los contenedores salen siempre con su nombre. Las unidades del host solo si fallan: en orden
-    // se resumen en una ficha (con 18 fichas, Servicios se comía media pantalla).
-    function vistaServicios(lista) {
-        if (!lista.length) return "<p class=\"vacio nodato\">Sin datos de servicios</p>";
-        var visibles = lista.filter(function (s) { return s.tipo === "contenedor" || s.ok !== 1; });
-        var enOrden = lista.length - visibles.length;
-        return visibles.map(fichaServicio).join("") + (enOrden ? "<span class=\"servicio resumen ok\"><i></i>" + enOrden +
-            (enOrden === 1 ? " unidad del host en orden" : " unidades del host en orden") + "</span>" : "");
-    }
+
+    // Todo el tablero a partir de un resumen: un objeto por bloque de la retícula
     function vistaTodo(r) {
-        var e = estadoGeneral(r);
+        var servicios = r.servicios || [];
         return {
-            estado: e,
-            wan: (r.wan || []).map(function (w) { return vistaWan(w, r.alertas, r.generado); }).join("") + vistaHogar(r.hogar),
-            alertas: vistaAlertas(r.alertas || [], r.generado, r.fuentes && r.fuentes.gjallarhorn),
-            nAlertas: (r.alertas || []).length,
-            respaldos: vistaRespaldos(r.host || {}),
-            servicios: vistaServicios(r.servicios || [])
+            estado: estadoCabecera(r),
+            kpis: vistaKpis(r),
+            wan: vistaWans(r),
+            incidentes: vistaIncidentes(r.alertas || [], r.generado, r.fuentes && r.fuentes.gjallarhorn),
+            hosts: [vistaMidgard(r), vistaOtroHost(r), vistaProteccion(r)],
+            servicios: { resumen: mimirOk(r) ? resumenServicios(servicios) : resumenServicios([]),
+                cuerpo: function (d) { return mimirOk(r) ? vistaServicios(servicios, d) : vistaServicios([], d); } }
         };
     }
 
     // --- Navegador ---------------------------------------------------------------------------
     function iniciar() {
         var $ = function (id) { return document.getElementById(id); };
-        var ultimoOk = null, error = null;
+        var ultimoOk = null, error = null, ultimoEstado = null;
 
         function leerToken() {
             var m = /(?:^#|&)t=([^&]+)/.exec(location.hash);
@@ -394,66 +560,76 @@
         }
         var token = leerToken();
 
+        function pintarCabecera(e) {
+            $("cabecera").className = "cabecera " + e.nivel;
+            $("pastilla").className = "pastilla " + e.nivel;
+            $("estado").textContent = e.texto;
+            $("contadores").textContent = e.linea;
+        }
+        // Cada segundo: reloj, fecha y frescura. Sin un resumen nuevo en 60 s, SIN DATOS y todo
+        // atenuado; un fallo suelto no cambia el estado mientras el último resumen sea reciente.
         function pintarEstado() {
-            var cab = $("cabecera");
-            var reloj = new Date().toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", hour12: false });
-            $("reloj").textContent = reloj;
-            if (error) {
-                cab.className = "cabecera critico";
-                $("estado").textContent = error;
-            }
+            var ahora = new Date();
+            $("reloj").textContent = dos(ahora.getHours()) + ":" + dos(ahora.getMinutes());
+            $("fecha").textContent = fechaCorta(ahora);
             var t = ultimoOk ? (Date.now() - ultimoOk) / 1000 : null;
-            $("frescura").textContent = t === null ? "sin datos" : "actualizado hace " + duracion(t);
-            document.body.classList.toggle("viejo", t !== null && t > 60);
+            var viejo = t !== null && t > VIEJO_S;
+            $("frescura").textContent = t === null ? "Sin datos" : "Actualizado hace " + duracion(t);
+            document.body.classList.toggle("viejo", viejo);
+            if (viejo || (t === null && error)) pintarCabecera(estadoSinDatos(t, error));
+            else if (ultimoEstado) pintarCabecera(ultimoEstado);
+        }
+        function bloque(el, base, v) {
+            el.className = base + " " + v.nivel + (v.vacio ? " vacio" : "");
         }
 
         function pintar(r) {
             var v = vistaTodo(r);
-            $("cabecera").className = "cabecera " + v.estado.nivel;
-            $("estado").textContent = v.estado.texto;
-            $("wan").innerHTML = v.wan;
-            $("alertas").innerHTML = v.alertas;
-            $("n-alertas").textContent = v.nAlertas ? "(" + v.nAlertas + ")" : "";
-            $("respaldos").innerHTML = v.respaldos;
-            $("servicios").innerHTML = v.servicios;
-            // La columna de las WAN se aprieta (tarjetas más bajas) antes que dejar algo debajo de Servicios
-            var wan = $("wan");
-            wan.classList.remove("densa");
-            if (wan.scrollHeight > wan.clientHeight + 1) wan.classList.add("densa");
-            var frescura = frescuraHost(r.host || {}), etiqueta = $("host-frescura");
-            etiqueta.hidden = !frescura;
-            if (frescura) {
-                etiqueta.className = frescura.nivel;
-                etiqueta.textContent = "· " + frescura.texto;
-            }
-            ajustarDerecha(r);
+            ultimoEstado = v.estado;
+            ["kpi-internet", "kpi-conectividad", "kpi-proteccion", "kpi-servicios"].forEach(function (id, i) {
+                bloque($(id), "bloque kpi k" + (i + 1), v.kpis[i]);
+                $(id).innerHTML = v.kpis[i].html;
+            });
+            v.wan.forEach(function (w, i) {
+                bloque($("wan-" + (i + 1)), "bloque wan w" + (i + 1), w);
+                $("wan-" + (i + 1)).innerHTML = w.html;
+            });
+            $("incidentes").innerHTML = v.incidentes;
+            ["host-1", "host-2", "proteccion"].forEach(function (id, i) {
+                var el = $(id), h = v.hosts[i];
+                bloque(el, "bloque host h" + (i + 1) + (id === "proteccion" ? "" : " ajusta"), h);
+                el.querySelector(".titulo-bloque").innerHTML = h.cabecera;
+                ajustar(el, h.cuerpo, DENSIDADES);
+            });
+            var resumen = $("servicios-resumen");
+            resumen.className = v.servicios.resumen.nivel;
+            resumen.textContent = v.servicios.resumen.texto;
+            ajustar($("servicios"), v.servicios.cuerpo, 2);
         }
 
-        // Host se queda con el alto que dejan las alertas: se pinta cada vez más denso hasta que
-        // cabe; si no, las alertas pasan a una línea y se vuelve a probar; y si ni así, el pie
-        // nombra las filas tapadas. Nada se pierde sin avisar.
-        function ajustarDerecha(r) {
-            var datos = r.host || {};
-            var host = $("host"), panel = host.parentNode, pie = $("host-ocultas");
-            var desborda = function () { return panel.scrollHeight > panel.clientHeight + 1; };
-            pie.hidden = true;
-            for (var compactas = 0; compactas < 2; compactas++) {
-                if (compactas) $("alertas").innerHTML = vistaAlertas(r.alertas || [], r.generado, r.fuentes && r.fuentes.gjallarhorn, true);
-                for (var d = 0; d < DENSIDADES; d++) {
-                    host.innerHTML = vistaHost(datos, d, r.hosts);
-                    if (!desborda()) return;
-                }
+        // El bloque se pinta cada vez más denso hasta que su cuerpo cabe; si ni así, el pie nombra
+        // lo que queda tapado. Nada se pierde sin avisar.
+        function ajustar(el, cuerpo, densidades) {
+            var caja = el.querySelector(".cuerpo"), pie = el.querySelector(".ocultas");
+            var desborda = function () { return caja.scrollHeight > caja.clientHeight + 1; };
+            if (pie) pie.hidden = true;
+            for (var d = 0; d < densidades; d++) {
+                caja.innerHTML = cuerpo(d);
+                if (!desborda()) return;
             }
+            if (!pie) return;
             pie.textContent = "·";
             pie.hidden = false;
             var limite = pie.getBoundingClientRect().top + 1;
-            var tapadas = Array.prototype.filter.call(host.querySelectorAll(".fila"), function (f) {
+            var tapadas = Array.prototype.filter.call(caja.querySelectorAll(".fila, .servicio"), function (f) {
                 return f.getBoundingClientRect().bottom > limite;
             }).map(function (f) {
                 // La primera tapada empieza por encima del pie y asomaría cortada: se oculta sin mover
                 // las demás, y el pie la nombra.
                 f.style.visibility = "hidden";
-                return { nombre: f.firstChild.textContent, nivel: f.className.split(" ")[1] || "nodato" };
+                var nombre = f.classList.contains("servicio") ? f.childNodes[1].textContent : f.firstChild.textContent;
+                var nivel = Object.keys(ORDEN_NIVEL).filter(function (c) { return f.classList.contains(c); })[0];
+                return { nombre: nombre, nivel: nivel || "nodato" };
             });
             var v = vistaOcultas(tapadas);
             pie.hidden = !v;
@@ -523,10 +699,13 @@
     }
 
     var api = {
-        esc: esc, numero: numero, porcentaje: porcentaje, bytes: bytes, duracion: duracion,
+        esc: esc, numero: numero, porcentaje: porcentaje, bytes: bytes, duracion: duracion, fechaCorta: fechaCorta,
         enMedicion: enMedicion, nivelWan: nivelWan, nivelDisco: nivelDisco, nivelFs: nivelFs, nivelRespaldo: nivelRespaldo,
-        estadoGeneral: estadoGeneral, estadoHost: estadoHost, vistaWan: vistaWan, vistaAlertas: vistaAlertas, vistaHost: vistaHost, vistaRespaldos: vistaRespaldos, frescuraHost: frescuraHost,
-        vistaServicios: vistaServicios, vistaTodo: vistaTodo, detalleDisco: detalleDisco, vistaOcultas: vistaOcultas,
+        estadoGeneral: estadoGeneral, estadoCabecera: estadoCabecera, estadoSinDatos: estadoSinDatos, estadoHost: estadoHost,
+        vistaKpis: vistaKpis, vistaWan: vistaWan, vistaWans: vistaWans, vistaIncidentes: vistaIncidentes,
+        vistaHost: vistaHost, vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
+        filasRespaldos: filasRespaldos, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
+        vistaTodo: vistaTodo, detalleDisco: detalleDisco, vistaOcultas: vistaOcultas,
         vistaBateria: vistaBateria, leerBateriaAndroid: leerBateriaAndroid, DENSIDADES: DENSIDADES
     };
     if (typeof module === "object" && module.exports) {

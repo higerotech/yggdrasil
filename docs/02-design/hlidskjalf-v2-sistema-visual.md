@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.2
+* **Versión:** 0.1.3
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -193,7 +193,10 @@ y=1200 └───────────────────────�
   reproduce la tablet gracias al `zoom`.
 
 ## Pendiente (fuera de este documento)
-- Isotipo final y sus variantes: [`docs/00-project/identidad/`](../00-project/identidad/README.md) (HIG-227).
-- Contratos JSON (HIG-228).
-- Implementación de la retícula (HIG-232) y de la fuente (HIG-230).
+- Inter embebida en la página y `font-src data:` en la CSP (HIG-230).
 - HIG-231 ya no necesita tocar el viewport en `Tablero.java` (sección 1).
+
+La retícula ya está en la página (HIG-232): `deploy/nornas/tests/hlidskjalf.test.mjs` compara el CSS con la tabla de
+la sección 5, y el medidor de la vista previa lo comprueba en la tablet. El isotipo está en
+[`docs/00-project/identidad/`](../00-project/identidad/README.md) y los contratos en
+[`hlidskjalf-v2-contratos.md`](hlidskjalf-v2-contratos.md).

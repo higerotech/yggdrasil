@@ -50,6 +50,10 @@ probar)
     mkdir -p "$TRABAJO"
     ruta "$(cd "$(dirname "$fichero")" && pwd)/$(basename "$fichero")" > "$TRABAJO/escenario"
     rm -f "$TRABAJO/medidas.jsonl"
+    # Una URL nueva en cada prueba: con la misma, el WebView la toma por un cambio de fragmento (la
+    # página ya quitó el #t= de la barra) y no recarga; seguía pintando el escenario anterior y el
+    # informe lo atribuía al nuevo (2026-12-06).
+    printf '%s\n' "http://127.0.0.1:$PUERTO/hlidskjalf/?prueba=$(date +%s)#t=vista-previa" | "$ADB" shell "run-as $PAQUETE sh -c 'cat > files/url'"
     reiniciar
     for _ in $(seq 1 30); do [ -s "$TRABAJO/medidas.jsonl" ] && break; sleep 1; done
     [ -s "$TRABAJO/medidas.jsonl" ] || { echo "vista-previa: la tablet no mandó la medida en 30 s"; exit 1; }
