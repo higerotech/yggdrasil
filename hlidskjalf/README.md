@@ -51,7 +51,8 @@ más de tres incidentes, los tres primeros pasan a dos líneas y los demás se n
   versión 2 desde HIG-235: el v1 de siempre más el estado global, los incidentes correlacionados, los avisos, los
   hallazgos y la frescura ([contratos](../docs/02-design/hlidskjalf-v2-contratos.md)). Desde HIG-233,
   `GET /hlidskjalf/historia` da la historia en tres niveles (60 min, 24 h y 30 d), con consultas de rango fijas y
-  una caché por nivel ([ADR-0015](../docs/00-project/adr/ADR-0015-historia-hlidskjalf.md)).
+  una caché por nivel ([ADR-0015](../docs/00-project/adr/ADR-0015-historia-hlidskjalf.md)). Desde HIG-236
+  trae también los eventos de 24 h (rachas de `ALERTS`) y la tendencia de cada incidente.
 - `hlidskjalf/app/`: la app Android «HLIDSKJALF», versión 0.2.0 (una actividad con WebView, `minSdk` 25),
   con el icono adaptativo del isotipo. La página se titula «YGGDRASIL | HLIDSKJALF» y lleva el favicon del
   isotipo en `data:` (HIG-231).

@@ -192,6 +192,31 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     - el cableado del flujo.
 
     75 de 75.
+- **Historia de Hlidskjalf: eventos de 24 h y tendencia de los incidentes** (HIG-236, hito 4). Los `eventos` de la
+  historia dejan de ir a `null`, así que la historia ya no sale `parcial` cuando todo responde.
+  - **Eventos:** `ALERTS{alertstate="firing"}` de las últimas 24 h, con paso de 60 s, convertido en rachas con
+    `inicio`, `fin`, severidad y la entidad del resumen v2. Una alerta que entra, sale y vuelve son dos rachas. La que
+    ya venía de antes de la ventana toma su inicio de `ALERTS_FOR_STATE`, y la que sigue activa lleva `fin: null`.
+  - **Tendencia:** tres bloques nuevos de 24 h, que la tablet empareja con cada incidente por su entidad:
+    - pérdida de cada WAN;
+    - bytes en riesgo de cada colección de FAFNIR;
+    - los cuatro contadores SMART que vigila `DiscoEmpeora`, por disco.
+  - **Contrato 0.4.0:** el esquema gana los tres bloques y la serie `serie_smart`. Los fixtures pierden 19 rachas
+    imposibles, de alertas que se solapaban consigo mismas.
+  - **Contra el Mimir real del 2026-12-07:**
+    - las 17 consultas evalúan en 257 ms;
+    - la respuesta cumple el esquema y pesa 31 KB;
+    - salen 56 rachas: 23 por el aleteo de wan2 y 7 que venían de antes de la ventana;
+    - en la tendencia SMART se ven los 1375 sectores no corregidos de sda.
+  - **Pruebas:** tres nuevas y las de la historia ampliadas:
+    - entrar, salir y volver;
+    - `ALERTS_FOR_STATE`, y qué pasa si falla;
+    - el tope de 500 rachas;
+    - que la entidad coincide con la del resumen;
+    - los contadores SMART;
+    - los eventos de la maqueta.
+
+    78 de 78.
 
 ## [0.5.32] - 2026-12-06
 
