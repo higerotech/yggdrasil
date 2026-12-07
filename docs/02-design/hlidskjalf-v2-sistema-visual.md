@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.7
+* **Versión:** 0.1.8
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -210,3 +210,16 @@ Los tres gráficos de la maqueta están en `tablero.js` desde HIG-237: `sparklin
 `barraUso`. Generan SVG de ancho y alto fijos y se colorean por clase con los tokens `--seg-*`, `--dato` y `--trazo`
 de la sección 3, porque la CSP no admite atributos `style`. El hueco sin dato de una tira usa `--seg-nodato`, nunca
 un verde.
+
+Tiras de 30 d de la fila de KPI (HIG-238). Hay un segmento por día local, y el último es hoy.
+
+| Tarjeta | Verde | Ámbar | Rojo |
+|---|---|---|---|
+| Internet | el hogar disponible ≥ 99,9 % del día | ≥ 95 % | < 95 % |
+| Conectividad | todas las WAN ≥ 99,9 % | alguna por debajo, pero otra ≥ 95 % | ninguna llega al 95 % |
+| Protección de datos | ni bytes bajo política ni en riesgo, y los respaldos del día bien | bytes bajo política o en riesgo | falló el último intento de un respaldo |
+| Servicios | el contenedor menos disponible del peor host ≥ 99,9 % | ≥ 95 % | < 95 % |
+
+El 99,9 % son 1,4 min caído en un día y el 95 %, 72 min. Con los 30 d reales del 2026-12-07, los días normales salen
+en verde y el corte de 52 min del 27-nov, en ámbar. En Conectividad, los microcortes de 3 a 7 min de una WAN pintan 7
+días ámbar de 31.

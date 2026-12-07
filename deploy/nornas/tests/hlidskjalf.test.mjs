@@ -382,6 +382,7 @@ const BLOQUE_DE = [
     [86400, /hogar:up/, "30d", "hogar_up"], [86400, /wan:up/, "30d", "wan_up"],
     [86400, /fafnir_coleccion_en_riesgo_bytes/, "30d", "fafnir_en_riesgo_bytes"], [86400, /servicio_ok/, "30d", "servicios_host_ok"],
     [86400, /yggdrasil_respaldo_resultado/, "30d", "respaldo_resultado"],
+    [86400, /fafnir_coleccion_bajo_politica_bytes/, "30d", "fafnir_bajo_politica_bytes"],
 ];
 const ID_CONTADOR = { reasignados: "5", no_corregidos: "187", pendientes: "197", incorregibles: "198" };
 const parametros = (url) => {
@@ -476,10 +477,10 @@ const claveSerie = (s) => JSON.stringify({ ...s, valores: undefined });
 const ordenarBloques = (bloques) => Object.fromEntries(Object.entries(bloques).map(([k, v]) =>
     [k, v && { series: [...v.series].sort((x, y) => (claveSerie(x) < claveSerie(y) ? -1 : 1)) }]));
 const niveles = (m, desde = 0) => m.urls.slice(desde).map((u) => bloqueDe(u).nivel).sort();
-const CONSULTAS = { "60m": 2, "24h": 11, "30d": 5 };   // 24h: 9 bloques, ALERTS y ALERTS_FOR_STATE
-const TODAS = 18;
+const CONSULTAS = { "60m": 2, "24h": 11, "30d": 6 };   // 24h: 9 bloques, ALERTS y ALERTS_FOR_STATE
+const TODAS = 19;
 
-test("historia: con la maqueta, 18 consultas fijas que no dependen del cliente, los bloques y los eventos del fixture", async () => {
+test("historia: con la maqueta, 19 consultas fijas que no dependen del cliente, los bloques y los eventos del fixture", async () => {
     const fx = fixtureHistoria("maqueta");
     await conReloj(async (reloj) => {
         reloj.t = fx.generado_en;
@@ -618,7 +619,7 @@ test("historia: una consulta que falla deja su bloque en null y se reintenta al 
         caidos.clear();
         reloj.t = T0 + 60;
         r = (await n.ejecutar({})).payload;
-        assert.deepEqual(niveles(m, TODAS), ["30d", "30d", "30d", "30d", "30d", "60m", "60m"], "60 min y el nivel de 30 d, otra vez");
+        assert.deepEqual(niveles(m, TODAS), ["30d", "30d", "30d", "30d", "30d", "30d", "60m", "60m"], "60 min y el nivel de 30 d, otra vez");
         assert.ok(r.niveles["30d"].bloques.fafnir_en_riesgo_bytes.series.length);
         assert.equal(r.niveles["30d"].parcial, false);
         assert.equal(n.registro.avisos.length, 2);
@@ -924,39 +925,148 @@ test("tablero: las tres zonas de la cabecera tienen ancho fijo y las cifras no b
     assert.match(html, /<span id="frescura" class="frescura nodato">/, "la frescura empieza sin datos, nunca en verde");
 });
 
-test("tablero: los KPI salen del resumen v1 y, sin datos, en esqueleto y nunca en verde", () => {
-    const r = {
-        ...base, hogar: { up: 1, disponibilidad_30d: 0.9988 },
-        wan: [{ wan: "wan1", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 20 }, { wan: "wan2", up: 1, en_ruta: 1, perdida_pct: 5, latencia_p95_ms: 69 }],
-        host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }] },
-        servicios: [{ tipo: "contenedor", nombre: "a", ok: 1 }, { tipo: "unidad", nombre: "b.service", ok: 1 }],
-        hosts: [{ nombre: "nidavellir", up: 1, thor_hace_s: 10, servicios: [{ tipo: "unidad", nombre: "docker.service", ok: 0 }] },
-            { nombre: "otro", up: 0, servicios: [{ tipo: "unidad", nombre: "x.service", ok: 0 }] }],
-    };
-    const [internet, conectividad, proteccion, servicios] = tablero.vistaKpis(r);
+// Historia mínima para las tiras de 30 d: cada bloque, una lista de series de 31 valores
+const historia30d = (bloques) => ({ niveles: { "30d": { paso: 86400, puntos: 31, bloques } } });
+const dias = (...tramos) => tramos.flatMap(([n, v]) => Array(n).fill(v));
+const segs = (html) => [...html.matchAll(/<rect class="([a-z]+)"/g)].map((m) => m[1]);
+const resumenKpi = {
+    ...base, hogar: { up: 1, disponibilidad_30d: 0.9988 },
+    wan: [{ wan: "wan1", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 20 }, { wan: "wan2", up: 1, en_ruta: 1, perdida_pct: 5, latencia_p95_ms: 69 }],
+    host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }] },
+    servicios: [{ tipo: "contenedor", nombre: "a", ok: 1 }, { tipo: "unidad", nombre: "b.service", ok: 1 }],
+    hosts: [{ nombre: "nidavellir", up: 1, thor_hace_s: 10, servicios: [{ tipo: "unidad", nombre: "docker.service", ok: 0 }] },
+        { nombre: "otro", up: 0, servicios: [{ tipo: "unidad", nombre: "x.service", ok: 0 }] }],
+};
+
+test("tablero: los KPI salen del resumen y, sin datos, en esqueleto y nunca en verde", () => {
+    const r = resumenKpi;
+    const [internet, conectividad, proteccion, servicios] = tablero.vistaKpis(r, null);
     assert.equal(internet.nivel, "ok");
     assert.match(internet.html, /<h3>Internet · 30 días<\/h3><span class="valor">99,88 %<\/span><span class="sub">Disponible</);
     assert.equal(conectividad.nivel, "aviso");
     assert.match(conectividad.html, /valor">2 \/ 2<\/span><span class="sub">1 enlace degradado</);
     assert.equal(proteccion.nivel, "aviso");
-    assert.match(proteccion.html, /valor">1 \/ 2<\/span><span class="sub">1 respaldo atrasado</);
+    assert.match(proteccion.html, /valor">—<\/span><span class="sub">1 respaldo atrasado</, "sin historia no hay cifra de FAFNIR, pero el respaldo atrasado se ve");
     assert.equal(servicios.nivel, "critico");
     assert.match(servicios.html, /valor">2 \/ 3<\/span><span class="sub">1 caído</, "los de un host que no responde no cuentan");
-    for (const k of tablero.vistaKpis(r)) assert.match(k.html, /<div class="hist tira"><\/div>$/, "el hueco de la tira, vacío hasta el hito 4");
+    for (const k of tablero.vistaKpis(r, null)) {
+        assert.match(k.html, /<div class="tira-kpi"><svg class="tira" width="410" height="8" viewBox="0 0 410 8"/);
+        assert.deepEqual(segs(k.html), Array(31).fill("nodato"), "sin historia, 31 huecos grises");
+    }
 
-    const caida = tablero.vistaKpis({ ...r, hogar: { up: 0, disponibilidad_30d: 0.99 }, wan: [{ wan: "wan1", up: 0 }, { wan: "wan2", up: 1, en_ruta: 1 }] });
+    const caida = tablero.vistaKpis({ ...r, hogar: { up: 0, disponibilidad_30d: 0.99 }, wan: [{ wan: "wan1", up: 0 }, { wan: "wan2", up: 1, en_ruta: 1 }] }, null);
     assert.equal(caida[0].nivel, "critico");
     assert.match(caida[0].html, /Midgard sin internet ahora/);
     assert.match(caida[1].html, /valor">1 \/ 2<\/span><span class="sub">1 enlace caído</);
 
-    // Sin Mimir, ningún KPI enseña una cifra: esqueleto con «—»
-    for (const k of tablero.vistaKpis({ ...r, fuentes: { mimir: false, gjallarhorn: true } })) {
+    // Sin Mimir y sin historia, ningún KPI enseña una cifra: esqueleto con «—» y la tira gris
+    const llena = historia30d({ hogar_up: { series: [{ valores: Array(31).fill(1) }] } });
+    for (const k of tablero.vistaKpis({ ...r, fuentes: { mimir: false, gjallarhorn: true } }, null)) {
         assert.equal(k.nivel, "nodato");
         assert.ok(k.vacio);
         assert.match(k.html, /<span class="valor">—<\/span><span class="sub">Sin datos</);
     }
-    assert.equal(tablero.vistaKpis({ ...r, hogar: {} })[0].nivel, "nodato", "sin el dato del hogar, gris");
-    assert.equal(tablero.vistaKpis({ ...r, wan: [] })[1].nivel, "nodato");
+    assert.deepEqual(segs(tablero.vistaKpis({ ...r, hogar: {} }, llena)[0].html), Array(31).fill("nodato"),
+        "sin el dato actual, la tira también en gris aunque haya historia");
+    assert.equal(tablero.vistaKpis({ ...r, hogar: {} }, null)[0].nivel, "nodato", "sin el dato del hogar, gris");
+    assert.equal(tablero.vistaKpis({ ...r, wan: [] }, null)[1].nivel, "nodato");
+});
+
+test("tablero: tiras de 30 d de internet, conectividad y servicios, con la disponibilidad de cada día (HIG-238)", () => {
+    // Internet: 99,9 % es verde; 96,4 % (el corte de 52 min del 27-nov) es ámbar; 90 % es rojo; un día sin dato es hueco
+    const hogar = [null, 1, 0.999, 0.9989, 0.9642, 0.95, 0.9499, 0.9, ...Array(23).fill(1)];
+    assert.deepEqual(tablero.tiraInternet(historia30d({ hogar_up: { series: [{ valores: hogar }] } })),
+        ["nodato", "ok", "ok", "aviso", "aviso", "aviso", "critico", "critico", ...Array(23).fill("ok")]);
+    // Conectividad: ámbar si una WAN falla y la otra aguanta; rojo si ninguna llega al 95 %
+    const wan1 = [1, 0.3138, 0.5, 1, null, null, ...Array(25).fill(1)];
+    const wan2 = [1, 0.9642, 0.9, 0.9971, 1, null, ...Array(25).fill(1)];
+    assert.deepEqual(tablero.tiraConectividad(historia30d({ wan_up: { series: [{ wan: "wan1", valores: wan1 }, { wan: "wan2", valores: wan2 }] } })).slice(0, 6),
+        ["ok", "aviso", "critico", "aviso", "ok", "nodato"], "con un solo dato del día, decide esa WAN");
+    // Servicios: el peor host del día
+    const midgard = [1, 1, 0.9702, ...Array(28).fill(1)], nidavellir = [0.9993, 0.9972, 1, ...Array(28).fill(0.9993)];
+    assert.deepEqual(tablero.tiraServicios(historia30d({ servicios_host_ok: { series: [{ host: "midgard", valores: midgard },
+        { host: "nidavellir", valores: nidavellir }] } })).slice(0, 4), ["ok", "aviso", "aviso", "ok"]);
+    // Un bloque caído (null) o una historia sin el nivel: todo hueco
+    for (const h of [historia30d({ hogar_up: null }), { niveles: {} }, null, undefined]) {
+        assert.deepEqual(tablero.tiraInternet(h), Array(31).fill("nodato"));
+    }
+});
+
+test("tablero: protección de datos; la cifra es lo que está bajo política en FAFNIR y la tira suma los respaldos (HIG-238)", () => {
+    const sinRespaldos = { ...resumenKpi, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }] } };
+    const fafnir = (bajo, riesgo = 0) => historia30d({
+        fafnir_bajo_politica_bytes: { series: [{ coleccion: "personal", valores: dias([30, 201087685650], [1, bajo]) },
+            { coleccion: "series", valores: dias([31, 0]) }] },
+        fafnir_en_riesgo_bytes: { series: [{ coleccion: "personal", valores: dias([30, 0], [1, riesgo]) }] },
+    });
+    const kpi = (r, h) => tablero.vistaKpis(r, h)[2];
+    // La maqueta: 201,1 GB con menos copias de las que pide «personal»
+    let k = kpi(sinRespaldos, fafnir(201087685650));
+    assert.equal(k.nivel, "aviso");
+    assert.match(k.html, /valor">201,1 GB<\/span><span class="sub">Redundancia insuficiente</);
+    assert.deepEqual(segs(k.html), Array(31).fill("aviso"), "un mes entero bajo política: ámbar todo el mes");
+    // Lo que solo está en discos que fallan va antes
+    k = kpi(sinRespaldos, fafnir(201087685650, 15e9));
+    assert.match(k.html, /valor">201,1 GB<\/span><span class="sub">15,0 GB en discos que fallan</);
+    // Corregido hoy: la cifra es la de hoy, no el máximo del mes
+    k = kpi(sinRespaldos, fafnir(0));
+    assert.equal(k.nivel, "ok");
+    assert.match(k.html, /valor">0,0 GB<\/span><span class="sub">Redundancia completa</);
+    assert.equal(segs(k.html)[30], "ok");
+    // Un respaldo atrasado manda sobre el texto y sube el nivel con el de su antigüedad
+    k = kpi(resumenKpi, fafnir(0));
+    assert.equal(k.nivel, "aviso");
+    assert.match(k.html, /sub">1 respaldo atrasado</);
+    // Sin FAFNIR en la historia, con respaldos al día: no se inventa una cifra
+    k = kpi(sinRespaldos, null);
+    assert.equal(k.nivel, "ok");
+    assert.match(k.html, /valor">—<\/span><span class="sub">Sin datos de FAFNIR</);
+    assert.equal(tablero.fafnirHoy(fafnir(5), "fafnir_bajo_politica_bytes"), 5, "último punto de cada colección: 5 + 0");
+    assert.equal(tablero.fafnirHoy(historia30d({ fafnir_bajo_politica_bytes: { series: [{ coleccion: "x", valores: dias([29, 7], [2, null]) }] } }),
+        "fafnir_bajo_politica_bytes"), 7, "si hoy aún no hay punto, el último que haya");
+
+    // La tira: ámbar con bytes bajo política, rojo el día que falló un respaldo, y un día sin nada es hueco
+    const h = historia30d({
+        fafnir_bajo_politica_bytes: { series: [{ coleccion: "personal", valores: [null, null, 0, 0, 5, 0, ...Array(25).fill(0)] }] },
+        fafnir_en_riesgo_bytes: { series: [{ coleccion: "personal", valores: [null, null, 0, 3, 0, 0, ...Array(25).fill(0)] }] },
+        respaldo_resultado: { series: [{ host: "midgard", respaldo: "yggdrasil", valores: [null, 1, 1, 1, 1, 0, ...Array(25).fill(1)] },
+            { host: "nidavellir", respaldo: "bifrost", valores: [null, null, null, null, 0, null, ...Array(25).fill(null)] }] },
+    });
+    assert.deepEqual(tablero.tiraProteccion(h).slice(0, 6), ["nodato", "ok", "ok", "aviso", "critico", "critico"]);
+});
+
+test("tablero: cada tarjeta de KPI en todos sus estados; las tiras tienen los cuatro (HIG-238)", () => {
+    const r = resumenKpi, nivel = (resumen, i, h = null) => tablero.vistaKpis(resumen, h)[i].nivel;
+    const sinMimir = { ...r, fuentes: { mimir: false, gjallarhorn: true } };
+    const sanas = [{ wan: "wan1", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 20 }, { wan: "wan2", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 30 }];
+    const fafnir = (bajo) => historia30d({ fafnir_bajo_politica_bytes: { series: [{ coleccion: "personal", valores: Array(31).fill(bajo) }] } });
+    const alDia = { ...r, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }] } };
+    const estados = {
+        // Internet no tiene ámbar: la maqueta pinta 99,88 % en verde; lo que falla está en su tira
+        internet: [nivel(r, 0), nivel({ ...r, hogar: { up: 0, disponibilidad_30d: 0.99 } }, 0), nivel(sinMimir, 0)],
+        conectividad: [nivel({ ...r, wan: sanas }, 1), nivel(r, 1), nivel({ ...r, wan: [{ wan: "wan1", up: 0 }, sanas[1]] }, 1), nivel(sinMimir, 1)],
+        // Protección no tiene rojo: los avisos de FAFNIR y de los respaldos son warning; el rojo está en su tira
+        proteccion: [nivel(alDia, 2, fafnir(0)), nivel(alDia, 2, fafnir(201087685650)), nivel(sinMimir, 2)],
+        // Servicios no tiene ámbar: uno caído es rojo
+        servicios: [nivel({ ...r, hosts: [] }, 3), nivel(r, 3), nivel(sinMimir, 3)],
+    };
+    assert.deepEqual(estados, {
+        internet: ["ok", "critico", "nodato"], conectividad: ["ok", "aviso", "critico", "nodato"],
+        proteccion: ["ok", "aviso", "nodato"], servicios: ["ok", "critico", "nodato"],
+    });
+    const malDia = historia30d({ servicios_host_ok: { series: [{ host: "midgard", valores: [1, 0.99, 0.5, null, ...Array(27).fill(1)] }] } });
+    assert.deepEqual(tablero.tiraServicios(malDia).slice(0, 4), ["ok", "aviso", "critico", "nodato"]);
+});
+
+test("tablero: con la historia de la maqueta, las cuatro tiras de la fila de KPI", () => {
+    const h = fixtureHistoria("maqueta");
+    const kpis = tablero.vistaKpis(resumenKpi, h);
+    for (const k of kpis) assert.equal(segs(k.html).length, 31);
+    assert.deepEqual(segs(kpis[0].html).slice(0, 2), ["nodato", "ok"], "el primer día de la ventana de la maqueta no tiene dato");
+    assert.equal(segs(kpis[0].html)[17], "aviso", "el día con el hogar al 97,2 %");
+    assert.equal(segs(kpis[1].html)[17], "aviso", "wan1 al 62 % con wan2 al 99,6 %: se perdió la redundancia");
+    assert.match(kpis[2].html, /valor">417,0 GB</, "fotos (201,1 GB) y medios (215,9 GB) hoy");
+    assert.match(kpis[2].html, /sub">1 respaldo atrasado</);
 });
 
 test("tablero: los bloques de 03 y su esqueleto cuando falta Thor", () => {

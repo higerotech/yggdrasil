@@ -8,6 +8,9 @@ medidor compara cada bloque con la retícula de la V2 y dice qué queda recortad
 
     GET  /hlidskjalf/          la página, con el medidor
     GET  /hlidskjalf/resumen   el escenario elegido (hlidskjalf/escenarios/*.json, o un JSON propio)
+    GET  /hlidskjalf/historia  la historia del escenario: su campo `_historia` (ruta relativa al escenario, o
+                               null para responder 503 y ver las tiras en gris) o, sin él, la historia de la
+                               maqueta (deploy/nornas/tests/fixtures/historia-v1-maqueta.json)
     POST /medida               lo que mide la página; va a build/vista-previa/medidas.jsonl
 
 El escenario se elige con `vista-previa.sh probar <fichero>`, que escribe su ruta en
@@ -120,6 +123,19 @@ def escenario():
     return r
 
 
+HISTORIA_MAQUETA = AQUI.parent / "deploy" / "nornas" / "tests" / "fixtures" / "historia-v1-maqueta.json"
+
+
+def historia(r):
+    """La historia del escenario `r`, o None si el escenario la quiere caída (`_historia` a null)."""
+    if "_historia" not in r:
+        return json.loads(HISTORIA_MAQUETA.read_text(encoding="utf-8"))
+    if r["_historia"] is None:
+        return None
+    base = Path((TRABAJO / "escenario").read_text(encoding="utf-8").strip()).parent
+    return json.loads((base / r["_historia"]).read_text(encoding="utf-8"))
+
+
 class Servidor(ThreadingHTTPServer):
     # En Windows, SO_REUSEADDR deja a un segundo proceso escuchar en el mismo puerto sin error, y
     # las peticiones siguen yendo al primero: una vista previa vieja contestaría por la nueva.
@@ -150,6 +166,16 @@ class Manejador(BaseHTTPRequestHandler):
                     self.close_connection = True   # sin respuesta: el fetch de la página falla con TypeError
                     return
                 self.responder(200, json.dumps(r, ensure_ascii=False), "application/json")
+            elif ruta == "/hlidskjalf/historia":
+                r = escenario()
+                if r.get("_sin_conexion"):
+                    self.close_connection = True
+                    return
+                h = historia(r)
+                if h is None:
+                    self.responder(503, json.dumps({"error": "historia caída (escenario)"}), "application/json")
+                else:
+                    self.responder(200, json.dumps(h, ensure_ascii=False), "application/json")
             else:
                 self.send_error(404)
         except (OSError, ValueError, AssertionError) as e:

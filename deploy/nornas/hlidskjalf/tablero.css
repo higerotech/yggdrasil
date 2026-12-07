@@ -143,7 +143,7 @@ body.viejo main { opacity: 0.45; }
 .kpi h3 { font-size: 15px; line-height: 18px; font-weight: 600; letter-spacing: 1px; color: var(--texto-2); text-transform: uppercase; }
 .kpi .valor { display: block; margin-top: 6px; font-size: 42px; line-height: 48px; font-weight: 700; color: var(--c); white-space: nowrap; }
 .kpi .sub { display: block; font-size: 15px; line-height: 20px; color: var(--etiqueta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi .hist.tira { position: absolute; left: 20px; right: 20px; bottom: 15px; height: 8px; }
+.kpi .tira-kpi { position: absolute; left: 20px; bottom: 15px; width: 410px; height: 8px; }
 
 /* --- WAN 1086 × 188 --------------------------------------------------------------------------- */
 .wan { border-left: 4px solid var(--c); }

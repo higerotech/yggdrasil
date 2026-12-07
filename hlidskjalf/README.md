@@ -157,7 +157,9 @@ servidos por la versión en desarrollo.
 ## Probar el diseño en la tablet
 
 Para un cambio de la página (`deploy/nornas/hlidskjalf/`), sin Node-RED ni desplegar. `vista-previa.py`
-sirve la página tal como está en disco, con la CSP del flujo, y un escenario fijo como resumen. La
+sirve la página tal como está en disco, con la CSP del flujo, y un escenario fijo como resumen. Como historia sirve
+la de la maqueta (`deploy/nornas/tests/fixtures/historia-v1-maqueta.json`), o la del campo `_historia` del escenario
+(ruta relativa al escenario; con `null` responde 503 y las tiras salen en gris). La
 página lleva además un medidor: a los 4 s compara cada bloque con la retícula, en px de maqueta, e informa de
 lo que queda recortado, solapado o fuera de la pantalla. La tablet llega al PC por `adb reverse`.
 

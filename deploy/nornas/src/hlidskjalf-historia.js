@@ -61,6 +61,9 @@ const NIVELES = {
             hogar_up: { q: "avg(avg_over_time(hogar:up[1d]))", etiquetas: [], redondeo: r4 },
             wan_up: { q: "avg by (wan) (avg_over_time(wan:up[1d]))", etiquetas: ["wan"], redondeo: r4 },
             fafnir_en_riesgo_bytes: { q: "max by (coleccion) (max_over_time(fafnir_coleccion_en_riesgo_bytes[1d]))", etiquetas: ["coleccion"], redondeo: entero },
+            // Bytes con menos copias sanas de las que pide su colección (HIG-238): el KPI de protección y su tira.
+            // FAFNIR publica una vez al día (06:00), así que el último punto es el valor actual.
+            fafnir_bajo_politica_bytes: { q: "max by (coleccion) (max_over_time(fafnir_coleccion_bajo_politica_bytes[1d]))", etiquetas: ["coleccion"], redondeo: entero },
             servicios_host_ok: { q: 'min by (host) (avg_over_time(yggdrasil_servicio_ok{tipo="contenedor"}[1d]))', etiquetas: ["host"], redondeo: r4 },
             // Tira de ejecuciones (HIG-234): el resultado del último intento que EMPEZÓ ese día (time() es
             // la medianoche final del día); un día sin intento no tiene punto, y sale null («sin datos»).

@@ -62,11 +62,12 @@
             "ultimo_parcial": { "const": true, "description": "El último punto es el día local en curso, todavía incompleto" },
             "bloques": {
               "type": "object", "additionalProperties": false,
-              "required": ["hogar_up", "wan_up", "fafnir_en_riesgo_bytes", "servicios_host_ok", "respaldo_resultado"],
+              "required": ["hogar_up", "wan_up", "fafnir_en_riesgo_bytes", "fafnir_bajo_politica_bytes", "servicios_host_ok", "respaldo_resultado"],
               "properties": {
                 "hogar_up": { "$ref": "#/$defs/bloque_unico" },
                 "wan_up": { "$ref": "#/$defs/bloque_wan" },
                 "fafnir_en_riesgo_bytes": { "$ref": "#/$defs/bloque_coleccion" },
+                "fafnir_bajo_politica_bytes": { "$ref": "#/$defs/bloque_coleccion", "description": "Bytes con menos copias sanas de las que pide la colección; el último punto es el valor actual (HIG-238)" },
                 "servicios_host_ok": { "$ref": "#/$defs/bloque_host" },
                 "respaldo_resultado": { "$ref": "#/$defs/bloque_respaldo", "description": "Tira de ejecuciones: 1 si el último intento que empezó ese día salió bien, 0 si falló, null si no hubo intento (HIG-234)" }
               }
