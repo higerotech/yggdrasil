@@ -167,12 +167,18 @@ lo que queda recortado, solapado o fuera de la pantalla. La tablet llega al PC p
 python3 hlidskjalf/vista-previa.py                       # en otra terminal; puerto 8099
 bash hlidskjalf/vista-previa.sh abrir                    # guarda la URL de producción y pasa a la vista previa
 bash hlidskjalf/vista-previa.sh probar hlidskjalf/escenarios/estres.json
+bash hlidskjalf/vista-previa.sh recorrer                 # los ocho de escenarios/tablero.lista, con su captura
 bash hlidskjalf/vista-previa.sh cerrar                   # restaura la URL (la compara por SHA-256)
 ```
 
 `probar` recarga la tablet con el escenario y guarda la captura en `hlidskjalf/build/vista-previa/`.
 Imprime la caja de cada bloque y lo que no se ve entero, y **sale con 1 si un bloque se sale de la retícula o
 se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no recarga.
+`recorrer` hace `probar` con cada escenario de `escenarios/tablero.lista` (o de la lista que se le pase) y guarda
+`tablero-<n>-<escenario>.png`; sale con 1 si alguno pierde algo. El informe dice también el estado de la cabecera, y
+si el escenario trae `_espera` (`tablero-sin-conexion.json`), falla cuando la cabecera no llega a él. `abrir` y `probar`
+se niegan a seguir si el servidor del puerto no es este `vista-previa.py` (lo dice su cabecera `X-Vista-Previa`): en
+Windows, uno viejo puede seguir escuchando y el nuevo no arranca.
 `abrir` copia `files/url`, que lleva el token, a `files/url.orig` con `run-as`, sin imprimirla.
 `cerrar` la devuelve. Sin `cerrar`, la tablet se queda en la vista previa.
 
@@ -189,6 +195,7 @@ se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no 
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
 | `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y la frescura en rojo |
+| `tablero.lista` | los ocho escenarios del tablero completo (HIG-244), en orden: `tablero-sano`; la maqueta (`resumen-v2-maqueta.json`); `tablero-wan1-caida`; `tablero-sin-conexion`, que responde 10 s y después corta, y se mide a los 80 s, ya en SIN DATOS; `tablero-thor-viejo`, con midgard sin publicar desde hace 25 min; `incidentes-6`; `tablero-historia-parcial`, con la historia parcial del contrato; y `proteccion-respaldo-fallido`. Los recorre `vista-previa.sh recorrer` |
 
 Las alertas, los incidentes, los avisos y los hallazgos conservan su antigüedad: el servidor desplaza todo `desde` y
 `hasta` lo mismo que `generado` hasta la hora actual, y las marcas de la historia (los eventos de 24 h), lo mismo que

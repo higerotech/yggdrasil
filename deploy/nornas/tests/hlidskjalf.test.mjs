@@ -1907,70 +1907,230 @@ test("contratos: la página de transición pinta también el resumen v2", () => 
     assert.equal(tablero.estadoGeneral(fixture("resumen-v2-sin-gjallarhorn")).texto, "Sin datos de Gjallarhorn");
 });
 
-test("contratos: el resumen v2 es coherente (estado, contadores, orden, impactos)", () => {
+// Un resumen v2 coherente: estado, contadores, orden e impactos. La usan los fixtures y los escenarios (HIG-244)
+function coherenteResumen(r, n) {
     const GRAV = { critical: 0, warning: 1 };
-    for (const n of RESUMEN_V2) {
-        const r = fixture(n);
-        assert.deepEqual(r.contadores, { incidentes: r.incidentes.length, avisos: r.avisos.length, hallazgos: r.hallazgos.length }, n);
-        const esperado = !r.fuentes.gjallarhorn ? "SIN_DATOS"
-            : r.incidentes.some((i) => i.severidad === "critical") ? "CRITICA" : r.incidentes.length ? "DEGRADADA" : "NORMAL";
-        assert.equal(r.estado_global.estado, esperado, n);
-        for (let k = 1; k < r.incidentes.length; k++) {
-            const a = r.incidentes[k - 1], b = r.incidentes[k];
-            assert.ok(GRAV[a.severidad] < GRAV[b.severidad] || (a.severidad === b.severidad && a.desde <= b.desde), `${n}: orden`);
-        }
-        for (const i of r.incidentes) {
-            assert.equal(i.id, `${i.entidad.tipo}:${i.entidad.host || ""}:${i.entidad.id}`);
-            assert.equal(i.severidad, i.alertas.some((a) => a.severidad === "critical") ? "critical" : "warning");
-            assert.ok(i.alertas.every((a) => a.severidad !== "info") && i.impactos.every((a) => a.severidad === "info"));
-            assert.equal(i.desde, i.alertas.map((a) => a.desde).sort()[0]);
-        }
-        const conIncidente = new Set(r.incidentes.map((i) => i.id));
-        for (const a of r.avisos) {
-            if (a.motivo === "info") {
-                assert.equal(a.alerta.severidad, "info");
-                assert.ok(!conIncidente.has(`${a.entidad.tipo}:${a.entidad.host || ""}:${a.entidad.id}`), "un info de una entidad con incidente es impacto");
-            }
-        }
-        // Un recordatorio es siempre aviso, aunque sea warning: nunca abre un incidente ni degrada la cabecera.
-        const recordatorios = new Set(r.avisos.filter((a) => a.motivo === "recordatorio").map((a) => a.alerta.nombre));
-        for (const i of r.incidentes) for (const a of i.alertas.concat(i.impactos)) assert.ok(!recordatorios.has(a.nombre), `${n}: ${a.nombre}`);
-        for (const h of r.hallazgos) assert.ok((h.origen === "silencio") === (h.silencio !== null) && (h.origen === "contador") === (h.contador !== null));
+    assert.deepEqual(r.contadores, { incidentes: r.incidentes.length, avisos: r.avisos.length, hallazgos: r.hallazgos.length }, n);
+    const esperado = !r.fuentes.gjallarhorn ? "SIN_DATOS"
+        : r.incidentes.some((i) => i.severidad === "critical") ? "CRITICA" : r.incidentes.length ? "DEGRADADA" : "NORMAL";
+    assert.equal(r.estado_global.estado, esperado, n);
+    for (let k = 1; k < r.incidentes.length; k++) {
+        const a = r.incidentes[k - 1], b = r.incidentes[k];
+        assert.ok(GRAV[a.severidad] < GRAV[b.severidad] || (a.severidad === b.severidad && a.desde <= b.desde), `${n}: orden`);
     }
+    for (const i of r.incidentes) {
+        assert.equal(i.id, `${i.entidad.tipo}:${i.entidad.host || ""}:${i.entidad.id}`);
+        assert.equal(i.severidad, i.alertas.some((a) => a.severidad === "critical") ? "critical" : "warning");
+        assert.ok(i.alertas.every((a) => a.severidad !== "info") && i.impactos.every((a) => a.severidad === "info"));
+        assert.equal(i.desde, i.alertas.map((a) => a.desde).sort()[0]);
+    }
+    const conIncidente = new Set(r.incidentes.map((i) => i.id));
+    for (const a of r.avisos) {
+        if (a.motivo === "info") {
+            assert.equal(a.alerta.severidad, "info");
+            assert.ok(!conIncidente.has(`${a.entidad.tipo}:${a.entidad.host || ""}:${a.entidad.id}`), "un info de una entidad con incidente es impacto");
+        }
+    }
+    // Un recordatorio es siempre aviso, aunque sea warning: nunca abre un incidente ni degrada la cabecera.
+    const recordatorios = new Set(r.avisos.filter((a) => a.motivo === "recordatorio").map((a) => a.alerta.nombre));
+    for (const i of r.incidentes) for (const a of i.alertas.concat(i.impactos)) assert.ok(!recordatorios.has(a.nombre), `${n}: ${a.nombre}`);
+    for (const h of r.hallazgos) assert.ok((h.origen === "silencio") === (h.silencio !== null) && (h.origen === "contador") === (h.contador !== null));
+}
+
+test("contratos: el resumen v2 es coherente (estado, contadores, orden, impactos)", () => {
+    for (const n of RESUMEN_V2) coherenteResumen(fixture(n), n);
 });
 
-test("contratos: la historia es coherente (puntos, alineación, parcial, eventos) y cabe en 50 KB", () => {
-    for (const n of HISTORIA_V1) {
-        const h = fixture(n);
-        let algunNulo = false;
-        for (const [k, nivel] of Object.entries(h.niveles)) {
-            const alineado = k === "30d" ? (nivel.inicio + h.desfase_utc_s) % 86400 : nivel.inicio % nivel.paso;
-            assert.equal(alineado, 0, `${n} ${k}: inicio alineado`);
-            assert.ok(nivel.generado_en <= h.generado_en);
-            let nulos = false;
-            for (const [b, bloque] of Object.entries(nivel.bloques)) {
-                if (bloque === null) { nulos = true; continue; }
-                for (const s of bloque.series) assert.equal(s.valores.length, nivel.puntos, `${n} ${k}.${b}`);
-            }
-            if (k === "24h" && nivel.eventos === null) nulos = true;
-            assert.equal(nivel.parcial, nulos, `${n} ${k}: parcial`);
-            algunNulo ||= nulos;
+// Una historia coherente: puntos, alineación, parcial y eventos, y cabe en 50 KB. La usan los fixtures y los escenarios
+function coherenteHistoria(h, n) {
+    let algunNulo = false;
+    for (const [k, nivel] of Object.entries(h.niveles)) {
+        const alineado = k === "30d" ? (nivel.inicio + h.desfase_utc_s) % 86400 : nivel.inicio % nivel.paso;
+        assert.equal(alineado, 0, `${n} ${k}: inicio alineado`);
+        assert.ok(nivel.generado_en <= h.generado_en);
+        let nulos = false;
+        for (const [b, bloque] of Object.entries(nivel.bloques)) {
+            if (bloque === null) { nulos = true; continue; }
+            for (const s of bloque.series) assert.equal(s.valores.length, nivel.puntos, `${n} ${k}.${b}`);
         }
-        assert.equal(h.parcial, algunNulo, `${n}: parcial`);
-        for (const e of h.niveles["24h"].eventos || []) assert.ok(e.fin === null || e.fin >= e.inicio);
-        // Una serie de ALERTS no tiene dos rachas a la vez (Nornas funde lo seguido). En los fixtures cada
-        // alerta y entidad es una sola serie; en la realidad dos series (hive-api y hive-webhook) pueden
-        // compartir alerta y entidad (HIG-236)
-        const porAlerta = new Map();
-        for (const e of [...(h.niveles["24h"].eventos || [])].sort((x, y) => x.inicio - y.inicio)) {
-            const g = `${e.alerta} ${JSON.stringify(e.entidad)}`;
-            const previa = porAlerta.get(g);
-            assert.ok(!previa || (previa.fin !== null && e.inicio > previa.fin), `${n}: ${g} se solapa en ${e.inicio}`);
-            porAlerta.set(g, e);
-        }
-        const kb = Buffer.byteLength(JSON.stringify(h)) / 1024;
-        assert.ok(kb <= 50, `${n}: ${kb.toFixed(1)} KB`);
+        if (k === "24h" && nivel.eventos === null) nulos = true;
+        assert.equal(nivel.parcial, nulos, `${n} ${k}: parcial`);
+        algunNulo ||= nulos;
     }
+    assert.equal(h.parcial, algunNulo, `${n}: parcial`);
+    for (const e of h.niveles["24h"].eventos || []) assert.ok(e.fin === null || e.fin >= e.inicio);
+    // Una serie de ALERTS no tiene dos rachas a la vez (Nornas funde lo seguido). En los fixtures cada
+    // alerta y entidad es una sola serie; en la realidad dos series (hive-api y hive-webhook) pueden
+    // compartir alerta y entidad (HIG-236)
+    const porAlerta = new Map();
+    for (const e of [...(h.niveles["24h"].eventos || [])].sort((x, y) => x.inicio - y.inicio)) {
+        const g = `${e.alerta} ${JSON.stringify(e.entidad)}`;
+        const previa = porAlerta.get(g);
+        assert.ok(!previa || (previa.fin !== null && e.inicio > previa.fin), `${n}: ${g} se solapa en ${e.inicio}`);
+        porAlerta.set(g, e);
+    }
+    const kb = Buffer.byteLength(JSON.stringify(h)) / 1024;
+    assert.ok(kb <= 50, `${n}: ${kb.toFixed(1)} KB`);
+}
+
+test("contratos: la historia es coherente (puntos, alineación, parcial, eventos) y cabe en 50 KB", () => {
+    for (const n of HISTORIA_V1) coherenteHistoria(fixture(n), n);
+});
+
+// --- Escenarios del tablero completo (HIG-244) ---------------------------------------------------------
+// Los ocho de hlidskjalf/escenarios/tablero.lista, con la regla de historia de vista-previa.py: la de su campo
+// `_historia` (relativa al escenario; null, sin historia) o, sin él, la de la maqueta. Los escenarios viven fuera de
+// deploy/nornas: las pruebas montan la raíz del repositorio (validar-configs.yml).
+const RAIZ = new URL("../../../", import.meta.url);
+const ESCENARIOS = readFileSync(new URL("hlidskjalf/escenarios/tablero.lista", RAIZ), "utf8").split("\n")
+    .map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+function escenarioTablero(ruta) {
+    const url = new URL(ruta, RAIZ);
+    const extra = JSON.parse(readFileSync(url, "utf8"));
+    const h = !("_historia" in extra) ? fixtureHistoria("maqueta")
+        : extra._historia === null ? null : JSON.parse(readFileSync(new URL(extra._historia, url), "utf8"));
+    const r = Object.fromEntries(Object.entries(extra).filter(([k]) => !k.startsWith("_")));
+    return { nombre: ruta.split("/").pop().replace(/\.json$/, ""), r, h, extra };
+}
+const TABLERO = () => Object.fromEntries(ESCENARIOS.map((ruta) => { const e = escenarioTablero(ruta); return [e.nombre, e]; }));
+// El HTML de cada bloque de la retícula, tal como lo pinta la página
+const bloquesDe = (v) => ({
+    kpi: v.kpis.map((k) => k.html), wan: v.wan.map((w) => w.html), incidentes: [v.incidentes], eventos: [v.eventos],
+    hosts: v.hosts.map((b) => b.cabecera + b.cuerpo(0)), servicios: [v.servicios.cuerpo(0)],
+});
+const NIVEL_CLASE = /^(ok|aviso|critico|nodato|info|intermitente|vacio)$/;
+// Las cajas de un trozo de HTML: etiqueta y clases de cada elemento, sin las de nivel, hasta `hondo` niveles. Un
+// gráfico (svg) y una línea de texto (p) son una caja: lo de dentro cambia con los datos sin mover nada
+function cajas(html, hondo = 1) {
+    const raiz = { hijos: [] }, pila = [raiz];
+    for (const m of html.matchAll(/<(\/?)([a-z0-9]+)([^>]*?)(\/?)>/g)) {
+        if (m[1]) { pila.pop(); continue; }
+        const c = /class="([^"]*)"/.exec(m[3]);
+        const nodo = { t: m[2] + (c ? c[1].split(" ").filter((x) => x && !NIVEL_CLASE.test(x)).map((x) => "." + x).join("") : ""), hijos: [] };
+        pila.at(-1).hijos.push(nodo);
+        if (!m[4]) pila.push(nodo);
+    }
+    const ver = (ns, d) => ns.map((n) => n.t + (d > 1 && n.hijos.length && !/^(svg|p)\b/.test(n.t) ? `(${ver(n.hijos, d - 1)})` : "")).join(" ");
+    return ver(raiz.hijos, hondo);
+}
+const medidas = (html) => [...html.matchAll(/<svg class="[^"]*" width="([^"]+)" height="([^"]+)"/g)].map((m) => `${m[1]}x${m[2]}`);
+
+test("escenarios: los ocho del tablero completo cumplen los contratos y son lo que dicen (HIG-244)", () => {
+    assert.equal(ESCENARIOS.length, 8);
+    const e = TABLERO();
+    assert.deepEqual(Object.keys(e), ["tablero-sano", "resumen-v2-maqueta", "tablero-wan1-caida", "tablero-sin-conexion",
+        "tablero-thor-viejo", "incidentes-6", "tablero-historia-parcial", "proteccion-respaldo-fallido"], "en el orden de HIG-244");
+    for (const { nombre, r, h } of Object.values(e)) {
+        assert.deepEqual(validar(esquemaResumenV2(), r), [], nombre);
+        coherenteResumen(r, nombre);
+        assert.ok(h, `${nombre}: todos tienen historia; sin ella se prueban en la siguiente`);
+        assert.deepEqual(validar(esquemaHistoria(), h), [], nombre);
+        coherenteHistoria(h, nombre);
+    }
+
+    // 1. Todo sano: nada que contar y nada en ámbar ni en rojo, ni en el resumen ni en la historia
+    const sano = e["tablero-sano"];
+    assert.deepEqual([sano.r.estado_global.estado, sano.r.contadores], ["NORMAL", { incidentes: 0, avisos: 0, hallazgos: 0 }]);
+    assert.deepEqual(sano.h.niveles["24h"].eventos, []);
+    for (const [b, htmls] of Object.entries(bloquesDe(tablero.vistaTodo(sano.r, sano.h)))) {
+        for (const html of htmls) assert.ok(!/class="[^"]*\b(aviso|critico)\b/.test(html), `todo sano, y ${b} tiene ámbar o rojo`);
+    }
+    // 2. La maqueta (06-dic): wan2 degradada, FAFNIR con redundancia insuficiente y el hallazgo SMART de sda
+    const m = e["resumen-v2-maqueta"].r;
+    assert.deepEqual(m.incidentes.map((i) => i.id), ["coleccion::medios", "wan::wan2"]);
+    assert.deepEqual(m.hallazgos.map((x) => x.contador.disco), ["sda"]);
+    // 3. wan1 caída: un incidente crítico y la tarjeta dice desde cuándo
+    const c = e["tablero-wan1-caida"];
+    assert.deepEqual(c.r.incidentes.map((i) => [i.id, i.severidad]), [["wan::wan1", "critical"]]);
+    assert.match(tablero.vistaWans(c.r, c.h)[0].html, /<div class="caida"><small>Sin servicio<\/small><b>Caída hace 2 h[^<]*<\/b><span>desde las \d\d:\d\d<\/span><\/div>/);
+    assert.equal(tablero.tiraWan24h(c.h, "wan1").at(-1), "critico", "y su historia, en rojo");
+    // 4. Sin conexión: la página recibe el resumen, deja de recibirlo y se mide pasado el minuto de SIN DATOS
+    const sc = e["tablero-sin-conexion"].extra;
+    assert.ok(sc._corte_s > 0 && sc._corte_s < 15, "el primer resumen llega; el segundo, a los 15 s, ya no");
+    assert.ok(sc._medir_s - sc._corte_s > 60, "la medida llega con los datos viejos");
+    assert.deepEqual(tablero.frescuraResumen(sc._medir_s, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "critico", texto: "Sin conexión · hace 1 min" });
+    assert.deepEqual(sc._espera, { estado: "SIN DATOS", atenuado: true }, "y el informe de la tablet lo comprueba");
+    assert.equal(tablero.estadoSinDatos(sc._medir_s, "Sin conexión con midgard").texto, sc._espera.estado);
+    assert.match(leer("../hlidskjalf/tablero.css"), /body\.viejo main \{ opacity: 0\.45; \}/, "y todo atenuado");
+    // 5. Thor de midgard sin publicar: la etiqueta de MIDGARD lo dice y hay incidente del host
+    const t = e["tablero-thor-viejo"];
+    assert.deepEqual(t.r.incidentes.map((i) => i.id), ["host::midgard"]);
+    assert.match(tablero.vistaMidgard(t.r, t.h).cabecera, /<span class="estado aviso">● DATOS DE HACE 25 MIN</);
+    // 6. Seis incidentes: tres en dos líneas y una línea con el resto
+    const seis = e["incidentes-6"];
+    assert.equal(seis.r.incidentes.length, 6);
+    assert.match(tablero.vistaIncidentes(seis.r, seis.h), /<p class="mas /);
+    // 7. Historia parcial: FAFNIR de 30 d en null, y su línea en gris
+    const p = e["tablero-historia-parcial"];
+    assert.equal(p.h.parcial, true);
+    assert.match(tablero.vistaProteccion(p.r, p.h).cuerpo(0), /^<div class="fafnir nodato">/);
+    // 8. Respaldo fallido: el último intento de Yggdrasil, en rojo
+    const f = e["proteccion-respaldo-fallido"];
+    assert.equal(tablero.tiraRespaldo(f.h, "yggdrasil").at(-1), "critico");
+});
+
+test("tablero: cada bloque se pinta con los ocho escenarios, con su historia, sin ella y sin Mimir, y sus cajas no se mueven (HIG-244)", () => {
+    const vistas = [];
+    for (const { nombre, r: resumen, h } of Object.values(TABLERO())) {
+        // Sin Mimir, Nornas no tiene series: las secciones que salen de ellas van vacías
+        const sinMimir = { ...resumen, fuentes: { ...resumen.fuentes, mimir: false }, hogar: { up: null, disponibilidad_30d: null },
+            wan: [], servicios: [], hosts: [], host: { thor_hace_s: null, arranque_hace_s: null, cpu_temperatura_c: null, discos: [], fs: [], respaldos: [] } };
+        for (const [conH, r, historia] of [["con historia", resumen, h], ["sin historia", resumen, null], ["sin Mimir", sinMimir, h]]) {
+            const v = tablero.vistaTodo(r, historia);
+            vistas.push({ id: `${nombre} ${conH}`, r, b: bloquesDe(v) });
+            for (const [bloque, htmls] of Object.entries(bloquesDe(v))) {
+                for (const html of htmls) {
+                    const texto = html.replace(/<[^>]*>/g, " ");
+                    assert.ok(!/undefined|NaN|\bnull\b|\[object/.test(texto), `${nombre} ${conH}, ${bloque}: ${texto.slice(0, 120)}`);
+                }
+            }
+        }
+    }
+    assert.equal(vistas.length, 24);
+    // Las mismas cajas, y los gráficos con las mismas medidas, en los 24 casos
+    const iguales = (que, de) => {
+        const primero = de(vistas[0]);
+        for (const x of vistas) assert.deepEqual(de(x), primero, `${que}: ${x.id} frente a ${vistas[0].id}`);
+    };
+    for (let k = 0; k < 4; k++) {
+        iguales(`KPI ${k + 1}`, (x) => cajas(x.b.kpi[k]));
+        iguales(`KPI ${k + 1}, gráficos`, (x) => medidas(x.b.kpi[k]));
+    }
+    // MIDGARD, NIDAVELLIR y PROTECCIÓN DE DATOS: un sitio fijo para cada cosa, también la línea de SMART cuando está vacía
+    for (const [k, nombre] of ["MIDGARD", "NIDAVELLIR", "PROTECCIÓN DE DATOS"].entries()) {
+        // NIDAVELLIR en esqueleto no nombra discos (HIG-241): le falta su última línea, el pie, y nada se mueve
+        const pie = (x) => (k === 1 && !x.r.fuentes.mimir ? " p.pie-discos" : "");
+        iguales(nombre, (x) => cajas(x.b.hosts[k], 3) + pie(x));
+        iguales(`${nombre}, gráficos`, (x) => medidas(x.b.hosts[k]));
+    }
+    assert.match(cajas(vistas[0].b.hosts[0], 3), /div\.discos\(.*\) p\.smart-discos div\.volumenes/, "sin hallazgos, la línea de SMART sigue en su sitio");
+    assert.match(leer("../hlidskjalf/tablero.css"), /\.smart-discos \{ margin: 0; height: 18px;/);
+    // La matriz de servicios: siempre doce fichas con su tira de 270 × 9
+    iguales("servicios", (x) => cajas(x.b.servicios[0]));
+    assert.equal(cajas(vistas[0].b.servicios[0]), Array(12).fill("div.servicio").join(" "));
+    iguales("servicios, gráficos", (x) => medidas(x.b.servicios[0]));
+    // Las WAN: una caída cambia sus dos columnas de velocidad por la caída, en el mismo sitio; el resto no se mueve
+    const css = leer("../hlidskjalf/tablero.css");
+    assert.match(css, /\.wan \.c4 \{ left: 682px;[^}]*\}/);
+    assert.match(css, /\.wan \.caida \{ left: 682px; top: 44px;/);
+    assert.match(css, /\.wan \.col \{ top: 44px;/);
+    for (let k = 0; k < 2; k++) {
+        const normal = (x) => {
+            const caida = cajas(x.b.wan[k]).includes("div.caida");
+            assert.equal(caida, x.r.fuentes.mimir && x.r.wan[k].up === 0, `${x.id}: WAN ${k + 1}, la caída solo si no responde (y sin Mimir, esqueleto)`);
+            return { cajas: cajas(x.b.wan[k]).replace("div.caida", "div.col.c4 div.col.c5"),
+                graficos: caida ? medidas(x.b.wan[k]).concat(["154x30", "154x30"]) : medidas(x.b.wan[k]) };
+        };
+        iguales(`WAN ${k + 1}`, normal);
+    }
+    assert.ok(vistas.some((x) => x.r.wan[0]?.up === 0) && vistas.some((x) => x.r.wan[0]?.up === 1), "los escenarios tienen la WAN 1 caída y arriba");
+    // El Centro de incidentes: su contenido cambia, pero nunca más de tres filas y la línea del resto
+    for (const x of vistas) {
+        const filas = cajas(x.b.incidentes[0]).split(" ");
+        assert.ok(filas.length <= 4 && filas.every((f) => /^(div\.incidente(\.[a-z-]+)*|p\.mas|p\.nota)$/.test(f)), `${x.id}: ${filas}`);
+    }
+    // La línea de eventos de 24 h: 730 × 12 con historia y sin ella
+    iguales("eventos", (x) => medidas(x.b.eventos[0]));
 });
 
 // --- Gráficos compartidos (HIG-237) ------------------------------------------------------------------

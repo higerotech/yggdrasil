@@ -796,12 +796,13 @@
     function htmlDiscos(discos, host, h) {
         var n = Math.max(1, discos.length), col = Math.floor((CUERPO_HOST - HUECO_DISCOS * (n - 1)) / n);
         var ancho = Math.max(40, col - VALOR_DISCO);
-        // Lo que diga SMART, en una línea a todo el ancho debajo: junto al nombre se cortaba («16 incorregib…»)
+        // Lo que diga SMART, en una línea a todo el ancho debajo: junto al nombre se cortaba («16 incorregib…»). La
+        // línea está siempre, vacía si todos los discos están sanos: si no, un hallazgo bajaba los volúmenes 18 px
         var smart = discos.filter(function (d) { return hay(d.lectura_ok) && estadoSmart(d); }).map(function (d) {
             return "<span class=\"" + nivelDisco(d) + "\">" + tipoDisco(d) + esc(d.disco) + ": " + esc(estadoSmart(d)) + "</span>";
         });
         return "<div class=\"discos\">" + discos.map(function (d) { return htmlDisco(d, host, h, ancho); }).join("") + "</div>" +
-            (smart.length ? "<p class=\"smart-discos\">" + smart.join("") + "</p>" : "");
+            "<p class=\"smart-discos\">" + smart.join("") + "</p>";
     }
     // Un volumen: nombre, barra de uso, «% usado» y su línea de 24 h. Sin montar, la barra vacía y «no montado».
     function htmlVolumen(f, host, h) {

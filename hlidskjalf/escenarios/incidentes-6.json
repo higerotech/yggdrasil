@@ -421,35 +421,6 @@
       "impactos": []
     },
     {
-      "id": "wan::wan2",
-      "entidad": {
-        "tipo": "wan",
-        "id": "wan2",
-        "host": null
-      },
-      "severidad": "warning",
-      "desde": "2026-12-06T19:16:00.000Z",
-      "titulo": "WAN 02 degradada",
-      "alertas": [
-        {
-          "nombre": "WanDegradada",
-          "severidad": "warning",
-          "titulo": "WAN 02 degradada",
-          "resumen": "wan2 con 5,0 % de pérdida",
-          "desde": "2026-12-06T19:16:00.000Z"
-        }
-      ],
-      "impactos": [
-        {
-          "nombre": "WanNoAptaLlamadas",
-          "severidad": "info",
-          "titulo": "No apta para llamadas",
-          "resumen": "wan2 no es apta para llamadas",
-          "desde": "2026-12-06T19:17:00.000Z"
-        }
-      ]
-    },
-    {
       "id": "host::midgard",
       "entidad": {
         "tipo": "host",
@@ -490,6 +461,35 @@
         }
       ],
       "impactos": []
+    },
+    {
+      "id": "wan::wan2",
+      "entidad": {
+        "tipo": "wan",
+        "id": "wan2",
+        "host": null
+      },
+      "severidad": "warning",
+      "desde": "2026-12-06T19:16:00.000Z",
+      "titulo": "WAN 02 degradada",
+      "alertas": [
+        {
+          "nombre": "WanDegradada",
+          "severidad": "warning",
+          "titulo": "WAN 02 degradada",
+          "resumen": "wan2 con 5,0 % de pérdida",
+          "desde": "2026-12-06T19:16:00.000Z"
+        }
+      ],
+      "impactos": [
+        {
+          "nombre": "WanNoAptaLlamadas",
+          "severidad": "info",
+          "titulo": "No apta para llamadas",
+          "resumen": "wan2 no es apta para llamadas",
+          "desde": "2026-12-06T19:17:00.000Z"
+        }
+      ]
     }
   ],
   "avisos": [

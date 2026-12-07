@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.14
+* **Versión:** 0.1.15
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -195,6 +195,9 @@ y=1200 └───────────────────────�
   - En el Centro de incidentes: tres incidentes y una línea con el resto.
   - En la matriz de servicios: los que fallan primero y una ficha que junta el resto (HIG-243).
   - Las tres tarjetas de 03 no la necesitan: tienen un sitio fijo para cada cosa (HIG-241 y HIG-242).
+- **Los ocho escenarios de `hlidskjalf/escenarios/tablero.lista`** se pintan en las pruebas con su historia, sin ella
+  y sin Mimir, y cada bloque tiene las mismas cajas en los 24 casos (HIG-244). Solo cambian dos cosas, en el mismo
+  sitio: una WAN caída pone la caída en el lugar de sus velocidades, y NIDAVELLIR en esqueleto no tiene pie.
 - **La vista previa** (`vista-previa.py` y su medidor) mide en px de maqueta. El escritorio con cualquier ventana
   reproduce la tablet gracias al `zoom`.
 
@@ -269,7 +272,7 @@ de 24 h.
 | Tarjeta | Fila | Qué lleva | Tamaño |
 |---|---|---|---|
 | MIDGARD | Discos | tipo y nombre («HDD sda»), temperatura y su línea de 24 h, con un eje de 10 °C como mínimo | 62 px de alto; la línea mide el ancho de su columna menos 130 px |
-| MIDGARD | SMART | lo que diga SMART de cada disco que no esté sano, en su color | 18 px |
+| MIDGARD | SMART | lo que diga SMART de cada disco que no esté sano, en su color; la línea está siempre, vacía si todos lo están | 18 px |
 | MIDGARD y NIDAVELLIR | Volúmenes | nombre, barra de uso, «% usado» y su línea de 24 h, con un eje de 10 puntos como mínimo | columnas de 56, 270, 96 y 102 px; 28 px de alto |
 | NIDAVELLIR | Cifras | Uptime, CPU y Servicios («9 / 10» en rojo si falta alguno) | 56 px |
 | NIDAVELLIR | CPU 24 h | la temperatura de la CPU de 24 h a todo el ancho, con su eje | 566 × 26 |
