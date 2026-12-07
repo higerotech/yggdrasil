@@ -398,7 +398,7 @@
         var sanas = filas.filter(function (f) { return f.nivel === "ok"; });
         html += filas.filter(function (f) { return f.nivel !== "ok"; }).map(function (f) { return fila(f.nivel, f.nombre, f.valor, f.barra); }).join("");
         if (sanas.length) {
-            html += fila("ok", "En orden", "<span class=\"lista\">" + sanas.map(function (f) {
+            html += fila("ok agrupada", "En orden", "<span class=\"lista\">" + sanas.map(function (f) {
                 return d === 2 ? "<span class=\"ok\">" + f.nombre + "</span>"
                     : "<span class=\"ok\"><small>" + f.nombre + "</small>" + f.corto + "</span>";
             }).join("") + "</span>");

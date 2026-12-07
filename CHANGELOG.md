@@ -89,6 +89,31 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Vista previa:** el medidor compara cada bloque con la retícula. `probar` carga una URL nueva en cada escenario:
     con la misma, la tablet no recargaba y el informe atribuía la captura anterior al escenario nuevo.
   - Seis escenarios probados en la tablet T11620-6, sin saltos ni recortes.
+- **Inter embebida en Hlidskjalf** (HIG-230). La página ya no depende de las fuentes de la tablet.
+  - **Fuente:** subconjunto latino de Inter 4.1 variable, con `tnum`, el eje wght de 400 a 700 y el eje opsz entero.
+    Pesa 40 852 bytes en woff2 y va en base64 dentro del `@font-face` de `tablero.css`.
+  - **Reproducible:** `hlidskjalf/fuente/subconjunto-inter.sh` lo saca en un contenedor con fontTools 4.69.1 fijado, a
+    partir del zip oficial comprobado por SHA-256. El mismo zip da el mismo woff2, byte a byte. La licencia OFL 1.1 va
+    al lado: `deploy/nornas/hlidskjalf/LICENCIA-INTER.txt`.
+  - **Una sola compilación:** `deploy/nornas/hlidskjalf/compilar.py` arma la página y la CSP para el flujo y para la
+    vista previa.
+  - **CSP:** añade `font-src data:`, sin `unsafe-inline` y sin orígenes externos. Una prueba comprueba la CSP y que el
+    base64 del flujo es exactamente el fichero.
+  - **Tamaño:** el flujo pasa de 93 586 a 148 637 bytes (+55 KB, +59 %) y la página servida pesa 120 KB. Solo entran
+    el latín y los pesos de 400 a 700.
+  - **Primera carga en la tablet T11620-6** (WebView 140, por Wi-Fi): en frío, DOM listo a 168 ms y primer pintado a
+    208 ms; las recargas, DOM entre 66 y 101 ms y primer pintado entre 108 y 144 ms. Con `font-display: block` no se
+    ve el salto de la fuente del sistema a Inter.
+  - **Ajustes por el ancho de Inter**, que es algo más ancha que Roboto:
+    - la columna de nombres de los hosts pasa de 96 a 112 px, para que quepa «SSD nvme0n1»;
+    - la fila «En orden» parte en líneas entre elementos en vez de cortarse con «…». Si así no cabe, la escalera sube
+      la densidad.
+  - **Vista previa:** el medidor informa del estado de Inter y de los tiempos de carga. Si Inter no carga, lo cuenta
+    como fallo.
+  - **CI:** shellcheck y `py_compile` de los scripts nuevos. La comprobación de que el flujo está al día ya existía y
+    ahora cubre la fuente.
+  - Cinco escenarios en la tablet, con Inter cargada, la retícula exacta y nada recortado. 57 de 57 pruebas en la
+    imagen de Node-RED.
 
 ## [0.5.32] - 2026-12-06
 

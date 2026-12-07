@@ -465,10 +465,11 @@ test("tablero: Host se aprieta empezando por lo que está bien y nunca esconde u
             { disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 43 }],
         fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 86 }, { punto: "/mnt/nas/respaldos", montado: 1, tamano_bytes: 100, libre_bytes: 2 }],
     };
-    const nombres = (html) => [...html.matchAll(/fila (\w+)"><span>([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
+    const nombres = (html) => [...html.matchAll(/fila (\w+)(?: agrupada)?"><span>([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
     assert.deepEqual(nombres(tablero.vistaHost(h, 0)), ["aviso:HDD sda", "ok:SSD sdb", "ok:Raíz", "critico:NAS"], "densidad 0: todas, en su orden");
     const d1 = tablero.vistaHost(h, 1);
     assert.deepEqual(nombres(d1), ["aviso:HDD sda", "critico:NAS", "ok:En orden"], "densidad 1: los avisos primero");
+    assert.match(d1, /class="fila ok agrupada"><span>En orden/, "«En orden» parte en líneas entre elementos, no se corta a lo ancho");
     assert.match(d1, /<span class="ok"><small>SSD sdb<\/small>43 °C<\/span><span class="ok"><small>Raíz<\/small>86 % libre<\/span>/);
     const d2 = tablero.vistaHost(h, 2);
     assert.match(d2, /En orden<\/span><b><span class="lista"><span class="ok">SSD sdb<\/span><span class="ok">Raíz<\/span><\/span>/, "densidad 2: solo nombres");
@@ -685,6 +686,23 @@ test("flujo: la página lleva CSS y JS en línea y la CSP admite exactamente eso
     assert.ok(!/unsafe-inline/.test(csp));
     assert.ok(!/ style=/.test(pagina.template), "sin estilos en línea: la CSP los bloquearía");
     assert.ok(flujo.some((n) => n.type === "tab" && n.id === "hlidskjalf.tab"));
+});
+
+test("flujo: Inter va embebida en el CSS y la CSP solo admite fuentes de data:", () => {
+    const flujo = JSON.parse(leer("../flows/heimdall-alertas.json"));
+    const pagina = flujo.find((n) => n.id === "t.pagina");
+    const csp = flujo.find((n) => n.id === "t.pagina.res").headers["Content-Security-Policy"];
+    const woff2 = readFileSync(new URL("../hlidskjalf/inter-latin.woff2", import.meta.url));
+    assert.equal(woff2.subarray(0, 4).toString("latin1"), "wOF2");
+    assert.ok(woff2.length <= 48 * 1024, `presupuesto de 48 KB: ${woff2.length} bytes`);
+    const m = /src: url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\) format\("woff2"\)/.exec(pagina.template);
+    assert.ok(m, "el @font-face con el woff2 en base64");
+    assert.ok(Buffer.from(m[1], "base64").equals(woff2), "el base64 es exactamente inter-latin.woff2");
+    assert.ok(!pagina.template.includes("/* inter-latin.woff2 */"), "sin la marca");
+    assert.match(csp, /; font-src data:;/);
+    assert.ok(!/https?:|unsafe-/.test(csp), "ningún origen externo ni unsafe-*");
+    assert.match(leer("../hlidskjalf/LICENCIA-INTER.txt"), /SIL Open Font License, Version 1\.1/);
+    assert.match(leer("../hlidskjalf/tablero.css"), /font: 16px\/1\.25 Inter, /, "Inter primero, con la fuente del sistema detrás");
 });
 
 

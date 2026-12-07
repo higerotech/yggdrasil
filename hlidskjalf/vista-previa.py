@@ -17,8 +17,6 @@ conservan su antigüedad: «desde» se desplaza lo mismo que «generado» hasta 
     python3 hlidskjalf/vista-previa.py [puerto]        # 8099 por defecto
     python3 hlidskjalf/vista-previa.py --informe        # resume la última medida; sale con 1 si algo se pierde
 """
-import base64
-import hashlib
 import json
 import os
 import sys
@@ -29,6 +27,10 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 PAGINA = AQUI.parent / "deploy" / "nornas" / "hlidskjalf"
+# La misma página que el flujo de Nornas: la arma compilar.py, con Inter y la CSP por hash
+sys.dont_write_bytecode = True   # sin __pycache__ junto a la página
+sys.path.insert(0, str(PAGINA))
+import compilar  # noqa: E402
 TRABAJO = AQUI / "build" / "vista-previa"
 
 # Mide en el WebView de la tablet, en px de maqueta: la posición de cada bloque frente a la retícula
@@ -81,6 +83,14 @@ MEDIDOR = """
       if (r.bottom > innerHeight + 1 || r.right > innerWidth + 1) out.fuera.push(texto(e));
     });
     Array.prototype.forEach.call(document.querySelectorAll(".ocultas"), function (e) { if (!e.hidden) out.pies.push(e.textContent); });
+    // Inter embebida (HIG-230): el estado de su @font-face, y lo que tardó la primera carga
+    // FontFaceSet es un conjunto, no un array: se recorre con su forEach
+    out.inter = [];
+    document.fonts.forEach(function (f) { if (f.family.replace(/["']/g, "") === "Inter") out.inter.push(f.status); });
+    var nav = performance.getEntriesByType("navigation")[0];
+    var fcp = performance.getEntriesByType("paint").filter(function (p) { return p.name === "first-contentful-paint"; })[0];
+    out.carga = { html_bytes: nav ? nav.decodedBodySize : null, dom_ms: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
+      load_ms: nav ? Math.round(nav.loadEventEnd) : null, fcp_ms: fcp ? Math.round(fcp.startTime) : null };
     var enviar = function () { fetch("/medida", { method: "POST", body: JSON.stringify(out) }); };
     if (typeof navigator.getBattery !== "function") { out.bateria = null; enviar(); return; }
     navigator.getBattery().then(function (b) { out.bateria = { nivel: b.level, cargando: b.charging }; enviar(); }, enviar);
@@ -91,17 +101,7 @@ MEDIDOR = """
 
 
 def pagina():
-    css = (PAGINA / "tablero.css").read_text(encoding="utf-8")
-    js = (PAGINA / "tablero.js").read_text(encoding="utf-8")
-    html = (PAGINA / "index.html").read_text(encoding="utf-8")
-    for marca, contenido in (("/* tablero.css */", css), ("/* tablero.js */", js)):
-        assert html.count(marca) == 1, marca
-        html = html.replace(marca, contenido)
-    html = html.replace("</body>", "<script>" + MEDIDOR + "</script></body>")
-    h = lambda t: "'sha256-" + base64.b64encode(hashlib.sha256(t.encode("utf-8")).digest()).decode() + "'"
-    csp = (f"default-src 'none'; script-src {h(js)} {h(MEDIDOR)}; style-src {h(css)}; connect-src 'self'; "
-           "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-    return html, csp
+    return compilar.pagina(scripts_extra=(MEDIDOR,))
 
 
 def escenario():
@@ -173,6 +173,9 @@ def informe():
         if marca:
             saltos.append(b["bloque"])
         print(f"  {b['bloque']:20} {b['medido']}{marca}")
+    print(f"  Inter: {d.get('inter')}  carga: {d.get('carga')}")
+    if d.get("inter") != ["loaded"]:
+        saltos.append("Inter no cargó")
     for p in d["pies"]:
         print("  pie:", p)
     for x in d["anchos"]:
