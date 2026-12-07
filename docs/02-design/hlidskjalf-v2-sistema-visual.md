@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.5
+* **Versión:** 0.1.6
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -197,8 +197,9 @@ y=1200 └───────────────────────�
 - **La vista previa** (`vista-previa.py` y su medidor) mide en px de maqueta. El escritorio con cualquier ventana
   reproduce la tablet gracias al `zoom`.
 
-## Pendiente (fuera de este documento)
-- HIG-231 ya no necesita tocar el viewport en `Tablero.java` (sección 1).
+## Implementación
+El hito 3 está en la página y en la app: la retícula (HIG-232), Inter (HIG-230), la cabecera global (HIG-229) y el
+título, el favicon y el APK 0.2.0 (HIG-231). `Tablero.java` no cambió por la escala: el `zoom` de la sección 1 basta.
 
 La retícula ya está en la página (HIG-232): `deploy/nornas/tests/hlidskjalf.test.mjs` compara el CSS con la tabla de
 la sección 5, y el medidor de la vista previa lo comprueba en la tablet. El isotipo está en

@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi Alcala
 * **Fase AI-DLC:** 00-project
-* **Versión:** 1.0.0
+* **Versión:** 1.0.1
 * **Issue:** HIG-227 (hito 2 · Diseño de Hlidskjalf V2)
 * **Requisito:** RF11 del PRD [F-002](../../01-requirements/hlidskjalf-v2.md); colores del [sistema visual](../../02-design/hlidskjalf-v2-sistema-visual.md)
 
@@ -67,8 +67,7 @@ en la maqueta y se mantiene: el árbol rompe el anillo por abajo.
 - **Vectores, no PNG por densidad.** La app pide la API 25 como mínimo, y Android dibuja vectores
   desde la API 21: no hace falta guardar ficheros binarios ni regenerarlos.
 - **El manifiesto no cambia** (`@drawable/icono`): Android elige la versión por la API. El icono
-  nuevo llega con la próxima compilación del APK, la 0.2.0 de HIG-231, junto con la etiqueta
-  «HLIDSKJALF».
+  llegó con el APK 0.2.0 de HIG-231, junto con la etiqueta «HLIDSKJALF».
 
 ## Comprobación
 
@@ -84,7 +83,8 @@ del sistema visual):
 
 A 16 px el corte completo se empasta; el pequeño se sigue leyendo. Los recursos de Android
 compilan con `construir.sh` (aapt2 los resuelve: `drawable/icono` con su variante `anydpi-v26`).
-Falta verlo en la tablet real, que se hará al instalar el APK 0.2.0 (HIG-231).
+En la tablet real se comprobó el 2026-12-06 con el APK 0.2.0 (HIG-231): la ficha de la app en Ajustes
+enseña el icono adaptativo con la máscara redonda y la etiqueta «HLIDSKJALF».
 
 ## Aprobación
 
