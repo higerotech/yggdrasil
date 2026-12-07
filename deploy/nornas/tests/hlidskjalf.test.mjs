@@ -977,11 +977,12 @@ test("tablero: tiras de 30 d de internet, conectividad y servicios, con la dispo
     const hogar = [null, 1, 0.999, 0.9989, 0.9642, 0.95, 0.9499, 0.9, ...Array(23).fill(1)];
     assert.deepEqual(tablero.tiraInternet(historia30d({ hogar_up: { series: [{ valores: hogar }] } })),
         ["nodato", "ok", "ok", "aviso", "aviso", "aviso", "critico", "critico", ...Array(23).fill("ok")]);
-    // Conectividad: ámbar si una WAN falla y la otra aguanta; rojo si ninguna llega al 95 %
-    const wan1 = [1, 0.3138, 0.5, 1, null, null, ...Array(25).fill(1)];
-    const wan2 = [1, 0.9642, 0.9, 0.9971, 1, null, ...Array(25).fill(1)];
-    assert.deepEqual(tablero.tiraConectividad(historia30d({ wan_up: { series: [{ wan: "wan1", valores: wan1 }, { wan: "wan2", valores: wan2 }] } })).slice(0, 6),
-        ["ok", "aviso", "critico", "aviso", "ok", "nodato"], "con un solo dato del día, decide esa WAN");
+    // Conectividad: ámbar si una WAN falla y la otra aguanta; rojo si ninguna llega al 95 %. Su verde es 99,5 %
+    // (HIG-250): un microcorte de 4 min (99,71 %) es verde, y el umbral exacto también
+    const wan1 = [1, 0.3138, 0.5, 1, null, null, 1, 1, ...Array(23).fill(1)];
+    const wan2 = [1, 0.9642, 0.9, 0.9971, 1, null, 0.995, 0.9949, ...Array(23).fill(1)];
+    assert.deepEqual(tablero.tiraConectividad(historia30d({ wan_up: { series: [{ wan: "wan1", valores: wan1 }, { wan: "wan2", valores: wan2 }] } })).slice(0, 8),
+        ["ok", "aviso", "critico", "ok", "ok", "nodato", "ok", "aviso"], "con un solo dato del día, decide esa WAN");
     // Servicios: el peor host del día
     const midgard = [1, 1, 0.9702, ...Array(28).fill(1)], nidavellir = [0.9993, 0.9972, 1, ...Array(28).fill(0.9993)];
     assert.deepEqual(tablero.tiraServicios(historia30d({ servicios_host_ok: { series: [{ host: "midgard", valores: midgard },

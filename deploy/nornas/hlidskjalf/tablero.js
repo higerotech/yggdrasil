@@ -357,9 +357,13 @@
     function tiraInternet(h) { return porDia([series30d(h, "hogar_up")], function (v) { return segDisponibilidad(minimo(v)); }); }
     // Verde si todas las WAN estuvieron disponibles; ámbar si alguna falló pero otra aguantó (se perdió la
     // redundancia, no internet); rojo si ninguna llegó al 95 %.
+    // WAN_OK es más laxo que DISP_OK: 99,5 % (7,2 min caída). Con el 99,9 %, los microcortes de 3 a 7 min de una
+    // WAN pintaban 7 días ámbar de 31; con el 99,5 %, 2. Es provisional: Jeremi lo decidió el 2026-12-07 para
+    // medir 30 días, y HIG-250 revisa el 2027-01-06 si se vuelve al 99,9 %.
+    var WAN_OK = 0.995;
     function tiraConectividad(h) {
         return porDia([series30d(h, "wan_up")], function (v) {
-            return minimo(v) >= DISP_OK ? "ok" : maximo(v) >= DISP_AVISO ? "aviso" : "critico";
+            return minimo(v) >= WAN_OK ? "ok" : maximo(v) >= DISP_AVISO ? "aviso" : "critico";
         });
     }
     // Ámbar el día que alguna colección tuvo bytes bajo política o en riesgo; rojo si falló el último intento
