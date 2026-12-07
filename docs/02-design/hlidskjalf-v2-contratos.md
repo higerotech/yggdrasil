@@ -1,0 +1,234 @@
+# Hlidskjalf V2 — contratos JSON del resumen v2 y de la historia
+
+* **Estado:** review
+* **Fecha:** 2026-12-06
+* **Decisores:** Jeremi
+* **Fase AI-DLC:** 02-design
+* **Versión:** 0.1.0
+* **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
+* **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
+  [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
+
+Este documento define lo que Nornas devuelve a la tablet en `GET /hlidskjalf/resumen` (versión 2) y en
+`GET /hlidskjalf/historia` (versión 1). Los esquemas son la fuente de verdad; este texto explica las reglas que un
+esquema no puede expresar: cómo se agrupan las alertas, cuándo cambia el estado global y qué es un hallazgo.
+
+## 1. Ficheros
+
+| Fichero | Qué es |
+|---|---|
+| [`deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`](../../deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json) | Esquema del resumen v2 (JSON Schema 2020-12) |
+| [`deploy/nornas/contratos/hlidskjalf-historia-v1.schema.json`](../../deploy/nornas/contratos/hlidskjalf-historia-v1.schema.json) | Esquema de la historia v1 |
+| `deploy/nornas/tests/fixtures/resumen-v2-*.json` | La maqueta del 2026-12-06 (DEGRADADA), una WAN caída con un silencio y un aviso (CRÍTICA) y Gjallarhorn sin responder (SIN DATOS) |
+| `deploy/nornas/tests/fixtures/historia-v1-*.json` | Historia completa con las dimensiones reales de Mimir, y la misma con un bloque fallido (`parcial`) |
+| [`deploy/nornas/tests/esquema.mjs`](../../deploy/nornas/tests/esquema.mjs) | Validador mínimo, sin dependencias: las pruebas corren en la imagen de Node-RED, sin npm. Una palabra clave de JSON Schema que no conoce es un error |
+| `deploy/nornas/tests/hlidskjalf.test.mjs` | Cinco pruebas nuevas, «contratos: …». Comprueban que los fixtures cumplen el esquema, que el esquema rechaza lo que no admite, que la página V1 sigue funcionando con el resumen v2, la coherencia de cada respuesta y el presupuesto de 50 KB |
+
+Los fixtures son el contrato con datos: la implementación (hito 4) tiene que producir exactamente esa forma, y
+`tablero.js` aprende a pintarla con ellos.
+
+## 2. Versionado y compatibilidad
+
+- **Cada respuesta lleva `version`.** El resumen pasa de 1 a 2. La historia nace en 1.
+- **El resumen v2 es un superconjunto del v1.** Conserva todos los campos de la V1 con el mismo significado
+  (`fuentes`, `hogar`, `wan`, `alertas`, `host`, `servicios` y `hosts`) y añade seis: `estado_global`, `contadores`,
+  `incidentes`, `avisos`, `hallazgos` y `frescura`. La página V1 ignora lo que no conoce: la prueba la pinta con los
+  tres fixtures del v2.
+- **Qué sube la versión.** Quitar o renombrar un campo, o cambiar su tipo o su significado. Añadir un campo no la
+  sube, pero hay que declararlo en el esquema: los dos tienen `additionalProperties: false`, así que la prueba falla
+  si la implementación manda algo que el contrato no dice.
+- **Los campos de la V1 salen en el resumen v3,** cuando la página V2 esté desplegada y la V1 retirada.
+- **Fechas.** Las marcas de Nornas son segundos desde 1970 (`generado`, `generado_en`, `inicio`). Las fechas que
+  vienen de Gjallarhorn (`desde`, `hasta`) siguen en ISO 8601, como en la V1.
+
+## 3. Correlación: la entidad de cada alerta
+
+Un incidente agrupa las alertas activas de **la misma entidad** (taxonomía de HIG-221). La entidad se deduce de las
+etiquetas de la alerta, en este orden; gana la primera regla que encaja:
+
+| # | Si la alerta tiene… | Entidad | Ejemplos reales (Mimir, 2026-12-06) |
+|---|---|---|---|
+| 1 | `wan` | `{tipo: "wan", id: <wan>}` | `WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`, `SleipnirSinMedicion` |
+| 2 | `coleccion` | `{tipo: "coleccion", id: <coleccion>}` | `FafnirColeccionSinCopias` |
+| 3 | `nombre` (un contenedor o una unidad) | `{tipo: "servicio", id: <nombre>, host: <host> o "midgard"}` | `ServicioDeHostCaido`, `ContenedorCaido`, `UnidadFallida`, `BifrostCaido` |
+| 4 | `servicio` igual a `thor` o `baldr` | `{tipo: "host", id: <host> o "midgard"}` | `DiscoErroresKernel`, `DiscoEmpeora`, `NasNoMontado`, `HostReiniciado`, `ThorSinMetricas` |
+| 5 | Cualquier otra | `{tipo: "servicio", id: <servicio>, host: <host> o null}` | `HiveSLOQuemaRapida` (hive), `LokiCaido`, `BragiCaido`, `ZitadelExternoCaido` |
+
+- **Las 39 series de `ALERTS` de los últimos 30 d llevan la etiqueta `servicio`,** así que la regla 5 siempre
+  encuentra entidad.
+- **Las series de midgard no llevan `host`**, así que en la entidad su host es `"midgard"`. Es lo mismo que hace la
+  historia.
+- **El `id` del incidente es `tipo:host:id`** (`wan::wan2`, `servicio:nidavellir:bragi-jellyfin`). Es estable
+  mientras dura el incidente, y la tablet lo usa para no reordenar ni parpadear entre refrescos.
+- **Severidad del incidente:** la mayor de sus alertas. Un incidente nunca es `info`.
+- **`desde`:** el `startsAt` más antiguo de sus alertas.
+- **Orden:** `critical` primero; a igual severidad, el más antiguo arriba.
+- **Las alertas `info` de una entidad con incidente van en `impactos`** («no apta para llamadas»): no cuentan aparte
+  y no son avisos.
+- **Título:** la anotación nueva `titulo` («WAN 02 degradada», «Redundancia insuficiente»). Si una regla no la tiene,
+  se usa `resumen`, y si tampoco, el nombre de la alerta. Añadir `titulo` a las reglas es trabajo de la implementación
+  del Centro de incidentes (HIG-240), con pruebas de `promtool`.
+
+## 4. Estado global
+
+| `estado_global.estado` | Cuándo (en el servidor) |
+|---|---|
+| `SIN_DATOS` | Gjallarhorn no respondió: no se sabe si hay incidentes. `motivo` lo dice |
+| `CRITICA` | Algún incidente `critical` |
+| `DEGRADADA` | Algún incidente, y ninguno `critical` |
+| `NORMAL` | Sin incidentes. Puede haber avisos y hallazgos |
+
+- **La tablet además pone SIN DATOS por su cuenta** si el último resumen tiene más de 60 s (PRD, escenario 6). El
+  servidor no puede saber que la tablet perdió la red.
+- **Es un refinamiento de la taxonomía de HIG-221.** Con Gjallarhorn caído, la V1 decía «Sin datos de Gjallarhorn»
+  y el contrato lo mantiene. Pintar NORMAL sin saber si hay alertas sería ver en verde algo que no se sabe.
+- Si solo falla Mimir, el estado global sigue siendo el de los incidentes, que vienen de Gjallarhorn. Los bloques
+  que dependen de Mimir se atenúan por `frescura` y `fuentes`.
+- **Los contadores siempre cuadran con las listas:** `incidentes`, `avisos` y `hallazgos` son sus longitudes.
+
+## 5. Avisos y hallazgos
+
+- **Aviso:** una alerta `info` activa, sin silenciar ni inhibir, de una entidad **sin** incidente. Lleva su entidad y
+  la alerta.
+- **Hallazgo por silencio:**
+  - una alerta activa y **silenciada** en Gjallarhorn. Se pide con `silenced=true` y se cruza con
+    `/api/v2/silences` por `status.silencedBy`;
+  - lleva la alerta, el `comment` del silencio y su `endsAt`;
+  - **no lleva `createdBy`**, para no exponer quién silencia;
+  - el comentario es texto libre del servidor y la página lo escapa (RS02): un fixture lleva HTML a propósito.
+- **Hallazgo por contador:**
+  - un disco con alguno de los atributos SMART que vigila `DiscoEmpeora` mayor que cero: reasignados (5), no
+    corregidos (187), pendientes (197) e incorregibles (198);
+  - para ese disco, `DiscoEmpeora` no está activa, ni silenciada ni sin silenciar.
+  - **Eso es exactamente «estable en 24 h»:** `DiscoEmpeora` salta si el contador sube respecto al mínimo de 24 h.
+    No hace falta ninguna consulta de rango: sale de las series que el resumen ya lee y de las alertas.
+  - Si `DiscoEmpeora` está activa, el disco ya es parte de un incidente del host. Si está silenciada, es un hallazgo
+    por silencio.
+  - Lleva solo los atributos distintos de cero. `desde` va a `null`, porque Mimir no guarda cuándo empezó.
+- **Con Gjallarhorn caído no hay hallazgos:** sin alertas no se puede saber si `DiscoEmpeora` está activa.
+
+## 6. Frescura
+
+Una entrada por fuente y entidad. `ok` es falso si la fuente no respondió o sus datos superan el umbral, que es el
+mismo de la V1 y de las alertas.
+
+| Fuente | Entidad | `hace_s` | Umbral | De dónde sale el umbral |
+|---|---|---|---|---|
+| `mimir` | — | `null` (se consulta en cada resumen) | — | — |
+| `gjallarhorn` | — | `null` | — | — |
+| `thor` | cada host | `yggdrasil_thor_timestamp_seconds` | 300 s | `ThorSinMetricas` y `tablero.js` |
+| `sleipnir` | cada WAN | `wan_throughput_ultima_medicion_timestamp_seconds` | 28 800 s (8 h) | `SleipnirSinMedicion` |
+
+## 7. Historia (`/hlidskjalf/historia`)
+
+Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
+- `generado_en`: cuándo se calculó. Puede ser anterior al de la respuesta, porque viene de la caché;
+- `inicio`: la marca del primer punto;
+- `paso` y `puntos`: fijos por nivel, y el esquema los exige con `const`;
+- `parcial`;
+- los bloques. Cada serie trae exactamente `puntos` valores, y los huecos van como `null`, nunca como 0.
+
+| Nivel | Bloque | Consulta (ADR-0015) | Unidad | Etiquetas |
+|---|---|---|---|---|
+| 60m (60 × 60 s) | `wan_latencia_p95_ms` | `wan:latencia_p95:5m` × 1000 | ms, 1 decimal | `wan` |
+| | `wan_perdida_pct` | `wan:perdida_pct:5m` | %, 1 decimal | `wan` |
+| 24h (48 × 30 min) | `wan_up` | `avg_over_time(wan:up[30m])` | fracción 0–1 | `wan` |
+| | `wan_throughput_mbps` | `max_over_time(wan_throughput_mbps[30m])` | Mbps; `null` si no hubo medición | `wan`, `direccion` |
+| | `disco_temperatura_c` | `avg_over_time(yggdrasil_smart_atributo{id="194"}[30m])` | °C | `host`, `disco` |
+| | `cpu_temperatura_c` | `avg_over_time(yggdrasil_cpu_temperatura_celsius[30m])` | °C | `host` |
+| | `fs_uso` | `1 - libre / tamaño` | fracción usada | `host`, `punto` |
+| | `servicio_ok` | `min_over_time(yggdrasil_servicio_ok[30m])` | 0 o 1 | `host`, `tipo`, `nombre` |
+| | `eventos` | `ALERTS{alertstate="firing"}` con paso de 60 s, convertido en rachas | — | entidad de la sección 3 |
+| 30d (31 × 1 d) | `hogar_up` | `avg_over_time(hogar:up[1d])` | fracción | — |
+| | `wan_up` | `avg_over_time(wan:up[1d])` | fracción | `wan` |
+| | `fafnir_en_riesgo_bytes` | `max_over_time(fafnir_coleccion_en_riesgo_bytes[1d])` | bytes | `coleccion` |
+| | `servicios_host_ok` | `min by (host) (avg_over_time(yggdrasil_servicio_ok{tipo="contenedor"}[1d]))` | fracción | `host` |
+
+- **Alineación.** 60m y 24h empiezan en un múltiplo del paso. Los 30 puntos completos de 30d empiezan en una
+  medianoche local de midgard (`desfase_utc_s` = −14 400), y el último punto es el día en curso: por eso hay 31 y
+  `ultimo_parcial` vale `true`.
+- **Host.** Las series de midgard, que no llevan `host`, salen como `host: "midgard"`.
+- **Eventos.**
+  - Una racha es un tramo continuo de `firing` de una alerta. Lleva `inicio`, `fin` (`null` si sigue activa),
+    severidad y entidad.
+  - `inicio` puede ser anterior a la ventana, porque la racha ya venía de antes.
+  - Entran las `info`: la línea de 24 h enseña todos los cambios de estado (RF08).
+- **Fallos.**
+  - Si falla una consulta, su bloque va a `null` (o `eventos: null`), el nivel lleva `parcial: true` y la respuesta
+    también.
+  - Si Mimir no responde, el nivel sale de la última caché buena con su `generado_en` antiguo.
+  - La tablet enseña «sin historia» en el bloque nulo, nunca una línea plana.
+
+## 8. Presupuesto y transporte
+
+- **Historia:** el fixture completo, con 70 servicios, 4 discos, 5 volúmenes, 5 colecciones y 76 rachas, ocupa
+  **30,7 KB** compactado (31 432 bytes). El presupuesto es de 50 KB (RNF04), y la prueba falla si un fixture lo
+  supera.
+- **Resumen v2:** unos 6 KB compactado con la maqueta, de los que 1,7 KB son las seis secciones nuevas.
+- **Respuestas:** las dos llevan `Cache-Control: no-store` y pasan por `hlidskjalf-autorizar.js` (401 con un token
+  incorrecto, 503 sin token configurado).
+- **La historia es solo `GET` y no lee parámetros** (ADR-0015, RS01). Responde 200 aunque sea parcial: el fallo va
+  dentro, por bloque.
+
+```mermaid
+classDiagram
+    class ResumenV2 {
+      version = 2
+      generado
+      estado_global
+      contadores
+    }
+    class Incidente {
+      id = tipo:host:id
+      severidad critical|warning
+      desde
+      titulo
+    }
+    class Entidad {
+      tipo wan|host|servicio|coleccion
+      id
+      host
+    }
+    class Alerta {
+      nombre
+      severidad
+      titulo
+      resumen
+      desde
+    }
+    class Aviso
+    class Hallazgo {
+      origen silencio|contador
+      titulo
+    }
+    class Frescura {
+      fuente
+      entidad
+      ok
+      hace_s
+      umbral_s
+    }
+    ResumenV2 "1" --> "*" Incidente
+    ResumenV2 "1" --> "*" Aviso
+    ResumenV2 "1" --> "*" Hallazgo
+    ResumenV2 "1" --> "*" Frescura
+    Incidente --> Entidad
+    Incidente "1" --> "1..*" Alerta : alertas
+    Incidente "1" --> "*" Alerta : impactos info
+    Aviso --> Entidad
+    Aviso --> Alerta
+    Hallazgo --> Entidad
+```
+*Eje estructura · fase 02 · evidencia Gate 1 (contrato del resumen v2; los campos de la V1 se omiten).*
+
+## 9. Pendiente de decisión
+
+- **Los recordatorios de pago** (`RecordatorioPagoNetUno` y `RecordatorioPagoServitel`) son `warning`, con
+  `tipo="recordatorio"`. Con la regla de la sección 3 serían un incidente del servicio heimdall y pondrían la
+  cabecera en DEGRADADA durante días, aunque ninguna parte del sistema está degradada.
+- **Recomendación:** tratar como **aviso** toda alerta con `tipo="recordatorio"`, sea cual sea su severidad. Es una
+  excepción a la taxonomía de HIG-221, y la decide Jeremi.
+
+## Revisiones
+
+> **2026-12-06 (0.1.0).** Primera versión (HIG-228).

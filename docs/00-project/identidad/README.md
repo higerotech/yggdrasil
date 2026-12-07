@@ -1,6 +1,6 @@
 # Identidad YGGDRASIL: isotipo y marca
 
-* **Estado:** review
+* **Estado:** approved
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi Alcala
 * **Fase AI-DLC:** 00-project
@@ -86,7 +86,6 @@ A 16 px el corte completo se empasta; el pequeño se sigue leyendo. Los recursos
 compilan con `construir.sh` (aapt2 los resuelve: `drawable/icono` con su variante `anydpi-v26`).
 Falta verlo en la tablet real, que se hará al instalar el APK 0.2.0 (HIG-231).
 
-## Pendiente de aprobación
+## Aprobación
 
-Jeremi aprueba el isotipo, sus cortes y los iconos, con la hoja renderizada delante. HIG-227 se
-cierra con esa aprobación.
+Jeremi aprobó el isotipo, sus cortes y los iconos el 2026-12-06, con la hoja renderizada delante (HIG-227).
