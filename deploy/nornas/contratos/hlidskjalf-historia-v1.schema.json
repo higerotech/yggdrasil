@@ -62,12 +62,13 @@
             "ultimo_parcial": { "const": true, "description": "El último punto es el día local en curso, todavía incompleto" },
             "bloques": {
               "type": "object", "additionalProperties": false,
-              "required": ["hogar_up", "wan_up", "fafnir_en_riesgo_bytes", "servicios_host_ok"],
+              "required": ["hogar_up", "wan_up", "fafnir_en_riesgo_bytes", "servicios_host_ok", "respaldo_resultado"],
               "properties": {
                 "hogar_up": { "$ref": "#/$defs/bloque_unico" },
                 "wan_up": { "$ref": "#/$defs/bloque_wan" },
                 "fafnir_en_riesgo_bytes": { "$ref": "#/$defs/bloque_coleccion" },
-                "servicios_host_ok": { "$ref": "#/$defs/bloque_host" }
+                "servicios_host_ok": { "$ref": "#/$defs/bloque_host" },
+                "respaldo_resultado": { "$ref": "#/$defs/bloque_respaldo", "description": "Tira de ejecuciones: 1 si el último intento que empezó ese día salió bien, 0 si falló, null si no hubo intento (HIG-234)" }
               }
             }
           }
@@ -149,6 +150,14 @@
       }
     },
     "bloque_smart": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_smart" } } } }] },
+    "serie_respaldo": {
+      "type": "object", "additionalProperties": false, "required": ["host", "respaldo", "valores"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1 }, "respaldo": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
+        "valores": { "type": "array", "items": { "enum": [0, 1, null] }, "minItems": 1, "maxItems": 60 }
+      }
+    },
+    "bloque_respaldo": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_respaldo" } } } }] },
     "bloque_coleccion": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_coleccion" } } } }] },
     "evento": {
       "type": "object", "additionalProperties": false, "required": ["alerta", "severidad", "entidad", "inicio", "fin"],

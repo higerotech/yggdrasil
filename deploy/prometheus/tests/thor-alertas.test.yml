@@ -237,6 +237,48 @@ tests:
             exp_annotations:
               resumen: "El respaldo bifrost lleva más de 30 h sin completarse"
 
+  - name: un intento de respaldo falla y el siguiente sale bien (HIG-234)
+    interval: 1m
+    input_series:
+      # yggdrasil: bien, falla en el minuto 10 y vuelve a salir bien en el 20; bifrost (en
+      # nidavellir) sigue bien todo el tiempo
+      - series: 'yggdrasil_respaldo_resultado{respaldo="yggdrasil", job="thor", instance="thor:9471"}'
+        values: '1x9 0x9 1x10'
+      - series: 'yggdrasil_respaldo_resultado{respaldo="bifrost", host="nidavellir", job="thor", instance="192.0.2.2:9471"}'
+        values: '1x29'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RespaldoFallido
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: RespaldoFallido
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, respaldo: yggdrasil, job: thor, instance: "thor:9471"}
+            exp_annotations:
+              resumen: "Falló el último intento del respaldo yggdrasil"
+              descripcion: >-
+                El respaldo salió con error. Revisar `journalctl -u yggdrasil-respaldo` en el host. La copia
+                anterior sigue en el NAS; se reintenta en la próxima ejecución del temporizador.
+      - eval_time: 25m
+        alertname: RespaldoFallido
+        exp_alerts: []
+
+  - name: el intento fallido de otro host lleva su nombre
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_respaldo_resultado{respaldo="bifrost", host="nidavellir", job="thor", instance="192.0.2.2:9471"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RespaldoFallido
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, respaldo: bifrost, host: nidavellir, job: thor, instance: "192.0.2.2:9471"}
+            exp_annotations:
+              resumen: "Falló el último intento del respaldo bifrost en nidavellir"
+              descripcion: >-
+                El respaldo salió con error. Revisar `journalctl -u yggdrasil-respaldo` en el host. La copia
+                anterior sigue en el NAS; se reintenta en la próxima ejecución del temporizador.
+
   - name: Thor deja de publicar
     interval: 1m
     input_series:

@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.4.0
+* **Versión:** 0.5.0
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -158,6 +158,7 @@ Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
 | | `wan_up` | `avg_over_time(wan:up[1d])` | fracción | `wan` |
 | | `fafnir_en_riesgo_bytes` | `max_over_time(fafnir_coleccion_en_riesgo_bytes[1d])` | bytes | `coleccion` |
 | | `servicios_host_ok` | `min by (host) (avg_over_time(yggdrasil_servicio_ok{tipo="contenedor"}[1d]))` | fracción | `host` |
+| | `respaldo_resultado` | `last_over_time(yggdrasil_respaldo_resultado[1d])` si `yggdrasil_respaldo_ultimo_intento_timestamp_seconds` cae dentro de ese día | 1 (éxito), 0 (fallo) o `null` (sin intento ese día) | `host`, `respaldo` |
 
 - **Alineación.** 60m y 24h empiezan en un múltiplo del paso. Los 30 puntos completos de 30d empiezan en una
   medianoche local de midgard (`desfase_utc_s` = −14 400), y el último punto es el día en curso: por eso hay 31 y
@@ -179,6 +180,12 @@ Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
 - **Tendencia de un incidente** (RF03). La tablet la saca del bloque de 24 h de la entidad del incidente: WAN →
   `wan_perdida_pct`; colección → `fafnir_en_riesgo_bytes`; host con un disco en el incidente → `smart_contadores`
   de ese host. Es el máximo de cada media hora, para que un pico no se pierda.
+- **Respaldos** (HIG-234). Thor publica el resultado del último intento de cada respaldo, y la tira de 30 d da uno
+  por día local: el último intento de ese día.
+  - Un día sin intento es `null`, aunque Thor siga publicando el resultado anterior. Lo garantiza el filtro por la
+    marca del intento.
+  - La historia empieza vacía el día del despliegue: hasta entonces no hay métrica, la consulta da 0 series y el
+    bloque sale `{series: []}`. La tablet enseña gris («sin datos»), nunca verde.
 - **Fallos.**
   - Si falla una consulta, su bloque va a `null` (o `eventos: null`), el nivel lleva `parcial: true` y la respuesta
     también.
@@ -287,4 +294,12 @@ classDiagram
 > - **Fixtures.** Pierden 19 rachas imposibles: 18 de «medios», que ya estaba activa todo el día, y una de
 >   `HostReiniciado` pisada con la anterior.
 > - **Contra el Mimir real.** Las 17 consultas leen 2,52 M de muestras y evalúan en 257 ms.
+
+> **2026-12-07 (0.5.0).** Tira de respaldos de 30 d (HIG-234).
+> - **Bloque nuevo.** `respaldo_resultado`, con la serie nueva `serie_respaldo` en el esquema: 1, 0 o `null` por
+>   día local. Sale de las métricas de cada intento que Thor publica desde HIG-234.
+> - **Contra el Mimir real.** Las 18 consultas leen 2,52 M de muestras y evalúan en 250 ms. La nueva da 0 series
+>   hasta que Thor se despliegue. La respuesta cumple el esquema y pesa 31 KB.
+> - **Filtro por día.** Comprobado con `ultimo_exito` como sustituta. Con margen de 86 400 s salen los 31 días; con
+>   3 600 s, ninguno, porque el respaldo corre a las 02:37 UTC y el punto se evalúa al cerrar el día local.
 

@@ -381,6 +381,7 @@ const BLOQUE_DE = [
     [1800, /smart_atributo\{id=~"5\|187\|197\|198"\}/, "24h", "smart_contadores"],
     [86400, /hogar:up/, "30d", "hogar_up"], [86400, /wan:up/, "30d", "wan_up"],
     [86400, /fafnir_coleccion_en_riesgo_bytes/, "30d", "fafnir_en_riesgo_bytes"], [86400, /servicio_ok/, "30d", "servicios_host_ok"],
+    [86400, /yggdrasil_respaldo_resultado/, "30d", "respaldo_resultado"],
 ];
 const ID_CONTADOR = { reasignados: "5", no_corregidos: "187", pendientes: "197", incorregibles: "198" };
 const parametros = (url) => {
@@ -475,10 +476,10 @@ const claveSerie = (s) => JSON.stringify({ ...s, valores: undefined });
 const ordenarBloques = (bloques) => Object.fromEntries(Object.entries(bloques).map(([k, v]) =>
     [k, v && { series: [...v.series].sort((x, y) => (claveSerie(x) < claveSerie(y) ? -1 : 1)) }]));
 const niveles = (m, desde = 0) => m.urls.slice(desde).map((u) => bloqueDe(u).nivel).sort();
-const CONSULTAS = { "60m": 2, "24h": 11, "30d": 4 };   // 24h: 9 bloques, ALERTS y ALERTS_FOR_STATE
-const TODAS = 17;
+const CONSULTAS = { "60m": 2, "24h": 11, "30d": 5 };   // 24h: 9 bloques, ALERTS y ALERTS_FOR_STATE
+const TODAS = 18;
 
-test("historia: con la maqueta, 17 consultas fijas que no dependen del cliente, los bloques y los eventos del fixture", async () => {
+test("historia: con la maqueta, 18 consultas fijas que no dependen del cliente, los bloques y los eventos del fixture", async () => {
     const fx = fixtureHistoria("maqueta");
     await conReloj(async (reloj) => {
         reloj.t = fx.generado_en;
@@ -617,7 +618,7 @@ test("historia: una consulta que falla deja su bloque en null y se reintenta al 
         caidos.clear();
         reloj.t = T0 + 60;
         r = (await n.ejecutar({})).payload;
-        assert.deepEqual(niveles(m, TODAS), ["30d", "30d", "30d", "30d", "60m", "60m"], "60 min y el nivel de 30 d, otra vez");
+        assert.deepEqual(niveles(m, TODAS), ["30d", "30d", "30d", "30d", "30d", "60m", "60m"], "60 min y el nivel de 30 d, otra vez");
         assert.ok(r.niveles["30d"].bloques.fafnir_en_riesgo_bytes.series.length);
         assert.equal(r.niveles["30d"].parcial, false);
         assert.equal(n.registro.avisos.length, 2);
@@ -647,6 +648,34 @@ test("historia: una consulta que falla deja su bloque en null y se reintenta al 
             assert.equal(nv.parcial, true);
             assert.ok(Object.values(nv.bloques).every((b) => b === null));
         }
+    });
+});
+
+test("historia: la tira de respaldos es 1, 0 o null por día local, y empieza vacía el día del despliegue (HIG-234)", async () => {
+    let consulta = null;
+    const consultarJson = async (url) => {
+        const p = parametros(url);
+        if (p.step !== 86400 || !/yggdrasil_respaldo_resultado/.test(p.q)) return { status: "success", data: { resultType: "matrix", result: [] } };
+        consulta = p;
+        const dia = (i) => p.start + i * 86400;   // el punto i se evalúa al final de su día
+        return { status: "success", data: { resultType: "matrix", result: [
+            // midgard: sin datos hasta el día 26 (despliegue), un fallo el 27 y hoy sin intento todavía
+            { metric: { respaldo: "yggdrasil" }, values: [[dia(26), "1"], [dia(27), "0"], [dia(28), "1"], [dia(29), "1"]] },
+            { metric: { respaldo: "bifrost", host: "nidavellir" }, values: [[dia(29), "1"], [dia(30), "1"]] },
+            { metric: { respaldo: "Mal o" }, values: [[dia(29), "1"]] },
+        ] } };
+    };
+    await conReloj(async (reloj) => {
+        reloj.t = 1796585100;
+        const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: { consultarJson } }).ejecutar({});
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+        // El resultado del último intento que EMPEZÓ ese día: sin intento, el día no tiene punto
+        assert.match(consulta.q, /last_over_time\(yggdrasil_respaldo_resultado\[1d\]\) and on \(host, respaldo\) \(last_over_time\(yggdrasil_respaldo_ultimo_intento_timestamp_seconds\[1d\]\) > time\(\) - 86400\)/);
+        const series = r.niveles["30d"].bloques.respaldo_resultado.series;
+        assert.deepEqual(series.map((s) => [s.host, s.respaldo]), [["midgard", "yggdrasil"], ["nidavellir", "bifrost"]],
+            "midgard sin etiqueta host, primero; un nombre inválido, fuera");
+        assert.deepEqual(series[0].valores, [...Array(26).fill(null), 1, 0, 1, 1, null], "gris (null) hasta llenarse, nunca verde");
+        assert.equal(series[1].valores[30], 1, "el día de hoy, si ya hubo intento");
     });
 });
 

@@ -62,11 +62,17 @@ const NIVELES = {
             wan_up: { q: "avg by (wan) (avg_over_time(wan:up[1d]))", etiquetas: ["wan"], redondeo: r4 },
             fafnir_en_riesgo_bytes: { q: "max by (coleccion) (max_over_time(fafnir_coleccion_en_riesgo_bytes[1d]))", etiquetas: ["coleccion"], redondeo: entero },
             servicios_host_ok: { q: 'min by (host) (avg_over_time(yggdrasil_servicio_ok{tipo="contenedor"}[1d]))', etiquetas: ["host"], redondeo: r4 },
+            // Tira de ejecuciones (HIG-234): el resultado del último intento que EMPEZÓ ese día (time() es
+            // la medianoche final del día); un día sin intento no tiene punto, y sale null («sin datos»).
+            respaldo_resultado: {
+                q: "max by (host, respaldo) (last_over_time(yggdrasil_respaldo_resultado[1d]) and on (host, respaldo) (last_over_time(yggdrasil_respaldo_ultimo_intento_timestamp_seconds[1d]) > time() - 86400))",
+                etiquetas: ["host", "respaldo"], redondeo: entero,
+            },
         },
     },
 };
 // Valores que admite el esquema en las etiquetas con forma fija: una serie que no cuadra se descarta.
-const VALIDAS = { wan: /^wan[0-9]+$/, direccion: /^(down|up)$/, tipo: /^(contenedor|unidad)$/ };
+const VALIDAS = { wan: /^wan[0-9]+$/, direccion: /^(down|up)$/, tipo: /^(contenedor|unidad)$/, respaldo: /^[a-z0-9_-]+$/ };
 
 // Rejilla de un nivel. 60m y 24h acaban en el último múltiplo del paso. En 30d cada punto es un día
 // local que empieza a medianoche y se evalúa al final del día (`[1d]` mira hacia atrás); el último es

@@ -374,16 +374,36 @@ if [[ "$TESTIGO" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
 fi
 
 # --- Respaldos -------------------------------------------------------------------------------
+# Junto a una marca llamada ultimo-exito puede haber un ultimo-intento ("<inicio> <1|0> <duracion_s>"),
+# que el respaldo escribe salga bien o mal (HIG-234): de ahi salen los fallos y la tira de ejecuciones.
 echo "# HELP yggdrasil_respaldo_ultimo_exito_timestamp_seconds Momento del ultimo respaldo completado."
 echo "# TYPE yggdrasil_respaldo_ultimo_exito_timestamp_seconds gauge"
+intentos=""; resultados=""; duraciones=""
 for r in $RESPALDOS; do
-    nombre=${r%%=*}
+    nombre=${r%%=*}; ruta=${r#*=}
     [[ "$nombre" =~ ^[a-z0-9_-]+$ ]] || continue
-    marca=$(cat "${r#*=}" 2>/dev/null)
+    marca=$(cat "$ruta" 2>/dev/null)
     if [[ "$marca" =~ ^[0-9]+$ ]]; then
         echo "yggdrasil_respaldo_ultimo_exito_timestamp_seconds{respaldo=\"$nombre\"} $marca"
     fi
+    [ "${ruta##*/}" = ultimo-exito ] || continue
+    ts=""; res=""; dur=""
+    { read -r ts res dur < "${ruta%/*}/ultimo-intento"; } 2>/dev/null
+    if [[ "$ts" =~ ^[0-9]+$ && "$res" =~ ^[01]$ && "$dur" =~ ^[0-9]+$ ]]; then
+        intentos+="yggdrasil_respaldo_ultimo_intento_timestamp_seconds{respaldo=\"$nombre\"} $ts"$'\n'
+        resultados+="yggdrasil_respaldo_resultado{respaldo=\"$nombre\"} $res"$'\n'
+        duraciones+="yggdrasil_respaldo_duracion_seconds{respaldo=\"$nombre\"} $dur"$'\n'
+    fi
 done
+echo "# HELP yggdrasil_respaldo_ultimo_intento_timestamp_seconds Inicio del ultimo intento de respaldo, saliera bien o mal."
+echo "# TYPE yggdrasil_respaldo_ultimo_intento_timestamp_seconds gauge"
+printf '%s' "$intentos"
+echo "# HELP yggdrasil_respaldo_resultado 1 si el ultimo intento de respaldo salio bien, 0 si fallo."
+echo "# TYPE yggdrasil_respaldo_resultado gauge"
+printf '%s' "$resultados"
+echo "# HELP yggdrasil_respaldo_duracion_seconds Duracion del ultimo intento de respaldo."
+echo "# TYPE yggdrasil_respaldo_duracion_seconds gauge"
+printf '%s' "$duraciones"
 } > "$tmp"
 
 chmod 0644 "$tmp"
