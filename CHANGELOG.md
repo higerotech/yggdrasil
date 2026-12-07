@@ -48,6 +48,14 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     y el icono nuevo llega con el APK 0.2.0 (HIG-231).
   - La maqueta y la fuente de la marca entran en el repo sin tocar
     (`docs/02-design/hlidskjalf-v2-maqueta.svg`), y el sistema visual 0.1.1 la enlaza.
+- **ADR-0007 2.0.0 (propuesta): Hlidskjalf pasa a ser el Observability Wallboard de YGGDRASIL** (HIG-225).
+  - **Identidad en tres niveles:** YGGDRASIL es el proyecto, HLIDSKJALF la interfaz, y MIDGARD y NIDAVELLIR son nodos.
+  - **Modo wallboard** a 1920 × 1200 nativos, con escala por `zoom`. Solo la T11620-6.
+  - **Odín en kiosco se descarta otra vez,** lo que cierra la condición de revisión de la 1.2.0.
+  - **`naming.md` 0.6.0:** tabla de lo que cambia con la identidad (cabecera, título, metadatos, etiqueta e icono de
+    la app) y de lo que no cambia nunca: métricas y labels, alertas, contenedores, endpoints, paquete Android,
+    variables, tópicos MQTT y hostnames. El glosario 0.2.1 la enlaza.
+  - **PRD 0.2.1:** las maquetas están en el repo y RNF02 recoge la escala por `zoom`.
 
 ## [0.5.32] - 2026-12-06
 
