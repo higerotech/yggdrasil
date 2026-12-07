@@ -1540,18 +1540,88 @@ test("tablero: la línea de eventos de 24 h; un punto donde empezó cada racha, 
     assert.equal((tablero.vistaEventos(fx).match(/<circle /g) || []).length, dentro);
 });
 
-test("tablero: las unidades del host en orden se resumen; los contenedores y las caídas, con nombre", () => {
-    const html = tablero.vistaServicios([
-        { tipo: "contenedor", nombre: "yggdrasil-prometheus", ok: 1 },
-        { tipo: "unidad", nombre: "dnsmasq.service", ok: 1 },
-        { tipo: "unidad", nombre: "respaldo.timer", ok: 1 },
-        { tipo: "unidad", nombre: "wan-watchdog.timer", ok: 0 },
-    ]);
-    assert.match(html, /Mimir<small>prometheus<\/small>/);
-    assert.match(html, /servicio critico.*>wan-watchdog<small>temporizador<\/small>/);
-    assert.ok(!html.includes(">dnsmasq<"), "una unidad en orden no lleva ficha propia");
-    assert.match(html, /servicio resumen ok"><i><\/i>2 unidades del host en orden</);
-    assert.ok(!/resumen/.test(tablero.vistaServicios([{ tipo: "unidad", nombre: "x.service", ok: 0 }])), "sin unidades en orden no hay ficha resumen");
+// Los contenedores de midgard (inventario de Mimir del 2026-12-07), con las unidades que se pidan
+const CONTENEDORES = ["alertmanager", "blackbox-exporter", "grafana", "host-metrics", "loki", "loki-puerta", "mosquitto", "node-red",
+    "prometheus", "saga-puerta", "tempo", "throughput-probe"].map((n) => ({ tipo: "contenedor", nombre: `yggdrasil-${n}`, ok: 1 }));
+const fichas = (html) => [...html.matchAll(/<div class="servicio ([a-z ]+)"[^>]*><p><b>([^<]+)<\/b><small[^>]*>([^<]*)<\/small>/g)]
+    .map((m) => `${m[1]}:${m[2]}:${m[3]}`);
+
+test("tablero: la matriz de servicios, una ficha por contenedor con su tira de 24 h; las unidades solo si fallan (HIG-243)", () => {
+    const h = fixtureHistoria("maqueta");
+    const lista = [...CONTENEDORES, { tipo: "unidad", nombre: "dnsmasq.service", ok: 1 }, { tipo: "unidad", nombre: "yggdrasil-respaldo.timer", ok: 1 }];
+    const html = tablero.vistaServicios(lista, h);
+    assert.deepEqual(fichas(html).slice(0, 6), ["ok:Gjallarhorn:alertmanager", "ok:Huginn y Muninn:blackbox-exporter", "ok:Odín:grafana",
+        "ok:Thor:host-metrics", "ok intermitente:Loki:loki · intermitente", "ok:loki-puerta:loki-puerta"], "los nombres técnicos del Compose, sin renombrar");
+    assert.equal(fichas(html).length, 12, "las unidades en orden no llevan ficha");
+    assert.ok(!/dnsmasq|respaldo/.test(html));
+    // La tira: un segmento por hora, rojo si alguna de sus dos medias horas estuvo caída
+    const loki = h.niveles["24h"].bloques.servicio_ok.series.find((s) => s.host === "midgard" && s.nombre === "yggdrasil-loki").valores;
+    const horas = Array.from({ length: 24 }, (_, i) => Math.min(loki[2 * i], loki[2 * i + 1]) >= 1 ? "ok" : "critico");
+    assert.deepEqual(tablero.tiraServicio(h, { tipo: "contenedor", nombre: "yggdrasil-loki" }), horas);
+    assert.ok(horas.includes("critico"), "la maqueta tiene a Loki caído en algún momento");
+    assert.ok(html.includes(`<div class="servicio ok intermitente" title="yggdrasil-loki"><p><b>Loki</b><small>loki · intermitente</small></p>` +
+        `${tablero.tira(horas, { ancho: 270, alto: 9 })}</div>`));
+    // Solo la serie de midgard: la de un contenedor con el mismo nombre en otro host no cuenta
+    const otroHost = { niveles: { "24h": { bloques: { servicio_ok: { series: [{ host: "nidavellir", tipo: "contenedor", nombre: "yggdrasil-loki", valores: Array(48).fill(0) }] } } } } };
+    assert.deepEqual(tablero.tiraServicio(otroHost, { tipo: "contenedor", nombre: "yggdrasil-loki" }), Array(24).fill("nodato"));
+    assert.deepEqual(tablero.tiraServicio(null, { tipo: "contenedor", nombre: "yggdrasil-loki" }), Array(24).fill("nodato"), "sin historia, gris");
+    // Una sola media hora caída basta para que su hora sea roja; una hora sin dato es gris
+    const media = { niveles: { "24h": { bloques: { servicio_ok: { series: [{ host: "midgard", tipo: "contenedor", nombre: "yggdrasil-loki",
+        valores: [1, 0, null, null, 0, 1, ...Array(42).fill(1)] }] } } } } };
+    assert.deepEqual(tablero.tiraServicio(media, { tipo: "contenedor", nombre: "yggdrasil-loki" }).slice(0, 4), ["critico", "nodato", "critico", "ok"]);
+    // Sin el dato actual de un servicio, su ficha en gris y sin su historia
+    assert.match(tablero.vistaServicios([{ tipo: "contenedor", nombre: "yggdrasil-loki", ok: null }], h),
+        new RegExp(`^<div class="servicio nodato"[^]*${tablero.tira(Array(24).fill("nodato"), { ancho: 270, alto: 9 })}</div>$`));
+
+    // Uno caído y una unidad caída: en su sitio, en rojo y con texto
+    const caidos = lista.map((s) => (s.nombre === "yggdrasil-grafana" ? { ...s, ok: 0 } : s)).concat([{ tipo: "unidad", nombre: "wan-watchdog.timer", ok: 0 }]);
+    const ch = fichas(tablero.vistaServicios(caidos.filter((s) => s.nombre !== "yggdrasil-tempo"), null));
+    assert.equal(ch[2], "critico:Odín:grafana · caído", "en su sitio de siempre");
+    assert.equal(ch.at(-1), "critico:wan-watchdog:temporizador · caído", "la unidad, al final y con ficha");
+    assert.match(tablero.vistaServicios([{ tipo: "contenedor", nombre: "<x>", ok: 1 }], null), /title="&lt;x&gt;"><p><b>&lt;x&gt;<\/b><small>&lt;x&gt;<\/small>/, "se escapa");
+});
+
+test("tablero: si no caben 12 fichas, los que fallan primero y una ficha junta el resto; sin datos, esqueleto (HIG-243)", () => {
+    const una = (n, ok = 0) => ({ tipo: "unidad", nombre: `${n}.service`, ok });
+    // 12 contenedores y una unidad caída: la unidad primero, 10 contenedores y «2 más en orden» con sus nombres
+    const html = tablero.vistaServicios([...CONTENEDORES, una("dnsmasq")], null);
+    const f = fichas(html);
+    assert.equal(f.length, 11);
+    assert.equal(f[0], "critico:dnsmasq:unidad · caído");
+    assert.equal(f[10], "ok:saga-puerta:saga-puerta", "los sanos, en su orden de siempre");
+    assert.ok(html.endsWith("<div class=\"servicio resumen ok\"><p><b>2 más en orden</b></p><small class=\"lista\">Saga · Sleipnir</small></div>"));
+    assert.equal((html.match(/class="servicio /g) || []).length, 12, "nunca más de 12 fichas");
+    // Si los caídos tampoco caben, la última ficha lo dice en rojo
+    const muchos = tablero.vistaServicios([...CONTENEDORES.map((s) => ({ ...s, ok: 0 })), una("a"), una("b")], null);
+    assert.match(muchos, /<div class="servicio resumen critico"><p><b>3 más · 3 caídos<\/b><\/p>/);
+    assert.equal((muchos.match(/class="servicio /g) || []).length, 12);
+
+    // La cabecera, como en la maqueta
+    const unidades = Array.from({ length: 10 }, (_, i) => una(`u${i}`, 1));
+    assert.deepEqual(tablero.resumenServicios([...CONTENEDORES, ...unidades]), { nivel: "ok", texto: "12/12 operativos · 10 unidades del host en orden" });
+    assert.deepEqual(tablero.resumenServicios([{ ...CONTENEDORES[0], ok: 0 }, ...CONTENEDORES.slice(1), una("x"), ...unidades.slice(1)]),
+        { nivel: "critico", texto: "11/12 operativos · 1 unidad del host caída" });
+    assert.equal(tablero.resumenServicios([una("x"), una("y")]).texto, "2 unidades del host caídas");
+    assert.equal(tablero.resumenServicios([una("x", 1)]).texto, "1 unidad del host en orden");
+    assert.deepEqual(tablero.resumenServicios([]), { nivel: "nodato", texto: "Sin datos" });
+
+    // Sin Mimir: los 12 que se esperan, en gris, con la tira gris y nunca en verde
+    const r = { ...base, fuentes: { mimir: false, gjallarhorn: true }, servicios: CONTENEDORES };
+    const b = tablero.vistaBloqueServicios(r, fixtureHistoria("maqueta"));
+    assert.deepEqual(b.resumen, { nivel: "nodato", texto: "Sin datos" });
+    const eh = b.cuerpo(0);
+    assert.deepEqual(fichas(eh).map((x) => x.split(":")[1]), ["Gjallarhorn", "Huginn y Muninn", "Odín", "Thor", "Loki", "loki-puerta", "Ratatosk",
+        "Nornas", "Mimir", "saga-puerta", "Saga", "Sleipnir"]);
+    assert.ok(fichas(eh).every((x) => x.startsWith("nodato:")));
+    assert.ok(!verde(eh), "nada en verde, aunque la historia tenga datos");
+    // Con Mimir, el bloque usa la historia, y vistaTodo y el repintado con la historia también
+    assert.equal(tablero.vistaTodo({ ...base, servicios: CONTENEDORES }, fixtureHistoria("maqueta")).servicios.cuerpo(0),
+        tablero.vistaServicios(CONTENEDORES, fixtureHistoria("maqueta")));
+    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHistoria\(r, h\) \{[^}]*pintarServicios\(vistaBloqueServicios\(r, h\)\);/);
+    assert.match(leer("../hlidskjalf/tablero.js"), /ajustar\(\$\("servicios"\), s\.cuerpo, 1\);/, "una sola densidad: la matriz es fija");
+    // La retícula de la matriz: 6 columnas de 51 px de alto y la tira de 270 px cabe en la ficha
+    const css = leer("../hlidskjalf/tablero.css");
+    assert.match(css, /\.fichas \{[^}]*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\); grid-auto-rows: 51px; gap: 6px 12px;/);
 });
 
 test("tablero: formato en español y nombres nórdicos de los servicios", () => {
@@ -1563,9 +1633,9 @@ test("tablero: formato en español y nombres nórdicos de los servicios", () => 
     assert.equal(tablero.duracion(45), "45 s");
     assert.equal(tablero.duracion(3 * 3600), "3 h");
     assert.equal(tablero.duracion(3 * 86400), "3 d");
-    const html = tablero.vistaServicios([{ tipo: "contenedor", nombre: "yggdrasil-prometheus", ok: 1 }, { tipo: "unidad", nombre: "wan-watchdog.timer", ok: 0 }]);
-    assert.match(html, /Mimir<small>prometheus<\/small>/);
-    assert.match(html, /servicio critico.*>wan-watchdog<small>temporizador<\/small>/);
+    const f = fichas(tablero.vistaServicios([{ tipo: "contenedor", nombre: "yggdrasil-prometheus", ok: 1 },
+        { tipo: "contenedor", nombre: "bifrost-nats", ok: 1 }, { tipo: "unidad", nombre: "wan-watchdog.timer", ok: 0 }], null));
+    assert.deepEqual(f, ["ok:Mimir:prometheus", "ok:Bifröst:bifrost-nats", "critico:wan-watchdog:temporizador · caído"]);
 });
 
 test("tablero: la tarjeta de una WAN caída dice desde cuándo, no 0 ms ni velocidades vacías", () => {

@@ -258,12 +258,19 @@ svg.eventos-24h circle { fill: var(--c); }
 .servicios .titulo-bloque { height: 40px; padding-top: 12px; border-bottom: 0; }
 .servicios .titulo-bloque .seccion { position: static; font-size: 16px; }
 #servicios-resumen { font-size: 15px; color: var(--c, var(--texto-2)); white-space: nowrap; }
-.fichas { position: absolute; left: 20px; right: 20px; top: 44px; bottom: 8px; display: grid;
-    grid-template-columns: repeat(6, 1fr); grid-auto-rows: 32px; gap: 6px 12px; align-content: start; overflow: hidden; }
-.servicio { display: flex; align-items: center; min-width: 0; padding: 0 12px; border-radius: var(--radio-barra);
-    background: var(--panel); border: 1px solid var(--borde); font-size: 15px; font-weight: 600; white-space: nowrap; }
-.servicio i { flex: none; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--c); }
-.servicio small { margin-left: auto; padding-left: 8px; overflow: hidden; text-overflow: ellipsis; }
-.servicio.critico { border-color: var(--critico); color: var(--critico); }
-.servicio.resumen { color: var(--texto-2); font-weight: 500; }
-.fichas > .nota { grid-column: 1 / -1; }
+/* Matriz de 6 × 2 fichas de unos 295 × 51 (HIG-243): nombre y nombre técnico arriba, la tira de 24 h debajo */
+.fichas { position: absolute; left: 20px; right: 20px; top: 39px; bottom: 8px; display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 51px; gap: 6px 12px; align-content: start; overflow: hidden; }
+.servicio { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; padding: 0 12px;
+    border-radius: var(--radio-barra); background: var(--panel); border: 1px solid var(--borde); white-space: nowrap; }
+.servicio > p { display: flex; align-items: baseline; gap: 8px; margin: 0; min-width: 0; }
+.servicio b { flex: 0 1 auto; min-width: 0; font-size: 15px; line-height: 18px; font-weight: 600; color: var(--texto);
+    overflow: hidden; text-overflow: ellipsis; }
+.servicio small { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 12px; line-height: 16px; color: var(--texto-2);
+    overflow: hidden; text-overflow: ellipsis; }
+.servicio svg { display: block; }
+.servicio.critico { border-color: var(--critico); }
+.servicio.critico b, .servicio.critico small { color: var(--critico); }
+.servicio.intermitente small { color: var(--atencion); font-weight: 600; }
+.servicio.nodato b, .servicio.resumen.ok b { color: var(--texto-2); }
+.servicio small.lista { margin-left: 0; }

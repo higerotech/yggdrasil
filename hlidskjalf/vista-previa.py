@@ -72,7 +72,7 @@ MEDIDOR = """
       });
     });
     // Lo que se corta a lo ancho con puntos suspensivos: no es un fallo de la retícula, pero se pierde texto
-    Array.prototype.forEach.call(document.querySelectorAll(".incidente > *, .servicio, .kpi .sub, .kpi .valor, #estado, #contadores, #frescura, #fecha, .col .valor, .ocultas, .disco > small, .vol > span, .vol > b, .pie-discos, .smart-discos, .fafnir > small, .respaldo > small, .otros-respaldos"), function (e) {
+    Array.prototype.forEach.call(document.querySelectorAll(".incidente > *, .servicio b, .servicio small, .kpi .sub, .kpi .valor, #estado, #contadores, #frescura, #fecha, .col .valor, .ocultas, .disco > small, .vol > span, .vol > b, .pie-discos, .smart-discos, .fafnir > small, .respaldo > small, .otros-respaldos"), function (e) {
       if (visible(e) && e.scrollWidth > e.clientWidth + 1) out.anchos.push({ elemento: texto(e), px: Math.round((e.scrollWidth - e.clientWidth) / z) });
     });
     // Hermanos que se pisan dentro de la cabecera y de las tarjetas WAN (todo va en posición absoluta)

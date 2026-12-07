@@ -488,13 +488,17 @@
     function latenciaWan(h, wan) {
         return serieWan(h, "60m", "wan_latencia_p95_ms", wan).map(function (v) { return finito(v) && v > 0 ? v : null; });
     }
-    function tiraWan24h(h, wan) {
-        var v = serieWan(h, "24h", "wan_up", wan), horas = [];
+    // Las 48 medias horas de la historia de 24 h, en 24 horas: la peor de cada par, o null si no hay ninguna
+    function porHoras(v) {
+        var horas = [];
         for (var i = 0; i < HORAS_24H; i++) {
             var par = [v[2 * i], v[2 * i + 1]].filter(finito);
             horas.push(par.length ? minimo(par) : null);
         }
-        return segmentos(horas, segFraccion(WAN_OK, DISP_AVISO));
+        return horas;
+    }
+    function tiraWan24h(h, wan) {
+        return segmentos(porHoras(serieWan(h, "24h", "wan_up", wan)), segFraccion(WAN_OK, DISP_AVISO));
     }
     function conEje(grafico, desde, hasta, clase) {
         return "<div class=\"hist" + (clase ? " " + clase : "") + "\">" + grafico + "</div><div class=\"eje\"><span>" + desde + "</span>" +
@@ -952,36 +956,71 @@
             cuerpo: function () { return fafnir.html + htmlRespaldos(respaldos, h); } };
     }
 
-    // --- 04 / Ecosistema de servicios ----------------------------------------------------------
-    function fichaServicio(s) {
-        var n = s.ok === 1 ? "ok" : "critico";
-        var tecnico = s.tipo === "contenedor" ? sinPrefijo(s.nombre) : (/\.timer$/.test(s.nombre) ? "temporizador" : "unidad");
-        return "<span class=\"servicio " + n + "\" title=\"" + esc(s.nombre) + "\"><i></i>" + esc(nombreServicio(s)) +
-            "<small>" + esc(tecnico) + "</small></span>";
+    // --- 04 / Ecosistema de servicios (HIG-243) --------------------------------------------------
+    // Una matriz fija de 6 × 2 fichas, como en la maqueta: los contenedores de midgard con su nombre nórdico,
+    // su nombre técnico real (el del Compose, sin el prefijo) y una tira de 24 h de yggdrasil_servicio_ok,
+    // con un segmento por hora: rojo si estuvo caído en alguna de sus dos medias horas.
+    // - Las unidades del host solo llevan ficha si fallan (V1); las demás se cuentan en la cabecera.
+    // - Si no caben, los que fallan van primero y la última ficha junta los que no caben, con sus nombres.
+    // - Un servicio que está bien pero falló en las 24 h lo dice con texto («intermitente»), no solo con la tira.
+    var HUECOS_SERVICIOS = 12, TIRA_SERVICIO = { ancho: 270, alto: 9 };
+    // Los contenedores que se esperan (inventario de Mimir del 2026-12-07), para el esqueleto
+    var ESQUELETO_SERVICIOS = ["yggdrasil-alertmanager", "yggdrasil-blackbox-exporter", "yggdrasil-grafana", "yggdrasil-host-metrics",
+        "yggdrasil-loki", "yggdrasil-loki-puerta", "yggdrasil-mosquitto", "yggdrasil-node-red", "yggdrasil-prometheus",
+        "yggdrasil-saga-puerta", "yggdrasil-tempo", "yggdrasil-throughput-probe"];
+    // La serie de un servicio de midgard en la historia de 24 h, en horas: la peor de cada par de medias horas
+    function tiraServicio(h, s) {
+        var x = seriesNivel(h, "24h", "servicio_ok").filter(function (y) {
+            return y.host === "midgard" && y.tipo === s.tipo && y.nombre === s.nombre;
+        })[0];
+        return segmentos(porHoras(x && Array.isArray(x.valores) ? x.valores : []), segBinario);
     }
-    // Densidad 0: los contenedores con su nombre (primero los caídos) y las unidades del host solo si
-    // fallan; las demás, en una ficha. Densidad 1: lo que está en orden, todo en una ficha.
-    function vistaServicios(lista, densidad) {
-        if (!lista.length) return "<p class=\"nota nodato\">Sin datos de servicios</p>";
-        var caidos = lista.filter(function (s) { return s.ok !== 1; });
-        var contenedores = lista.filter(function (s) { return s.ok === 1 && s.tipo === "contenedor"; });
-        var unidades = lista.filter(function (s) { return s.ok === 1 && s.tipo !== "contenedor"; }).length;
-        var resumen = function (texto) { return "<span class=\"servicio resumen ok\"><i></i>" + texto + "</span>"; };
-        if (densidad) {
-            var partes = (contenedores.length ? [plural(contenedores.length, "contenedor", "contenedores")] : [])
-                .concat(unidades ? [plural(unidades, "unidad", "unidades")] : []);
-            return caidos.map(fichaServicio).join("") + (partes.length ? resumen(partes.join(" y ") + " en orden") : "");
+    function nombreTecnico(s) {
+        return s.tipo === "contenedor" ? sinPrefijo(s.nombre) : (/\.timer$/.test(s.nombre) ? "temporizador" : "unidad");
+    }
+    function fichaServicio(s, h) {
+        var n = !hay(s.ok) ? "nodato" : s.ok === 1 ? "ok" : "critico";
+        var estados = tiraServicio(n === "nodato" ? null : h, s);
+        var intermitente = n === "ok" && estados.indexOf("critico") >= 0;
+        var estado = n === "critico" ? " · caído" : intermitente ? " · intermitente" : "";
+        return "<div class=\"servicio " + n + (intermitente ? " intermitente" : "") + "\" title=\"" + esc(s.nombre) + "\"><p><b>" +
+            esc(nombreServicio(s)) + "</b><small>" + esc(nombreTecnico(s)) + estado + "</small></p>" + tira(estados, TIRA_SERVICIO) + "</div>";
+    }
+    function fichaResto(resto) {
+        var caidos = resto.filter(function (s) { return s.ok !== 1; }).length;
+        return "<div class=\"servicio resumen " + (caidos ? "critico" : "ok") + "\"><p><b>" +
+            (caidos ? plural(resto.length, "más", "más") + " · " + plural(caidos, "caído", "caídos") : resto.length + " más en orden") +
+            "</b></p><small class=\"lista\">" + resto.map(function (s) { return esc(nombreServicio(s)); }).join(" · ") + "</small></div>";
+    }
+    // `lista`: los servicios de midgard del resumen; vacía sin Mimir (esqueleto)
+    function vistaServicios(lista, h) {
+        if (!lista.length) {
+            return ESQUELETO_SERVICIOS.map(function (nombre) { return fichaServicio({ tipo: "contenedor", nombre: nombre }, null); }).join("");
         }
-        return caidos.concat(contenedores).map(fichaServicio).join("") +
-            (unidades ? resumen(plural(unidades, "unidad del host en orden", "unidades del host en orden")) : "");
+        var fichas = lista.filter(function (s) { return s.tipo === "contenedor" || s.ok !== 1; });
+        if (fichas.length > HUECOS_SERVICIOS) {
+            var orden = fichas.filter(function (s) { return s.ok !== 1; }).concat(fichas.filter(function (s) { return s.ok === 1; }));
+            return orden.slice(0, HUECOS_SERVICIOS - 1).map(function (s) { return fichaServicio(s, h); }).join("") +
+                fichaResto(orden.slice(HUECOS_SERVICIOS - 1));
+        }
+        return fichas.map(function (s) { return fichaServicio(s, h); }).join("");
     }
+    // La cabecera, como en la maqueta: «12/12 operativos · 10 unidades del host en orden»
     function resumenServicios(lista) {
         if (!lista.length) return { nivel: "nodato", texto: "Sin datos" };
         var cont = lista.filter(function (s) { return s.tipo === "contenedor"; });
         var uni = lista.filter(function (s) { return s.tipo !== "contenedor"; });
         var bien = function (l) { return l.filter(function (s) { return s.ok === 1; }).length; };
-        return { nivel: bien(lista) === lista.length ? "ok" : "critico",
-            texto: bien(cont) + "/" + cont.length + " contenedores operativos · " + bien(uni) + "/" + uni.length + " unidades del host en orden" };
+        var partes = cont.length ? [bien(cont) + "/" + cont.length + " operativos"] : [];
+        if (uni.length) {
+            partes.push(bien(uni) === uni.length ? plural(uni.length, "unidad del host en orden", "unidades del host en orden")
+                : plural(uni.length - bien(uni), "unidad del host caída", "unidades del host caídas"));
+        }
+        return { nivel: bien(lista) === lista.length ? "ok" : "critico", texto: partes.join(" · ") };
+    }
+    function vistaBloqueServicios(r, h) {
+        var lista = mimirOk(r) ? r.servicios || [] : [];
+        return { resumen: resumenServicios(lista), cuerpo: function () { return vistaServicios(lista, h); } };
     }
 
     // Último recurso si ni la densidad más alta cabe: un pie que nombra lo que queda tapado, con el
@@ -1020,7 +1059,6 @@
 
     // Todo el tablero a partir de un resumen: un objeto por bloque de la retícula
     function vistaTodo(r, h) {
-        var servicios = r.servicios || [];
         return {
             estado: estadoCabecera(r),
             kpis: vistaKpis(r, h),
@@ -1028,8 +1066,7 @@
             incidentes: vistaIncidentes(r, h),
             eventos: vistaEventos(h),
             hosts: [vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r, h)],
-            servicios: { resumen: mimirOk(r) ? resumenServicios(servicios) : resumenServicios([]),
-                cuerpo: function (d) { return mimirOk(r) ? vistaServicios(servicios, d) : vistaServicios([], d); } }
+            servicios: vistaBloqueServicios(r, h)
         };
     }
 
@@ -1102,6 +1139,7 @@
             pintarSiCambia($("incidentes"), vistaIncidentes(r, h));
             pintarSiCambia($("eventos"), vistaEventos(h));
             pintarHosts([vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r, h)]);
+            pintarServicios(vistaBloqueServicios(r, h));
         }
         function pintarHosts(hosts) {
             ["host-1", "host-2", "proteccion"].forEach(function (id, i) {
@@ -1110,6 +1148,12 @@
                 el.querySelector(".titulo-bloque").innerHTML = b.cabecera;
                 ajustar(el, b.cuerpo, 1);
             });
+        }
+        function pintarServicios(s) {
+            var resumen = $("servicios-resumen");
+            resumen.className = s.resumen.nivel;
+            resumen.textContent = s.resumen.texto;
+            ajustar($("servicios"), s.cuerpo, 1);
         }
         function pintar(r) {
             var v = vistaTodo(r, historiaVigente());
@@ -1120,10 +1164,7 @@
             pintarSiCambia($("incidentes"), v.incidentes);
             pintarSiCambia($("eventos"), v.eventos);
             pintarHosts(v.hosts);
-            var resumen = $("servicios-resumen");
-            resumen.className = v.servicios.resumen.nivel;
-            resumen.textContent = v.servicios.resumen.texto;
-            ajustar($("servicios"), v.servicios.cuerpo, 2);
+            pintarServicios(v.servicios);
         }
 
         // El bloque se pinta cada vez más denso hasta que su cuerpo cabe; si ni así, el pie nombra
@@ -1146,7 +1187,7 @@
                 // La primera tapada empieza por encima del pie y asomaría cortada: se oculta sin mover
                 // las demás, y el pie la nombra.
                 f.style.visibility = "hidden";
-                var nombre = f.classList.contains("servicio") ? f.childNodes[1].textContent : f.firstChild.textContent;
+                var nombre = f.classList.contains("servicio") ? f.querySelector("b").textContent : f.firstChild.textContent;
                 var nivel = Object.keys(ORDEN_NIVEL).filter(function (c) { return f.classList.contains(c); })[0];
                 return { nombre: nombre, nivel: nivel || "nodato" };
             });
@@ -1241,7 +1282,7 @@
         vistaKpis: vistaKpis, tiraInternet: tiraInternet, tiraConectividad: tiraConectividad,
         tiraProteccion: tiraProteccion, tiraServicios: tiraServicios, fafnirHoy: fafnirHoy, vistaWan: vistaWan, vistaWans: vistaWans, tiraWan24h: tiraWan24h, latenciaWan: latenciaWan, vistaIncidentes: vistaIncidentes, vistaEventos: vistaEventos,
         vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
-        tiraRespaldo: tiraRespaldo, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
+        tiraRespaldo: tiraRespaldo, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios, tiraServicio: tiraServicio, vistaBloqueServicios: vistaBloqueServicios,
         vistaTodo: vistaTodo, estadoSmart: estadoSmart, vistaOcultas: vistaOcultas,
         vistaBateria: vistaBateria, leerBateriaAndroid: leerBateriaAndroid,
         escala: escala, tramos: tramos, sparkline: sparkline, segmentos: segmentos, segBinario: segBinario,
