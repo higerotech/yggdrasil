@@ -50,10 +50,14 @@
         });
     }
     function hay(v) { return v !== null && v !== undefined; }
+    // Un formateador por número de decimales: crear un Intl.NumberFormat en cada llamada costaba ~10 ms por
+    // refresco en la T11620-6 (HIG-245)
+    var FORMATOS = {};
     function numero(v, decimales) {
         if (!hay(v)) return "—";
         var d = decimales || 0;
-        return new Intl.NumberFormat("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: true }).format(v);
+        var f = FORMATOS[d] || (FORMATOS[d] = new Intl.NumberFormat("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: true }));
+        return f.format(v);
     }
     function porcentaje(ratio, decimales) { return hay(ratio) ? numero(ratio * 100, decimales) + " %" : "—"; }
     function bytes(v) {
@@ -275,7 +279,19 @@
     // - opciones.unir: la línea cruza los null. Solo para series de mediciones sueltas (Sleipnir mide cada
     //   3 h), donde un null es «no se midió en esa media hora», no un hueco de datos.
     // - opciones.puntos: un punto en cada valor, para que se vea dónde hubo medición.
-    function sparkline(valores, opciones) {
+    // sparkline y tira son puras, y casi todo lo que dibujan sale de la historia, que cambia cada 60 s: cada
+    // resumen de 15 s volvía a calcular los mismos gráficos (~8 ms por refresco en la T11620-6). Se recuerdan por
+    // sus argumentos, con un tope para que la memoria no crezca (HIG-245).
+    var RECUERDO = {}, RECORDADOS = 0, MAX_RECORDADOS = 400;
+    function recordado(nombre, fn) {
+        return function (valores, opciones) {
+            var clave = nombre + JSON.stringify([valores, opciones]);
+            if (Object.prototype.hasOwnProperty.call(RECUERDO, clave)) return RECUERDO[clave];
+            if (++RECORDADOS > MAX_RECORDADOS) { RECUERDO = {}; RECORDADOS = 1; }
+            return (RECUERDO[clave] = fn(valores, opciones));
+        };
+    }
+    var sparkline = recordado("sparkline", function (valores, opciones) {
         var o = opciones || {}, ancho = o.ancho, alto = o.alto;
         var t = tramos(valores || [], ancho, alto, escala(valores, o), o.unir);
         if (!t.length) {
@@ -287,7 +303,7 @@
             return "<polyline points=\"" + p.map(function (q) { return q[0] + "," + q[1]; }).join(" ") + "\"/>" +
                 (o.puntos ? p.map(punto).join("") : "");
         }).join(""));
-    }
+    });
 
     // Estado de cada segmento. clasificar(v) devuelve ok, aviso o critico; un valor que no es un número,
     // o una respuesta fuera de esa lista, es nodato.
@@ -310,12 +326,12 @@
         for (var i = 0; i < n; i++) salida.push({ x: redondo(i * (w + HUECO_SEG)), ancho: redondo(w) });
         return salida;
     }
-    function tira(estados, opciones) {
+    var tira = recordado("tira", function (estados, opciones) {
         var o = opciones || {}, e = estados || [];
         return svg("tira" + (e.length ? "" : " vacio"), o.ancho, o.alto, geometriaTira(e.length, o.ancho).map(function (g, i) {
             return "<rect class=\"" + estadoSeg(e[i]) + "\" x=\"" + g.x + "\" y=\"0\" width=\"" + g.ancho + "\" height=\"" + o.alto + "\" rx=\"1\"/>";
         }).join(""));
-    }
+    });
 
     // Barra de uso de 9 px: la pista con el color del borde y lo usado con el color del nivel. El
     // porcentaje va en texto al lado, fuera de la barra. Sin dato, solo la pista.
@@ -1118,8 +1134,41 @@
 
         function historiaVigente() { return historiaOk && Date.now() - historiaOk < VIEJA_HISTORIA_MS ? historia : null; }
         // Solo se toca el DOM si cambia el HTML: el resumen llega cada 15 s y una tira que no cambió no se redibuja
-        function pintarSiCambia(el, html) {
-            if (pintado[el.id] !== html) { el.innerHTML = html; pintado[el.id] = html; }
+        function pintarSiCambia(el, html, clave) {
+            clave = clave || el.id;
+            if (pintado[clave] !== html) { remendar(el, html); pintado[clave] = html; }
+        }
+        // Deja el contenido de `el` igual que con `el.innerHTML = html`, pero tocando solo los nodos que difieren:
+        // una latencia que cambia reescribe su texto, no la tarjeta entera con sus gráficos, y lo que no se toca no
+        // vuelve a pasar por estilo, forma del texto y layout. Con innerHTML, cada refresco rehacía el layout de
+        // todos los bloques con una cifra nueva (HIG-245).
+        function remendar(el, html) {
+            var t = document.createElement("template");
+            t.innerHTML = html;
+            igualar(el, t.content);
+        }
+        function igualar(viejo, nuevo) {
+            var a = viejo.childNodes, b = nuevo.childNodes;
+            while (a.length > b.length) viejo.removeChild(viejo.lastChild);
+            for (var i = 0; i < b.length; i++) {
+                var x = a[i], y = b[i];
+                if (!x) viejo.appendChild(y.cloneNode(true));
+                else if (x.isEqualNode(y)) continue;
+                else if (x.nodeType === 3 && y.nodeType === 3) x.nodeValue = y.nodeValue;
+                else if (x.nodeType === 1 && x.nodeName === y.nodeName) { atributos(x, y); igualar(x, y); }
+                else viejo.replaceChild(y.cloneNode(true), x);
+            }
+        }
+        function atributos(x, y) {
+            var i, n;
+            for (i = x.attributes.length - 1; i >= 0; i--) {
+                n = x.attributes[i].name;
+                if (!y.hasAttribute(n)) x.removeAttribute(n);
+            }
+            for (i = 0; i < y.attributes.length; i++) {
+                n = y.attributes[i];
+                if (x.getAttribute(n.name) !== n.value) x.setAttribute(n.name, n.value);
+            }
         }
         function pintarKpis(kpis) {
             ["kpi-internet", "kpi-conectividad", "kpi-proteccion", "kpi-servicios"].forEach(function (id, i) {
@@ -1139,22 +1188,23 @@
             pintarWans(vistaWans(r, h));
             pintarSiCambia($("incidentes"), vistaIncidentes(r, h));
             pintarSiCambia($("eventos"), vistaEventos(h));
-            pintarHosts([vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r, h)]);
-            pintarServicios(vistaBloqueServicios(r, h));
+            ajustar(pintarHosts([vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r, h)])
+                .concat([pintarServicios(vistaBloqueServicios(r, h))]));
         }
+        // Las tres tarjetas de 03 y los servicios dan [bloque, cuerpo] para ajustar(): una sola densidad
         function pintarHosts(hosts) {
-            ["host-1", "host-2", "proteccion"].forEach(function (id, i) {
+            return ["host-1", "host-2", "proteccion"].map(function (id, i) {
                 var el = $(id), b = hosts[i];
                 bloque(el, "bloque host h" + (i + 1) + (id === "proteccion" ? "" : " ajusta"), b);
-                el.querySelector(".titulo-bloque").innerHTML = b.cabecera;
-                ajustar(el, b.cuerpo, 1);
+                pintarSiCambia(el.querySelector(".titulo-bloque"), b.cabecera, id + ":cabecera");
+                return [el, b.cuerpo(0)];
             });
         }
         function pintarServicios(s) {
             var resumen = $("servicios-resumen");
             resumen.className = s.resumen.nivel;
             resumen.textContent = s.resumen.texto;
-            ajustar($("servicios"), s.cuerpo, 1);
+            return [$("servicios"), s.cuerpo(0)];
         }
         function pintar(r) {
             var v = vistaTodo(r, historiaVigente());
@@ -1164,20 +1214,29 @@
             pintarWans(v.wan);
             pintarSiCambia($("incidentes"), v.incidentes);
             pintarSiCambia($("eventos"), v.eventos);
-            pintarHosts(v.hosts);
-            pintarServicios(v.servicios);
+            ajustar(pintarHosts(v.hosts).concat([pintarServicios(v.servicios)]));
         }
 
-        // El bloque se pinta cada vez más denso hasta que su cuerpo cabe; si ni así, el pie nombra
-        // lo que queda tapado. Nada se pierde sin avisar.
-        function ajustar(el, cuerpo, densidades) {
+        // Los cuerpos que pueden no caber, como [bloque, html]. Primero se escriben los que cambian y después se mira
+        // de una vez cuál desborda: leer scrollHeight fuerza un layout, y con una lectura detrás de cada escritura
+        // eran cuatro layouts por refresco, ~26 ms en la T11620-6 (HIG-245). Un cuerpo que no cambia (ni la clase
+        // de su bloque) no se toca: su pie y lo que ocultó siguen valiendo.
+        function ajustar(lista) {
+            lista.filter(function (x) {
+                var el = x[0], clave = el.id + ":cuerpo", valor = el.className + "|" + x[1], pie = el.querySelector(".ocultas");
+                if (pintado[clave] === valor) return false;
+                pintado[clave] = valor;
+                if (pie) pie.hidden = true;
+                remendar(el.querySelector(".cuerpo"), x[1]);
+                return true;
+            }).filter(function (x) {
+                var caja = x[0].querySelector(".cuerpo");
+                return caja.scrollHeight > caja.clientHeight + 1;
+            }).forEach(function (x) { nombrarTapadas(x[0]); });
+        }
+        // Si el cuerpo no cabe, el pie nombra lo que queda tapado. Nada se pierde sin avisar.
+        function nombrarTapadas(el) {
             var caja = el.querySelector(".cuerpo"), pie = el.querySelector(".ocultas");
-            var desborda = function () { return caja.scrollHeight > caja.clientHeight + 1; };
-            if (pie) pie.hidden = true;
-            for (var d = 0; d < densidades; d++) {
-                caja.innerHTML = cuerpo(d);
-                if (!desborda()) return;
-            }
             if (!pie) return;
             pie.textContent = "·";
             pie.hidden = false;
