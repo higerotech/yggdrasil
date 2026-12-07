@@ -1,0 +1,86 @@
+{
+  "version": 2,
+  "generado": 1796585100,
+  "fuentes": {
+    "mimir": false,
+    "gjallarhorn": true
+  },
+  "hogar": {
+    "up": null,
+    "disponibilidad_30d": null
+  },
+  "wan": [
+    {
+      "wan": "wan1",
+      "up": null,
+      "en_ruta": null,
+      "perdida_pct": null,
+      "latencia_p95_ms": null,
+      "disponibilidad_30d": null,
+      "bajada_mbps": null,
+      "subida_mbps": null,
+      "slo_bajada_mbps": null,
+      "slo_subida_mbps": null,
+      "medicion_hace_s": null,
+      "sleipnir_midiendo": null
+    },
+    {
+      "wan": "wan2",
+      "up": null,
+      "en_ruta": null,
+      "perdida_pct": null,
+      "latencia_p95_ms": null,
+      "disponibilidad_30d": null,
+      "bajada_mbps": null,
+      "subida_mbps": null,
+      "slo_bajada_mbps": null,
+      "slo_subida_mbps": null,
+      "medicion_hace_s": null,
+      "sleipnir_midiendo": null
+    }
+  ],
+  "alertas": [],
+  "host": {
+    "thor_hace_s": null,
+    "arranque_hace_s": null,
+    "cpu_temperatura_c": null,
+    "discos": [],
+    "fs": [],
+    "respaldo": {
+      "ultimo_exito": null,
+      "hace_h": null
+    },
+    "respaldos": []
+  },
+  "servicios": [],
+  "hosts": [],
+  "estado_global": {
+    "estado": "NORMAL",
+    "motivo": null
+  },
+  "contadores": {
+    "incidentes": 0,
+    "avisos": 0,
+    "hallazgos": 0
+  },
+  "incidentes": [],
+  "avisos": [],
+  "hallazgos": [],
+  "frescura": [
+    {
+      "fuente": "mimir",
+      "entidad": null,
+      "ok": false,
+      "hace_s": null,
+      "umbral_s": null
+    },
+    {
+      "fuente": "gjallarhorn",
+      "entidad": null,
+      "ok": true,
+      "hace_s": null,
+      "umbral_s": null
+    }
+  ],
+  "_historia": null
+}

@@ -320,6 +320,25 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     caso nuevo comprueba que se quita el prefijo de `yggdrasil-loki`. Verificado con la mutación que quita el
     `reReplaceAll` de las WAN.
   - **Vista previa:** `incidentes-6.json` usa los títulos reales.
+- **Tarjetas MIDGARD y NIDAVELLIR con su historia** (HIG-241, hito 5). Sustituyen al panel de filas de la V1, como
+  en la maqueta.
+  - **MIDGARD:** la temperatura de cada disco con su línea de 24 h, y lo que diga SMART en una línea debajo («HDD
+    sda: 16 pendientes · 16 incorregibles»). Después, cada volumen con su barra de uso, el «% usado» y su línea de
+    24 h.
+  - **NIDAVELLIR:** uptime, CPU y servicios; la temperatura de la CPU de 24 h a todo el ancho; sus volúmenes; y en el
+    pie, la temperatura de sus discos y el estado de otros hosts, si los hubiera.
+  - **El uso es «% usado»** (decisión de Jeremi del 2026-12-07), como la barra. La V1 decía «% libre» al lado de una
+    barra que se llenaba con lo usado. No se dan los bytes: no caben junto a la línea de 24 h. Los umbrales no
+    cambian: ámbar con menos del 10 % libre y rojo con menos del 3 %.
+  - **La barra de uso mide 270 × 9**, no 300 × 9: deja sitio a «usado».
+  - **Sin datos,** las dos tarjetas enseñan su esqueleto con «—», con los discos y volúmenes que se esperan
+    (inventario de Mimir del 2026-12-07), y nunca un verde. Un host que no responde enseña la forma de su tarjeta,
+    sin datos viejos.
+  - **La frescura de Thor** sigue en la etiqueta de MIDGARD.
+  - **Las tarjetas se repintan cuando llega la historia**, no solo con el resumen.
+  - **Vista previa:** escenarios `hosts-sano`, `hosts-smart`, `hosts-sin-datos` y `hosts-lleno`, que cumplen el
+    esquema. `hosts-lleno` trae su historia, con el NAS subiendo del 95 al 98 % y el SSD sin montar.
+  - **Pruebas:** 8 nuevas, que sustituyen a las 6 del panel V1, verificadas con diez mutaciones. Hay 102 de 102.
 
 
 ### Cambiado

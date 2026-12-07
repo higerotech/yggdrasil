@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.11
+* **Versión:** 0.1.12
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -173,7 +173,7 @@ Medida en la maqueta. Margen exterior y calles de 24 px; ancho útil de 1872 px.
 | WAN 01 / WAN 02 | 24 | 296 / 500 | 1086 × 188 | 16 px entre las dos |
 | Centro de incidentes | 1134 | 296 | 762 × 392 | Hasta 3 incidentes de 734 × 100 (x = 1148; y = 310, 421, 532), y debajo la línea de eventos |
 | Título 03 | 24 | ≈ 713 | — | |
-| MIDGARD / NIDAVELLIR / PROTECCIÓN DE DATOS | 24 / 656 / 1288 | 744 | 608 × 250 | Barras de uso de 300 × 9 |
+| MIDGARD / NIDAVELLIR / PROTECCIÓN DE DATOS | 24 / 656 / 1288 | 744 | 608 × 250 | Barras de uso de 270 × 9 y gráficos de 24 h (HIG-241) |
 | 04 / ECOSISTEMA DE SERVICIOS | 24 | 1014 | 1872 × 162 | El título y el resumen van dentro de la tarjeta; deja 24 px abajo |
 
 ```
@@ -261,3 +261,23 @@ Centro de incidentes (HIG-240): tres huecos de 734 × 100 y la línea de eventos
   eventos, «Sin incidentes activos».
 - **Eventos de 24 h:** una pista de 730 × 4 con un punto de 10 px donde empezó cada racha, en el color de su
   severidad. Las críticas se pintan encima. Sin historia, la línea de «sin historia».
+
+Tarjetas de host (HIG-241), con un cuerpo de 566 × 183. Las cifras salen del resumen y los gráficos, de la historia
+de 24 h.
+
+| Tarjeta | Fila | Qué lleva | Tamaño |
+|---|---|---|---|
+| MIDGARD | Discos | tipo y nombre («HDD sda»), temperatura y su línea de 24 h, con un eje de 10 °C como mínimo | 62 px de alto; la línea mide el ancho de su columna menos 130 px |
+| MIDGARD | SMART | lo que diga SMART de cada disco que no esté sano, en su color | 18 px |
+| MIDGARD y NIDAVELLIR | Volúmenes | nombre, barra de uso, «% usado» y su línea de 24 h, con un eje de 10 puntos como mínimo | columnas de 56, 270, 96 y 102 px; 28 px de alto |
+| NIDAVELLIR | Cifras | Uptime, CPU y Servicios («9 / 10» en rojo si falta alguno) | 56 px |
+| NIDAVELLIR | CPU 24 h | la temperatura de la CPU de 24 h a todo el ancho, con su eje | 566 × 26 |
+| NIDAVELLIR | Pie | la temperatura de cada disco, lo que diga SMART y el estado de otros hosts | una línea |
+
+- **El uso es siempre «% usado»**, como la barra (decisión de Jeremi del 2026-12-07). Los umbrales no cambian: ámbar
+  con menos del 10 % libre y rojo con menos del 3 %. Sin montar, la barra queda vacía y «no montado» va en rojo en
+  el sitio de la línea.
+- **Sin datos**, el esqueleto enseña con «—» los discos y los volúmenes del inventario de Mimir del 2026-12-07. Un
+  host que no responde enseña sus volúmenes con «—» y ningún dato viejo.
+- **Las tarjetas de host no cambian de densidad**: cada cosa tiene su sitio. La escalera de compresión queda para
+  PROTECCIÓN DE DATOS.

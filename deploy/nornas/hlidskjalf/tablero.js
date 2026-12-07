@@ -40,7 +40,8 @@
         "bifrost-nats": "Bifröst",
         "hermod-rabbitmq": "Hermod"
     };
-    var PUNTOS = { "/": "Raíz", "/srv/rapido": "SSD", "/srv/medios/wd": "Medios" };
+    // Los de la maqueta (/srv/ssd, /srv/medios) también, para que los fixtures se lean igual que midgard
+    var PUNTOS = { "/": "Raíz", "/srv/rapido": "SSD", "/srv/medios/wd": "Medios", "/srv/ssd": "SSD", "/srv/medios": "Medios" };
     var RESPALDOS = { yggdrasil: "Yggdrasil", bifrost: "Bifröst", hermod: "Hermod", andvari: "Andvari" };
 
     function esc(v) {
@@ -732,44 +733,24 @@
     }
 
     // --- 03 / Infraestructura y protección de datos ----------------------------------------------
-    function fila(nivel, nombre, valor, barra) {
-        return "<div class=\"fila " + nivel + "\"><span>" + nombre + "</span><b>" + valor + "</b>" + (barra || "") + "</div>";
+    function fila(nivel, nombre, valor) {
+        return "<div class=\"fila " + nivel + "\"><span>" + nombre + "</span><b>" + valor + "</b></div>";
     }
-    // Solo los contadores SMART que no están a cero: «— pendientes · 0 incorregibles · 0 reasignados»
-    // de un disco sano ocupaba una línea entera para no decir nada, y con errores pasaba a dos.
-    function detalleDisco(d) {
+    // Lo que SMART dice de un disco cuando no está sano, sin la temperatura: solo los contadores que no
+    // están a cero (regla de la V1). Vacío si el disco está bien.
+    function estadoSmart(d) {
         if (d.lectura_ok === 0) return "sin lectura SMART";
         var partes = [];
-        if ((d.errores_kernel || 0) > 0) partes.push(numero(d.errores_kernel) + " errores del enlace en 15 min");
+        if ((d.errores_kernel || 0) > 0) partes.push(plural(d.errores_kernel, "error del enlace", "errores del enlace"));
         if (d.salud === 0) partes.push("SMART FALLA");
-        ["pendientes", "incorregibles", "reasignados"].forEach(function (k) {
-            if ((d[k] || 0) > 0) partes.push(numero(d[k]) + " " + k);
-        });
-        if (!partes.length) partes.push("SMART sano");
-        if (hay(d.temperatura_c)) partes.push(numero(d.temperatura_c) + " °C");
+        var c = textoContadores(d);
+        if (c) partes.push(c);
         return partes.join(" · ");
     }
     function tipoDisco(d) { return d.rotacional === 1 ? "HDD " : d.rotacional === 0 ? "SSD " : "Disco "; }
     function nombrePunto(p) { return PUNTOS[p] || (/nas/.test(p) ? "NAS" : esc(p)); }
-    // Filas de un host como datos: nivel, nombre, valor completo, valor corto (el que lleva en la
-    // fila «En orden» cuando no cabe todo) y, en los volúmenes, la barra de uso.
-    function filasHost(h) {
-        var filas = [];
-        (h.discos || []).forEach(function (d) {
-            filas.push({ nivel: nivelDisco(d), nombre: tipoDisco(d) + esc(d.disco), valor: detalleDisco(d),
-                corto: hay(d.temperatura_c) ? numero(d.temperatura_c) + " °C" : "sano" });
-        });
-        (h.fs || []).forEach(function (f) {
-            var r = libreRatio(f);
-            var valor = f.montado === 0 ? "NO MONTADO"
-                : porcentaje(r, 1) + " libre <small>(" + bytes(f.libre_bytes) + " de " + bytes(f.tamano_bytes) + ")</small>";
-            // <progress> y no un atributo de estilo: la CSP no admite estilos en línea
-            var barra = hay(r) && f.montado !== 0 ? "<progress class=\"barra\" max=\"100\" value=\"" + Math.max(0, Math.min(100, (1 - r) * 100)).toFixed(1) + "\"></progress>" : "";
-            filas.push({ nivel: nivelFs(f), nombre: nombrePunto(f.punto), valor: valor, barra: barra, corto: porcentaje(r, 0) + " libre" });
-        });
-        return filas;
-    }
-    // La frescura de Thor va en la etiqueta de estado del bloque y no en una fila: afecta a todo.
+    function usoRatio(f) { var r = libreRatio(f); return hay(r) ? 1 - r : null; }
+    // La frescura de Thor va en la etiqueta de estado del bloque: afecta a todo.
     function frescuraHost(h) {
         if (!hay(h.thor_hace_s)) return { nivel: "nodato", texto: "sin datos de Thor" };
         if (h.thor_hace_s > 300) return { nivel: "aviso", texto: "datos de hace " + duracion(h.thor_hace_s) };
@@ -778,40 +759,148 @@
     function nombreServicio(s) {
         return s.tipo === "contenedor" ? (NORDICOS[s.nombre] || sinPrefijo(s.nombre)) : sinPrefijo(s.nombre).replace(/\.(service|timer)$/, "");
     }
-    // Otro host con Thor: una fila de cabecera con su estado y la temperatura del procesador, y
-    // después sus discos, volúmenes y servicios. Si no responde, solo la cabecera: el resto serían
-    // datos viejos. `propio`: el host es el titular del bloque, y la cabecera se rotula «Estado».
-    function filasOtroHost(h, propio) {
-        var e = estadoHost(h), cpu = nivelCpu(h.cpu_temperatura_c);
-        var mudo = e.nivel === "critico";
-        var cabecera = { cabecera: true, propio: !!propio, nombre: propio ? "Estado" : esc(nombreHost(h)),
-            nivel: !mudo && ORDEN_NIVEL[cpu] < ORDEN_NIVEL[e.nivel] ? cpu : e.nivel,
-            valor: esc(e.texto) + (!mudo && cpu !== "nodato" ? " · CPU " + numero(h.cpu_temperatura_c) + " °C" : "") };
-        if (mudo) return [cabecera];
-        var filas = [cabecera].concat(filasHost(h));
-        var servicios = h.servicios || [];
-        servicios.forEach(function (s) {
-            if (s.ok === 0) filas.push({ nivel: "critico", nombre: "Caído", valor: esc(nombreServicio(s)), corto: "" });
-        });
-        var bien = servicios.filter(function (s) { return s.ok === 1; }).length;
-        if (bien) filas.push({ nivel: "ok", nombre: "Servicios", valor: bien + " en orden", corto: String(bien) });
-        return filas;
+
+    // Tarjetas de host (HIG-241), 566 × 183 de cuerpo. Las cifras son las del resumen y los gráficos, las
+    // 24 h de la historia (contratos, sección 7): temperatura de cada disco y de la CPU y uso de cada volumen.
+    // - El uso es siempre «% usado», como la barra (decisión de Jeremi del 2026-12-07): la V1 decía «% libre»
+    //   al lado de una barra que se llenaba con lo usado. Los umbrales no cambian: ámbar con menos del 10 %
+    //   libre y rojo con menos del 3 %, el de NasEspacioCritico.
+    // - El eje de un volumen tiene 10 puntos de amplitud mínima y el de una temperatura, 10 °C: un disco que
+    //   no se llena se ve plano, no como una ola de ruido.
+    // - Sin historia, o sin el dato actual del host, los gráficos salen con la línea de «sin historia».
+    var SPARK_VOL = { ancho: 102, alto: 22 }, SPARK_CPU = { ancho: 566, alto: 26 }, BARRA_VOL = { ancho: 270 };
+    var CUERPO_HOST = 566, HUECO_DISCOS = 24, VALOR_DISCO = 130;
+    // Lo que se espera ver cuando no hay datos (inventario de Mimir del 2026-12-07): el esqueleto enseña sus
+    // etiquetas con «—», atenuado y nunca en verde (sistema visual, reglas de estabilidad).
+    var ESQUELETO_HOST = {
+        midgard: { discos: [{ disco: "sda", rotacional: 1 }, { disco: "sdb", rotacional: 0 }],
+            fs: [{ punto: "/" }, { punto: "/mnt/nas/respaldos" }, { punto: "/srv/rapido" }] },
+        nidavellir: { discos: [{ disco: "sdb", rotacional: 0 }, { disco: "sdc", rotacional: 1 }],
+            fs: [{ punto: "/" }, { punto: "/srv/medios/wd" }] }
+    };
+    function serieHost(h, bloque, host, clave, valor) {
+        var s = seriesNivel(h, "24h", bloque).filter(function (x) { return x.host === host && (!clave || x[clave] === valor); })[0];
+        return s && Array.isArray(s.valores) ? s.valores : [];
     }
-    // Densidad de un bloque de filas. El navegador empieza en 0 y sube mientras el bloque desborde:
+    function colorSerieHost(nivel) { return nivel === "nodato" ? "info" : nivel; }
+    // Un disco: su nombre (en su color si no está sano), la temperatura y su línea de 24 h
+    function htmlDisco(d, host, h, ancho) {
+        var n = hay(d.lectura_ok) ? nivelDisco(d) : "nodato";
+        var t = hay(d.lectura_ok) ? d.temperatura_c : null;
+        return "<div class=\"col disco " + n + "\"><small>" + tipoDisco(d) + esc(d.disco) + "</small>" +
+            "<div class=\"lectura\"><span class=\"valor\">" + (hay(t) ? numero(t) + " °C" : "—") + "</span>" +
+            sparkline(serieHost(h, "disco_temperatura_c", host, "disco", d.disco), { ancho: ancho, alto: 28, rango: 10, nivel: colorSerieHost(n) }) +
+            "</div></div>";
+    }
+    function htmlDiscos(discos, host, h) {
+        var n = Math.max(1, discos.length), col = Math.floor((CUERPO_HOST - HUECO_DISCOS * (n - 1)) / n);
+        var ancho = Math.max(40, col - VALOR_DISCO);
+        // Lo que diga SMART, en una línea a todo el ancho debajo: junto al nombre se cortaba («16 incorregib…»)
+        var smart = discos.filter(function (d) { return hay(d.lectura_ok) && estadoSmart(d); }).map(function (d) {
+            return "<span class=\"" + nivelDisco(d) + "\">" + tipoDisco(d) + esc(d.disco) + ": " + esc(estadoSmart(d)) + "</span>";
+        });
+        return "<div class=\"discos\">" + discos.map(function (d) { return htmlDisco(d, host, h, ancho); }).join("") + "</div>" +
+            (smart.length ? "<p class=\"smart-discos\">" + smart.join("") + "</p>" : "");
+    }
+    // Un volumen: nombre, barra de uso, «% usado» y su línea de 24 h. Sin montar, la barra vacía y «no montado».
+    function htmlVolumen(f, host, h) {
+        var datos = hay(f.montado), n = datos ? nivelFs(f) : "nodato", uso = datos && f.montado !== 0 ? usoRatio(f) : null;
+        var cifraUso = f.montado === 0 || !hay(uso) ? "—" : porcentaje(uso, 0) + "<small> usado</small>";
+        var linea = f.montado === 0 ? "<span class=\"nm\">no montado</span>"
+            : sparkline(serieHost(h, "fs_uso", host, "punto", f.punto), { ancho: SPARK_VOL.ancho, alto: SPARK_VOL.alto, rango: 0.1, nivel: colorSerieHost(n) });
+        return "<div class=\"vol " + n + "\"><span>" + nombrePunto(f.punto) + "</span>" + barraUso(uso, n, BARRA_VOL) +
+            "<b>" + cifraUso + "</b>" + linea + "</div>";
+    }
+    function htmlVolumenes(fs, host, h) {
+        return "<div class=\"volumenes\">" + fs.map(function (f) { return htmlVolumen(f, host, h); }).join("") + "</div>";
+    }
+    // MIDGARD: sus discos con temperatura y los volúmenes, como en la maqueta
+    function cuerpoMidgard(host, h) {
+        return htmlDiscos(host.discos || [], "midgard", h) + htmlVolumenes(host.fs || [], "midgard", h);
+    }
+    function vistaMidgard(r, h) {
+        var host = r.host || {};
+        if (!mimirOk(r) || (!(host.discos || []).length && !(host.fs || []).length)) {
+            return { nivel: "nodato", vacio: true, cabecera: tituloBloque("MIDGARD", "nodato"),
+                cuerpo: function () { return cuerpoMidgard(ESQUELETO_HOST.midgard, null); } };
+        }
+        var fresca = frescuraHost(host);
+        var niveles = (host.discos || []).map(nivelDisco).concat((host.fs || []).map(nivelFs), fresca ? [fresca.nivel] : []);
+        var nivel = peor(niveles);
+        return { nivel: nivel, vacio: false, cabecera: tituloBloque("MIDGARD", nivel, fresca && fresca.texto.toUpperCase()),
+            cuerpo: function () { return cuerpoMidgard(host, h); } };
+    }
+
+    // NIDAVELLIR: encendido, CPU y servicios; la temperatura de la CPU de 24 h a todo el ancho; los volúmenes;
+    // y las temperaturas de sus discos en una línea, con lo que diga SMART si no están sanos.
+    function cifraHost(clase, etiqueta, valor, nivel) {
+        return "<div class=\"col " + clase + " " + (nivel || "") + "\"><small>" + etiqueta + "</small><span class=\"valor\">" + valor + "</span></div>";
+    }
+    function textoServicios(lista) {
+        if (!lista.length) return { nivel: "nodato", texto: "—" };
+        var bien = lista.filter(function (s) { return s.ok === 1; }).length;
+        return bien === lista.length ? { nivel: "", texto: String(bien) } : { nivel: "critico", texto: bien + " / " + lista.length };
+    }
+    function pieDiscos(discos, otros) {
+        var partes = discos.map(function (d) {
+            var smart = estadoSmart(d), n = nivelDisco(d);
+            return "<span class=\"" + n + "\">" + tipoDisco(d) + esc(d.disco) + " " + (hay(d.temperatura_c) ? numero(d.temperatura_c) + " °C" : "—") +
+                (smart ? " · " + esc(smart) : "") + "</span>";
+        }).concat(otros.map(function (o) {
+            var e = estadoHost(o);
+            return "<span class=\"" + e.nivel + "\">" + esc(nombreHost(o)) + ": " + esc(e.texto) + "</span>";
+        }));
+        return partes.length ? "<p class=\"pie-discos\">" + partes.join("") + "</p>" : "";
+    }
+    // `mudo`: el host no responde o no hay datos de Thor; se ve la forma de la tarjeta con «—», sin datos viejos
+    function cuerpoOtroHost(o, h, mudo, otros) {
+        var e = estadoHost(o), cpu = mudo ? "nodato" : nivelCpu(o.cpu_temperatura_c), sv = textoServicios(mudo ? [] : o.servicios || []);
+        var reciente = !mudo && hay(o.arranque_hace_s) && o.arranque_hace_s < ARRANQUE_RECIENTE_S;
+        var nombre = String(o.nombre || ""), datos = mudo ? null : h;
+        var tCpu = mudo ? null : o.cpu_temperatura_c;
+        return "<div class=\"cifras\">" +
+            cifraHost("c1", "Uptime", mudo || !hay(o.arranque_hace_s) ? "—" : duracion(o.arranque_hace_s),
+                mudo || !hay(o.arranque_hace_s) ? "nodato" : reciente ? "aviso" : "") +
+            cifraHost("c2", "CPU", hay(tCpu) ? numero(tCpu) + " °C" : "—", cpu === "ok" ? "" : cpu) +
+            cifraHost("c3", "Servicios", sv.texto, sv.nivel) + "</div>" +
+            "<div class=\"cpu-24h\">" + conEje(sparkline(serieHost(datos, "cpu_temperatura_c", nombre), { ancho: SPARK_CPU.ancho, alto: SPARK_CPU.alto, rango: 10,
+                nivel: colorSerieHost(cpu) }), "Temperatura CPU · 24 h", "Ahora") + "</div>" +
+            htmlVolumenes(mudo ? (o.fs || []).map(function (f) { return { punto: f.punto }; }) : o.fs || [], nombre, datos) +
+            pieDiscos(mudo ? [] : o.discos || [], otros);
+    }
+    // El segundo hueco es de nidavellir (ADR-0012); si hubiera más hosts con Thor, su estado va en la última línea
+    var SEGUNDO_HOST = "nidavellir";
+    function vistaOtroHost(r, h) {
+        var otros = (r.hosts || []).slice();
+        if (!mimirOk(r) || !otros.length) {
+            var esq = ESQUELETO_HOST[SEGUNDO_HOST];
+            return { nivel: "nodato", vacio: true, cabecera: tituloBloque(SEGUNDO_HOST.toUpperCase(), "nodato"),
+                cuerpo: function () { return cuerpoOtroHost({ nombre: SEGUNDO_HOST, fs: esq.fs }, null, true, []); } };
+        }
+        var i = otros.map(function (o) { return o.nombre; }).indexOf(SEGUNDO_HOST);
+        var titular = otros.splice(i < 0 ? 0 : i, 1)[0], e = estadoHost(titular), mudo = e.nivel === "critico";
+        var fsMudo = (titular.fs || []).length ? titular.fs : (ESQUELETO_HOST[titular.nombre] || { fs: [] }).fs;
+        var niveles = [e.nivel].concat(mudo ? [] : (titular.discos || []).map(nivelDisco).concat((titular.fs || []).map(nivelFs),
+            [nivelCpu(titular.cpu_temperatura_c), textoServicios(titular.servicios || []).nivel || "ok"]),
+            otros.map(function (o) { return estadoHost(o).nivel; }));
+        var nivel = peor(niveles.filter(function (n) { return n !== "nodato"; }).concat(["ok"]));
+        return { nivel: nivel, vacio: false,
+            cabecera: tituloBloque(esc(String(titular.nombre || "").toUpperCase()), nivel, e.nivel === "ok" ? null : e.texto.toUpperCase()),
+            cuerpo: function () { return cuerpoOtroHost(mudo ? { nombre: titular.nombre, fs: fsMudo } : titular, h, mudo, otros); } };
+    }
+
+    // Densidad de un bloque de filas (hoy, PROTECCIÓN DE DATOS). El navegador empieza en 0 y sube mientras el
+    // bloque desborde:
     //   0  todas las filas completas, en su orden de siempre
     //   1  primero lo que no está en orden; lo sano, junto en «En orden» con su cifra
     //   2  como 1, pero «En orden» solo los nombra
-    // Así lo que se queda sin sitio es siempre lo que está bien, nunca un aviso. La cabecera de un
-    // host no se agrupa nunca: dice de quién son las filas.
+    // Así lo que se queda sin sitio es siempre lo que está bien, nunca un aviso. Las tarjetas de host tienen
+    // un sitio fijo para cada cosa y no cambian de densidad.
     var DENSIDADES = 3;
     function bloqueHost(filas, d) {
-        var html = filas.filter(function (f) { return f.cabecera; }).map(function (f) {
-            return fila(f.nivel + (f.propio ? "" : " otro-host"), f.nombre, f.valor);
-        }).join("");
-        filas = filas.filter(function (f) { return !f.cabecera; });
-        if (d === 0) return html + filas.map(function (f) { return fila(f.nivel, f.nombre, f.valor, f.barra); }).join("");
+        if (d === 0) return filas.map(function (f) { return fila(f.nivel, f.nombre, f.valor); }).join("");
         var sanas = filas.filter(function (f) { return f.nivel === "ok"; });
-        html += filas.filter(function (f) { return f.nivel !== "ok"; }).map(function (f) { return fila(f.nivel, f.nombre, f.valor, f.barra); }).join("");
+        var html = filas.filter(function (f) { return f.nivel !== "ok"; }).map(function (f) { return fila(f.nivel, f.nombre, f.valor); }).join("");
         if (sanas.length) {
             html += fila("ok agrupada", "En orden", "<span class=\"lista\">" + sanas.map(function (f) {
                 return d === 2 ? "<span class=\"ok\">" + f.nombre + "</span>"
@@ -820,10 +909,6 @@
         }
         return html;
     }
-    function vistaHost(h, densidad, otros) {
-        var d = densidad || 0;
-        return bloqueHost(filasHost(h), d) + (otros || []).map(function (o) { return bloqueHost(filasOtroHost(o), d); }).join("");
-    }
     var ETIQUETA_BLOQUE = { ok: "SALUDABLE", aviso: "ATENCIÓN", critico: "CRÍTICO", nodato: "SIN DATOS", info: "SALUDABLE" };
     function tituloBloque(titulo, nivel, etiqueta) {
         return "<h3>" + titulo + "</h3><span class=\"estado " + nivel + "\">● " + esc(etiqueta || ETIQUETA_BLOQUE[nivel]) + "</span>";
@@ -831,30 +916,6 @@
     function vacio(titulo, texto) {
         return { nivel: "nodato", vacio: true, cabecera: tituloBloque(titulo, "nodato"),
             cuerpo: function () { return "<p class=\"nota nodato\">" + texto + "</p>"; } };
-    }
-    // MIDGARD: sus discos y volúmenes, como en el panel Host de la V1
-    function vistaMidgard(r) {
-        var h = r.host || {};
-        if (!mimirOk(r) || (!(h.discos || []).length && !(h.fs || []).length)) return vacio("MIDGARD", "Sin datos de Thor");
-        var fresca = frescuraHost(h);
-        var nivel = peor(filasHost(h).map(function (f) { return f.nivel; }).concat(fresca ? [fresca.nivel] : []));
-        return { nivel: nivel, vacio: false, cabecera: tituloBloque("MIDGARD", nivel, fresca && fresca.texto.toUpperCase()),
-            cuerpo: function (d) { return vistaHost(h, d); } };
-    }
-    // El segundo hueco es de nidavellir (ADR-0012); si hubiera más hosts con Thor, van debajo con su
-    // fila de cabecera, como en la V1.
-    var SEGUNDO_HOST = "nidavellir";
-    function vistaOtroHost(r) {
-        var otros = (r.hosts || []).slice();
-        if (!mimirOk(r) || !otros.length) return vacio(SEGUNDO_HOST.toUpperCase(), "Sin datos de Thor");
-        var i = otros.map(function (o) { return o.nombre; }).indexOf(SEGUNDO_HOST);
-        var titular = otros.splice(i < 0 ? 0 : i, 1)[0];
-        var filas = filasOtroHost(titular, true), e = estadoHost(titular);
-        var resto = otros.map(function (o) { return filasOtroHost(o); });
-        var nivel = peor([].concat.apply(filas, resto).map(function (f) { return f.nivel; }));
-        return { nivel: nivel, vacio: false,
-            cabecera: tituloBloque(esc(String(titular.nombre || "").toUpperCase()), nivel, e.nivel === "critico" ? e.texto : null),
-            cuerpo: function (d) { return bloqueHost(filas, d) + resto.map(function (f) { return bloqueHost(f, d); }).join(""); } };
     }
     // PROTECCIÓN DE DATOS: un respaldo por fila, y el hueco del historial de ejecuciones (HIG-234)
     function filasRespaldos(h) {
@@ -951,7 +1012,7 @@
             wan: vistaWans(r, h),
             incidentes: vistaIncidentes(r, h),
             eventos: vistaEventos(h),
-            hosts: [vistaMidgard(r), vistaOtroHost(r), vistaProteccion(r)],
+            hosts: [vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r)],
             servicios: { resumen: mimirOk(r) ? resumenServicios(servicios) : resumenServicios([]),
                 cuerpo: function (d) { return mimirOk(r) ? vistaServicios(servicios, d) : vistaServicios([], d); } }
         };
@@ -1025,6 +1086,15 @@
             pintarWans(vistaWans(r, h));
             pintarSiCambia($("incidentes"), vistaIncidentes(r, h));
             pintarSiCambia($("eventos"), vistaEventos(h));
+            pintarHosts([vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r)]);
+        }
+        function pintarHosts(hosts) {
+            ["host-1", "host-2", "proteccion"].forEach(function (id, i) {
+                var el = $(id), b = hosts[i];
+                bloque(el, "bloque host h" + (i + 1) + (id === "proteccion" ? "" : " ajusta"), b);
+                el.querySelector(".titulo-bloque").innerHTML = b.cabecera;
+                ajustar(el, b.cuerpo, DENSIDADES);
+            });
         }
         function pintar(r) {
             var v = vistaTodo(r, historiaVigente());
@@ -1034,12 +1104,7 @@
             pintarWans(v.wan);
             pintarSiCambia($("incidentes"), v.incidentes);
             pintarSiCambia($("eventos"), v.eventos);
-            ["host-1", "host-2", "proteccion"].forEach(function (id, i) {
-                var el = $(id), h = v.hosts[i];
-                bloque(el, "bloque host h" + (i + 1) + (id === "proteccion" ? "" : " ajusta"), h);
-                el.querySelector(".titulo-bloque").innerHTML = h.cabecera;
-                ajustar(el, h.cuerpo, DENSIDADES);
-            });
+            pintarHosts(v.hosts);
             var resumen = $("servicios-resumen");
             resumen.className = v.servicios.resumen.nivel;
             resumen.textContent = v.servicios.resumen.texto;
@@ -1060,7 +1125,7 @@
             pie.textContent = "·";
             pie.hidden = false;
             var limite = pie.getBoundingClientRect().top + 1;
-            var tapadas = Array.prototype.filter.call(caja.querySelectorAll(".fila, .servicio"), function (f) {
+            var tapadas = Array.prototype.filter.call(caja.querySelectorAll(".fila, .servicio, .vol, .pie-discos"), function (f) {
                 return f.getBoundingClientRect().bottom > limite;
             }).map(function (f) {
                 // La primera tapada empieza por encima del pie y asomaría cortada: se oculta sin mover
@@ -1160,9 +1225,9 @@
         estadoGeneral: estadoGeneral, estadoCabecera: estadoCabecera, estadoSinDatos: estadoSinDatos, lineaContadores: lineaContadores, frescuraResumen: frescuraResumen, estadoHost: estadoHost,
         vistaKpis: vistaKpis, tiraInternet: tiraInternet, tiraConectividad: tiraConectividad,
         tiraProteccion: tiraProteccion, tiraServicios: tiraServicios, fafnirHoy: fafnirHoy, vistaWan: vistaWan, vistaWans: vistaWans, tiraWan24h: tiraWan24h, latenciaWan: latenciaWan, vistaIncidentes: vistaIncidentes, vistaEventos: vistaEventos,
-        vistaHost: vistaHost, vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
+        vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
         filasRespaldos: filasRespaldos, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
-        vistaTodo: vistaTodo, detalleDisco: detalleDisco, vistaOcultas: vistaOcultas,
+        vistaTodo: vistaTodo, estadoSmart: estadoSmart, vistaOcultas: vistaOcultas,
         vistaBateria: vistaBateria, leerBateriaAndroid: leerBateriaAndroid, DENSIDADES: DENSIDADES,
         escala: escala, tramos: tramos, sparkline: sparkline, segmentos: segmentos, segBinario: segBinario,
         segFraccion: segFraccion, geometriaTira: geometriaTira, tira: tira, anchoUsado: anchoUsado, barraUso: barraUso

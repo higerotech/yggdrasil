@@ -213,16 +213,37 @@ svg.eventos-24h circle { fill: var(--c); }
 .fila.ok > b { color: var(--texto); }
 /* «En orden» parte entre elementos, nunca dentro: si así no cabe, ajustar() sube la densidad */
 .fila.agrupada > b { white-space: normal; line-height: 22px; }
-.fila > b:not(:last-child) { grid-column: 3; }
 .fila b small { font-size: 13px; }
-.fila.otro-host > span { color: var(--texto); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 .lista > span { display: inline-block; margin-right: 14px; white-space: nowrap; color: var(--c); }
 .lista small { margin-right: 4px; font-size: 13px; }
-progress.barra { grid-column: 2; grid-row: 1; -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 9px;
-    border: 0; border-radius: var(--radio-barra); background: var(--borde); overflow: hidden; }
-progress.barra::-webkit-progress-bar { background: var(--borde); }
-progress.barra::-webkit-progress-value { background: var(--c); border-radius: var(--radio-barra); }
-progress.barra::-moz-progress-bar { background: var(--c); }
+
+/* Tarjetas de host (HIG-241): cuerpo de 566 × 183. MIDGARD: discos 62 + SMART 18 + volúmenes 6 + 3 × 28 = 170.
+   NIDAVELLIR: cifras 56 + CPU de 24 h 42 + volúmenes 6 + 2 × 28 + pie 22 = 182. */
+.discos { display: flex; gap: 24px; height: 62px; }
+.disco { flex: 1 1 0; min-width: 0; }
+.host .disco > small:first-child { font-size: 15px; line-height: 18px; letter-spacing: 0; text-transform: none;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.host .disco.aviso > small:first-child, .host .disco.critico > small:first-child { color: var(--c); font-weight: 600; }
+.smart-discos { margin: 0; height: 18px; font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.smart-discos > span { margin-right: 18px; color: var(--c); }
+.disco .lectura { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.host .col .valor { margin-top: 2px; }
+.cifras { display: flex; height: 56px; }
+.cifras .col { flex: 1 1 0; min-width: 0; }
+.cifras .col.aviso .valor, .cifras .col.critico .valor, .cifras .col.nodato .valor, .disco.nodato .valor { color: var(--c); }
+.cpu-24h { margin-top: 4px; }
+.cpu-24h .hist { height: 22px; }
+.cpu-24h .eje { margin-top: 2px; }
+.volumenes { margin-top: 6px; }
+.vol { display: grid; grid-template-columns: 56px 270px 96px 102px; column-gap: 14px; align-items: center; height: 28px; }
+.vol > span { font-size: 15px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vol > b { font-size: 16px; font-weight: 600; color: var(--texto); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+.vol > b small { font-size: 12px; font-weight: 400; color: var(--texto-2); }
+.vol.aviso > b, .vol.critico > b, .vol.critico > span { color: var(--c); }
+.vol .nm { font-size: 14px; font-weight: 600; color: var(--c); white-space: nowrap; }
+.pie-discos { margin: 4px 0 0; font-size: 14px; line-height: 18px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pie-discos > span { margin-right: 18px; }
+.pie-discos .aviso, .pie-discos .critico { color: var(--c); font-weight: 600; }
 .host .hist-bloque { margin-top: 12px; }
 .host .hist-bloque .hist.tira { height: 20px; margin-top: 6px; }
 /* Pie de un bloque cuando ni la densidad más alta cabe: tapa la última línea y dice qué falta */

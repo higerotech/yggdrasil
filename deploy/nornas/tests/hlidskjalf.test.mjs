@@ -1070,30 +1070,95 @@ test("tablero: con la historia de la maqueta, las cuatro tiras de la fila de KPI
     assert.match(kpis[2].html, /sub">1 respaldo atrasado</);
 });
 
-test("tablero: los bloques de 03 y su esqueleto cuando falta Thor", () => {
+// Tarjetas de host (HIG-241): un disco o un volumen de la historia de 24 h de la maqueta
+const H24 = fixtureHistoria("maqueta");
+const serie24 = (bloque, host, clave, valor) => H24.niveles["24h"].bloques[bloque].series
+    .find((x) => x.host === host && (!clave || x[clave] === valor)).valores;
+const verde = (html) => /class="[^"]*\bok\b/.test(html);
+
+test("tablero: sin datos, las tarjetas de host salen en esqueleto, con «—» y nunca en verde (HIG-241)", () => {
     const sinMimir = { ...base, fuentes: { mimir: false, gjallarhorn: true } };
-    for (const v of [tablero.vistaMidgard(sinMimir), tablero.vistaOtroHost(sinMimir), tablero.vistaProteccion(sinMimir)]) {
+    for (const v of [tablero.vistaMidgard(sinMimir, H24), tablero.vistaOtroHost(sinMimir, H24), tablero.vistaMidgard({ ...base, host: {} }, H24),
+        tablero.vistaOtroHost({ ...base, hosts: [] }, H24)]) {
         assert.equal(v.nivel, "nodato");
         assert.ok(v.vacio);
         assert.match(v.cabecera, /estado nodato">● SIN DATOS</);
-        assert.match(v.cuerpo(0), /Sin datos de Thor/);
+        const html = v.cuerpo(0);
+        assert.ok(!verde(html), "nada en verde");
+        assert.ok(!/<polyline/.test(html), "sin el dato actual, tampoco la historia");
+        assert.match(html, /svg class="spark vacio"/);
+        assert.ok(!/\d+ %|°C/.test(html), "ninguna cifra");
     }
-    assert.match(tablero.vistaOtroHost({ ...base, hosts: [] }).cabecera, /<h3>NIDAVELLIR<\/h3>/, "el hueco de nidavellir, aunque el resumen no lo traiga");
+    // El esqueleto enseña lo que se espera ver (inventario de Mimir del 2026-12-07)
+    const m = tablero.vistaMidgard(sinMimir, H24);
+    assert.match(m.cabecera, /<h3>MIDGARD<\/h3>/);
+    const mh = m.cuerpo(0);
+    assert.deepEqual([...mh.matchAll(/col disco nodato"><small>([^<]+)</g)].map((x) => x[1]), ["HDD sda", "SSD sdb"]);
+    assert.deepEqual([...mh.matchAll(/vol nodato"><span>([^<]+)<\/span><svg class="uso nodato"[^]*?<b>—<\/b>/g)].map((x) => x[1]), ["Raíz", "NAS", "SSD"]);
+    assert.equal((mh.match(/class="valor">—</g) || []).length, 2, "la temperatura de cada disco, «—»");
+    const o = tablero.vistaOtroHost({ ...base, hosts: [] }, H24);
+    assert.match(o.cabecera, /<h3>NIDAVELLIR<\/h3>/, "el hueco de nidavellir, aunque el resumen no lo traiga");
+    const oh = o.cuerpo(0);
+    assert.deepEqual([...oh.matchAll(/<small>([^<]+)<\/small><span class="valor">—</g)].map((x) => x[1]), ["Uptime", "CPU", "Servicios"]);
+    assert.deepEqual([...oh.matchAll(/vol nodato"><span>([^<]+)</g)].map((x) => x[1]), ["Raíz", "Medios"]);
+    assert.ok(!/pie-discos/.test(oh), "sin discos que nombrar");
+});
 
-    const midgard = tablero.vistaMidgard({ ...base, host: { thor_hace_s: 720, discos: [{ disco: "sda", lectura_ok: 1, salud: 1, pendientes: 16, rotacional: 1 }] } });
-    assert.equal(midgard.nivel, "aviso");
-    assert.match(midgard.cabecera, /<h3>MIDGARD<\/h3><span class="estado aviso">● DATOS DE HACE 12 MIN</, "la frescura de Thor, en la etiqueta");
-    assert.match(midgard.cuerpo(0), /fila aviso"><span>HDD sda<\/span><b>16 pendientes/);
+test("tablero: MIDGARD, la temperatura de cada disco y el uso de cada volumen, con su historia de 24 h (HIG-241)", () => {
+    const host = { thor_hace_s: 30,
+        discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1, pendientes: 16, incorregibles: 16, temperatura_c: 33.2 },
+            { disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 42 }],
+        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 84 }, { punto: "/mnt/nas", montado: 1, tamano_bytes: 100, libre_bytes: 2 },
+            { punto: "/srv/ssd", montado: 0 }] };
+    const v = tablero.vistaMidgard({ ...base, host }, H24);
+    assert.equal(v.nivel, "critico");
+    assert.equal(v.vacio, false);
+    assert.match(v.cabecera, /<h3>MIDGARD<\/h3><span class="estado critico">● CRÍTICO</);
+    const html = v.cuerpo(0);
+    // Dos discos: 271 px por columna, 130 para el valor y 141 para su línea de 24 h, con 10 °C de eje mínimo
+    const tSda = tablero.sparkline(serie24("disco_temperatura_c", "midgard", "disco", "sda"), { ancho: 141, alto: 28, rango: 10, nivel: "aviso" });
+    assert.ok(html.includes(`<div class="col disco aviso"><small>HDD sda</small><div class="lectura"><span class="valor">33 °C</span>${tSda}</div></div>`));
+    assert.match(html, /<div class="col disco ok"><small>SSD sdb<\/small><div class="lectura"><span class="valor">42 °C<\/span><svg class="spark ok"/);
+    assert.match(html, /<p class="smart-discos"><span class="aviso">HDD sda: 16 pendientes · 16 incorregibles<\/span><\/p>/, "SMART, en su línea");
+    // Cada volumen: barra de 270 px, «% usado» y su línea de 24 h con 10 puntos de eje mínimo
+    const uRaiz = tablero.sparkline(serie24("fs_uso", "midgard", "punto", "/"), { ancho: 102, alto: 22, rango: 0.1, nivel: "ok" });
+    assert.ok(html.includes(`<div class="vol ok"><span>Raíz</span>${tablero.barraUso(0.16, "ok", { ancho: 270 })}<b>16 %<small> usado</small></b>${uRaiz}</div>`));
+    assert.match(html, /<div class="vol critico"><span>NAS<\/span><svg class="uso critico" width="270"[^]*?width="264.6"[^]*?<b>98 %<small> usado<\/small><\/b><svg class="spark critico"/);
+    assert.match(html, /<div class="vol critico"><span>SSD<\/span><svg class="uso nodato"[^]*?<b>—<\/b><span class="nm">no montado<\/span><\/div>/);
+    assert.ok(!/libre/.test(html), "el uso es «% usado», como la barra");
 
-    const h = { nombre: "nidavellir", up: 1, thor_hace_s: 20, arranque_hace_s: 7 * 3600, cpu_temperatura_c: 41,
-        servicios: [{ tipo: "contenedor", nombre: "yggdrasil-gna", ok: 1 }] };
-    const otro = tablero.vistaOtroHost({ ...base, hosts: [{ nombre: "zeta", up: 0 }, h] });
-    assert.match(otro.cabecera, /<h3>NIDAVELLIR<\/h3>/, "nidavellir es el titular aunque no venga primero");
-    assert.match(otro.cuerpo(0), /^<div class="fila ok"><span>Estado<\/span><b>encendido 7 h · CPU 41 °C<\/b><\/div>/, "su cabecera es la fila «Estado»");
-    assert.match(otro.cuerpo(0), /fila critico otro-host"><span>Zeta<\/span><b>NO RESPONDE/, "los demás hosts, debajo con su cabecera");
-    assert.equal(otro.nivel, "critico");
-    const mudo = tablero.vistaOtroHost({ ...base, hosts: [{ ...h, up: 0 }] });
-    assert.match(mudo.cabecera, /estado critico">● NO RESPONDE</);
+    // Sin historia: las mismas cifras, y las líneas de «sin historia»
+    const sinH = tablero.vistaMidgard({ ...base, host }, null).cuerpo(0);
+    assert.match(sinH, /valor">33 °C</);
+    assert.ok(!/<polyline/.test(sinH));
+    // Un disco que la historia no trae, sin línea; los demás, con la suya
+    const otro = tablero.vistaMidgard({ ...base, host: { ...host, discos: [{ ...host.discos[1], disco: "sdz" }] } }, H24).cuerpo(0);
+    assert.match(otro, /SSD sdz<\/small><div class="lectura"><span class="valor">42 °C<\/span><svg class="spark vacio"/);
+    // Un disco sin lectura de Thor (sin `lectura_ok`): «—» y en gris
+    assert.match(tablero.vistaMidgard({ ...base, host: { ...host, discos: [{ disco: "sda", rotacional: 1 }] } }, H24).cuerpo(0),
+        /col disco nodato"><small>HDD sda<\/small><div class="lectura"><span class="valor">—</);
+});
+
+test("tablero: el SSD con errores del enlace se ve en su color y en la línea de SMART; los respaldos no son de MIDGARD", () => {
+    const html = tablero.vistaMidgard({ ...base, host: {
+        thor_hace_s: 30,
+        discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1 }, { disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, errores_kernel: 5 }],
+        fs: [{ punto: "/srv/rapido", montado: 0 }],
+    } }, null).cuerpo(0);
+    assert.match(html, /col disco ok"><small>HDD sda</);
+    assert.match(html, /col disco critico"><small>SSD sdb</);
+    assert.match(html, /<p class="smart-discos"><span class="critico">SSD sdb: 5 errores del enlace<\/span><\/p>/, "solo el disco que no está sano");
+    assert.match(html, /vol critico"><span>SSD<\/span>[^]*no montado/);
+    assert.ok(!/Respaldo/.test(html), "los respaldos están en PROTECCIÓN DE DATOS");
+});
+
+test("tablero: lo que dice SMART de un disco solo nombra los contadores que no están a cero", () => {
+    assert.equal(tablero.estadoSmart({ lectura_ok: 1, salud: 1, pendientes: null, incorregibles: 0, reasignados: 0, temperatura_c: 43 }), "", "sano: nada");
+    assert.equal(tablero.estadoSmart({ lectura_ok: 1, salud: 1, pendientes: 16, incorregibles: 16, reasignados: 0, temperatura_c: 35 }),
+        "16 pendientes · 16 incorregibles");
+    assert.equal(tablero.estadoSmart({ lectura_ok: 1, salud: 0, errores_kernel: 42, reasignados: 3 }), "42 errores del enlace · SMART FALLA · 3 reasignados");
+    assert.equal(tablero.estadoSmart({ lectura_ok: 1, salud: 1, errores_kernel: 1, pendientes: 1 }), "1 error del enlace · 1 pendiente");
+    assert.equal(tablero.estadoSmart({ lectura_ok: 0, salud: 0 }), "sin lectura SMART");
 });
 
 test("tablero: protección de datos, un respaldo por fila con su antigüedad", () => {
@@ -1128,39 +1193,94 @@ test("tablero: otro host, del que no responde al que está bien", () => {
         { nivel: "critico", texto: "1 servicio caído" }, "sus servicios cuentan como los de midgard");
 });
 
-test("tablero: otro host es un bloque en el panel de midgard, con su cabecera y su detalle", () => {
+test("tablero: NIDAVELLIR, encendido, CPU y servicios, la CPU de 24 h, sus volúmenes y sus discos (HIG-241)", () => {
     const h = {
         nombre: "nidavellir", up: 1, thor_hace_s: 20, arranque_hace_s: 7 * 3600, cpu_temperatura_c: 41,
         discos: [{ disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 46 },
             { disco: "sdc", lectura_ok: 1, salud: 1, rotacional: 1, pendientes: 1, temperatura_c: 41 }],
-        fs: [{ punto: "/srv/medios/wd", montado: 1, tamano_bytes: 1e12, libre_bytes: 7.5e11 }, { punto: "/mnt/nas/media", montado: 0 }],
+        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }, { punto: "/srv/medios/wd", montado: 1, tamano_bytes: 1e12, libre_bytes: 2.5e11 },
+            { punto: "/mnt/nas/media", montado: 0 }],
         servicios: [{ tipo: "unidad", nombre: "docker.service", ok: 1 }, { tipo: "unidad", nombre: "cd-receiver.service", ok: 0 }],
     };
-    const midgard = { discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1 }] };
-    const html = tablero.vistaHost(midgard, 0, [h]);
-    assert.ok(html.indexOf("HDD sda") < html.indexOf("Nidavellir"), "midgard primero");
-    assert.match(html, /<div class="fila ok otro-host"><span>Nidavellir<\/span><b>encendido 7 h · CPU 41 °C<\/b><\/div>/);
-    assert.match(html, /<div class="fila ok"><span>SSD sdb<\/span><b>SMART sano · 46 °C<\/b><\/div>/);
-    assert.match(html, /<div class="fila aviso"><span>HDD sdc<\/span><b>1 pendientes · 41 °C<\/b><\/div>/);
-    assert.match(html, /<div class="fila critico"><span>NAS<\/span><b>NO MONTADO<\/b><\/div>/);
-    assert.match(html, /<span>Medios<\/span><b>75,0 % libre/);
-    assert.match(html, /<div class="fila critico"><span>Caído<\/span><b>cd-receiver<\/b><\/div>/);
-    assert.match(html, /<div class="fila ok"><span>Servicios<\/span><b>1 en orden<\/b><\/div>/);
-    assert.equal(tablero.vistaHost(midgard, 0), tablero.vistaHost(midgard, 0, []), "sin otros hosts, el panel de siempre");
+    const v = tablero.vistaOtroHost({ ...base, hosts: [{ nombre: "zeta", up: 0 }, h] }, H24);
+    assert.match(v.cabecera, /<h3>NIDAVELLIR<\/h3><span class="estado critico">● CRÍTICO</, "nidavellir es el titular aunque no venga primero");
+    assert.equal(v.nivel, "critico");
+    const html = v.cuerpo(0);
+    assert.match(html, /^<div class="cifras"><div class="col c1 "><small>Uptime<\/small><span class="valor">7 h<\/span><\/div>/);
+    assert.match(html, /<div class="col c2 "><small>CPU<\/small><span class="valor">41 °C<\/span><\/div>/);
+    assert.match(html, /<div class="col c3 critico"><small>Servicios<\/small><span class="valor">1 \/ 2<\/span><\/div><\/div>/);
+    const cpu = tablero.sparkline(serie24("cpu_temperatura_c", "nidavellir"), { ancho: 566, alto: 26, rango: 10, nivel: "ok" });
+    assert.ok(html.includes(`<div class="cpu-24h"><div class="hist">${cpu}</div>`), "la CPU de nidavellir, no la de midgard");
+    assert.match(html, /<span>Temperatura CPU · 24 h<\/span><span>Ahora<\/span>/);
+    assert.match(html, /<div class="vol ok"><span>Raíz<\/span>[^]*?<b>38 %<small> usado<\/small><\/b><svg class="spark ok"[^>]*><polyline/);
+    assert.match(html, /<div class="vol ok"><span>Medios<\/span>[^]*?<b>75 %<small> usado<\/small><\/b><svg class="spark vacio"/, "la maqueta no trae /srv/medios/wd");
+    assert.match(html, /<div class="vol critico"><span>NAS<\/span>[^]*?no montado/);
+    assert.ok(html.endsWith("<p class=\"pie-discos\"><span class=\"ok\">SSD sdb 46 °C</span><span class=\"aviso\">HDD sdc 41 °C · 1 pendiente</span>" +
+        "<span class=\"critico\">Zeta: NO RESPONDE</span></p>"), "los discos y, si hay más hosts, su estado");
 
-    // Apretado, cada host agrupa lo suyo y la cabecera sigue diciendo de quién son las filas
-    const denso = tablero.vistaHost(midgard, 1, [h]);
-    assert.match(denso, /fila ok otro-host"><span>Nidavellir/);
-    assert.equal((denso.match(/En orden/g) || []).length, 2, "un «En orden» por host");
-    assert.ok(denso.indexOf("HDD sdc") > denso.indexOf("Nidavellir"), "el aviso de nidavellir, en su bloque");
+    // Recién arrancado, en ámbar; con la CPU caliente, la cifra y su línea en ámbar
+    const sano = { ...h, discos: [h.discos[0]], fs: [h.fs[0]], servicios: [h.servicios[0]] };
+    assert.equal(tablero.vistaOtroHost({ ...base, hosts: [sano] }, H24).nivel, "ok");
+    assert.match(tablero.vistaOtroHost({ ...base, hosts: [sano] }, H24).cabecera, /estado ok">● SALUDABLE</);
+    assert.match(tablero.vistaOtroHost({ ...base, hosts: [{ ...sano, arranque_hace_s: 240 }] }, H24).cuerpo(0), /col c1 aviso"><small>Uptime<\/small><span class="valor">4 min</);
+    const calor = tablero.vistaOtroHost({ ...base, hosts: [{ ...sano, cpu_temperatura_c: 85 }] }, H24);
+    assert.equal(calor.nivel, "aviso");
+    assert.match(calor.cuerpo(0), /col c2 aviso"><small>CPU<\/small><span class="valor">85 °C</);
+    assert.match(calor.cuerpo(0), /cpu-24h"><div class="hist"><svg class="spark aviso"/);
+    assert.match(tablero.vistaOtroHost({ ...base, hosts: [{ ...sano, nombre: "<b>x" }] }, H24).cabecera, /<h3>&lt;B&gt;X<\/h3>/, "el nombre se escapa");
+});
 
-    const calor = tablero.vistaHost(midgard, 0, [{ ...h, cpu_temperatura_c: 85 }]);
-    assert.match(calor, /fila aviso otro-host"><span>Nidavellir<\/span><b>encendido 7 h · CPU 85 °C/, "la CPU caliente tiñe la otro-host");
+test("tablero: un host que no responde enseña la forma de su tarjeta, sin datos viejos (HIG-241)", () => {
+    const h = { nombre: "nidavellir", up: 1, thor_hace_s: 20, arranque_hace_s: 7 * 3600, cpu_temperatura_c: 41,
+        discos: [{ disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 46 }],
+        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }], servicios: [{ tipo: "unidad", nombre: "docker.service", ok: 1 }] };
+    for (const [mudo, etiqueta] of [[{ ...h, up: 0 }, "NO RESPONDE"], [{ ...h, thor_hace_s: null }, "SIN DATOS"]]) {
+        const v = tablero.vistaOtroHost({ ...base, hosts: [mudo] }, H24);
+        assert.equal(v.nivel, "critico");
+        assert.match(v.cabecera, new RegExp(`<h3>NIDAVELLIR</h3><span class="estado critico">● ${etiqueta}<`));
+        const html = v.cuerpo(0);
+        assert.ok(!/41|7 h|46|38 %|sdb|<polyline/.test(html), `${etiqueta}: ni cifras ni historia viejas`);
+        assert.ok(!verde(html));
+        assert.match(html, /vol nodato"><span>Raíz<\/span>/, "sus volúmenes, con «—»");
+    }
+    // Sin sus volúmenes en el resumen, los que se esperan
+    assert.deepEqual([...tablero.vistaOtroHost({ ...base, hosts: [{ nombre: "nidavellir", up: 0 }] }, H24).cuerpo(0)
+        .matchAll(/vol nodato"><span>([^<]+)</g)].map((x) => x[1]), ["Raíz", "Medios"]);
+});
 
-    const mudo = tablero.vistaHost(midgard, 0, [{ ...h, up: 0 }]);
-    assert.match(mudo, /<div class="fila critico otro-host"><span>Nidavellir<\/span><b>NO RESPONDE<\/b><\/div>/);
-    assert.ok(!/CPU|sdb|Medios|Servicios/.test(mudo), "sin respuesta no enseña datos viejos");
-    assert.match(tablero.vistaHost(midgard, 0, [{ ...h, nombre: "<b>x" }]), /otro-host"><span>&lt;b&gt;x<\/span>/, "el nombre se escapa");
+test("tablero: PROTECCIÓN se aprieta empezando por lo que está bien; las tarjetas de host no cambian con la densidad", () => {
+    const p = tablero.vistaProteccion({ ...base, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }] } });
+    const nombres = (html) => [...html.matchAll(/fila (\w+)(?: agrupada)?"><span>([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
+    assert.deepEqual(nombres(p.cuerpo(0)), ["ok:Yggdrasil", "aviso:Bifröst"], "densidad 0: todas, en su orden");
+    assert.deepEqual(nombres(p.cuerpo(1)), ["aviso:Bifröst", "ok:En orden"], "densidad 1: los avisos primero");
+    assert.match(p.cuerpo(1), /<span class="ok"><small>Yggdrasil<\/small>5 h<\/span>/);
+    assert.match(p.cuerpo(2), /En orden<\/span><b><span class="lista"><span class="ok">Yggdrasil<\/span><\/span>/, "densidad 2: solo nombres");
+    for (let d = 0; d < tablero.DENSIDADES; d++) assert.match(p.cuerpo(d), /fila aviso"><span>Bifröst<\/span><b>último correcto hace 30 h/);
+
+    const r = { ...base, host: { thor_hace_s: 30, discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1, temperatura_c: 33 }],
+        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 84 }] },
+    hosts: [{ nombre: "nidavellir", up: 1, thor_hace_s: 20, cpu_temperatura_c: 41, fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }] }] };
+    for (const v of [tablero.vistaMidgard(r, H24), tablero.vistaOtroHost(r, H24)]) {
+        for (let d = 1; d < tablero.DENSIDADES; d++) assert.equal(v.cuerpo(d), v.cuerpo(0), "un sitio fijo para cada cosa");
+    }
+    // Las columnas de un volumen en el CSS son las de la barra y la línea que dibuja el tablero
+    const css = leer("../hlidskjalf/tablero.css");
+    assert.match(css, /\.vol \{ display: grid; grid-template-columns: 56px 270px 96px 102px;/);
+    const vol = tablero.vistaMidgard(r, H24).cuerpo(0);
+    assert.match(vol, /<svg class="uso ok" width="270"[^]*<svg class="spark ok" width="102" height="22"/);
+});
+
+test("tablero: la frescura de Thor va en la etiqueta de MIDGARD, no en una fila", () => {
+    assert.equal(tablero.frescuraHost({ thor_hace_s: 30 }), null);
+    assert.deepEqual(tablero.frescuraHost({ thor_hace_s: 720 }), { nivel: "aviso", texto: "datos de hace 12 min" });
+    assert.deepEqual(tablero.frescuraHost({}), { nivel: "nodato", texto: "sin datos de Thor" });
+    const v = tablero.vistaMidgard({ ...base, host: { thor_hace_s: 720, discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1, temperatura_c: 33 }],
+        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 84 }] } }, null);
+    assert.equal(v.nivel, "aviso");
+    assert.match(v.cabecera, /<h3>MIDGARD<\/h3><span class="estado aviso">● DATOS DE HACE 12 MIN</);
+    assert.ok(!/Thor|hace/.test(v.cuerpo(0)), "ya no es una fila");
+    // Las tarjetas de host se repintan cuando llega la historia, no solo con el resumen
+    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHistoria\(r, h\) \{[^}]*pintarHosts\(\[vistaMidgard\(r, h\), vistaOtroHost\(r, h\)/);
 });
 
 test("tablero: niveles de WAN, NAS, disco y respaldo", () => {
@@ -1179,57 +1299,6 @@ test("tablero: niveles de WAN, NAS, disco y respaldo", () => {
     assert.equal(tablero.nivelDisco({ lectura_ok: 1, salud: 1, errores_kernel: 0 }), "ok");
     assert.equal(tablero.nivelRespaldo({ hace_h: 30 }), "aviso");
     assert.equal(tablero.nivelRespaldo({ hace_h: 5 }), "ok");
-});
-
-test("tablero: el SSD con errores del enlace, y los respaldos fuera de MIDGARD", () => {
-    const html = tablero.vistaHost({
-        thor_hace_s: 30,
-        discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1 }, { disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, errores_kernel: 5 }],
-        fs: [{ punto: "/srv/rapido", montado: 0 }],
-    });
-    assert.match(html, /fila ok"><span>HDD sda</);
-    assert.match(html, /fila critico"><span>SSD sdb<\/span><b>5 errores del enlace en 15 min</);
-    assert.match(html, /fila critico"><span>SSD<\/span><b>NO MONTADO/);
-    assert.ok(!/Respaldo/.test(html), "los respaldos ya no son una fila de Host");
-});
-
-test("tablero: el detalle del disco solo nombra los contadores que no están a cero", () => {
-    assert.equal(tablero.detalleDisco({ lectura_ok: 1, salud: 1, pendientes: null, incorregibles: 0, reasignados: 0, temperatura_c: 43 }), "SMART sano · 43 °C");
-    assert.equal(tablero.detalleDisco({ lectura_ok: 1, salud: 1, pendientes: 16, incorregibles: 16, reasignados: 0, temperatura_c: 35 }),
-        "16 pendientes · 16 incorregibles · 35 °C");
-    assert.equal(tablero.detalleDisco({ lectura_ok: 1, salud: 0, errores_kernel: 42, reasignados: 3 }),
-        "42 errores del enlace en 15 min · SMART FALLA · 3 reasignados");
-    assert.equal(tablero.detalleDisco({ lectura_ok: 0 }), "sin lectura SMART");
-});
-
-test("tablero: Host se aprieta empezando por lo que está bien y nunca esconde un aviso", () => {
-    const h = {
-        thor_hace_s: 30,
-        discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1, pendientes: 16, temperatura_c: 35 },
-            { disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 43 }],
-        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 86 }, { punto: "/mnt/nas/respaldos", montado: 1, tamano_bytes: 100, libre_bytes: 2 }],
-    };
-    const nombres = (html) => [...html.matchAll(/fila (\w+)(?: agrupada)?"><span>([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
-    assert.deepEqual(nombres(tablero.vistaHost(h, 0)), ["aviso:HDD sda", "ok:SSD sdb", "ok:Raíz", "critico:NAS"], "densidad 0: todas, en su orden");
-    const d1 = tablero.vistaHost(h, 1);
-    assert.deepEqual(nombres(d1), ["aviso:HDD sda", "critico:NAS", "ok:En orden"], "densidad 1: los avisos primero");
-    assert.match(d1, /class="fila ok agrupada"><span>En orden/, "«En orden» parte en líneas entre elementos, no se corta a lo ancho");
-    assert.match(d1, /<span class="ok"><small>SSD sdb<\/small>43 °C<\/span><span class="ok"><small>Raíz<\/small>86 % libre<\/span>/);
-    const d2 = tablero.vistaHost(h, 2);
-    assert.match(d2, /En orden<\/span><b><span class="lista"><span class="ok">SSD sdb<\/span><span class="ok">Raíz<\/span><\/span>/, "densidad 2: solo nombres");
-    for (let d = 0; d < tablero.DENSIDADES; d++) {
-        const html = tablero.vistaHost(h, d);
-        assert.match(html, /fila critico"><span>NAS<\/span><b>2,0 % libre/, `el NAS en rojo y con su cifra en la densidad ${d}`);
-        assert.match(html, /fila aviso"><span>HDD sda<\/span><b>16 pendientes/, `el HDD con su detalle en la densidad ${d}`);
-    }
-    assert.ok(!/En orden/.test(tablero.vistaHost({ discos: [{ disco: "sda", lectura_ok: 0 }] }, 2)), "sin nada sano no hay fila «En orden»");
-});
-
-test("tablero: la frescura de Thor va en el título de Host", () => {
-    assert.equal(tablero.frescuraHost({ thor_hace_s: 30 }), null);
-    assert.deepEqual(tablero.frescuraHost({ thor_hace_s: 720 }), { nivel: "aviso", texto: "datos de hace 12 min" });
-    assert.deepEqual(tablero.frescuraHost({}), { nivel: "nodato", texto: "sin datos de Thor" });
-    assert.ok(!/Thor/.test(tablero.vistaHost({ thor_hace_s: 720, discos: [] }, 0)), "ya no es una fila");
 });
 
 test("tablero: el pie de un bloque nombra lo que no cabe, con el color del peor", () => {
