@@ -354,7 +354,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     tres tarjetas de 03 tienen un sitio fijo para cada cosa.
   - **Vista previa:** escenarios `proteccion-sana`, `-insuficiente`, `-respaldo-viejo` y `-respaldo-fallido`, cada
     uno con su historia, que cumplen los esquemas.
-  - **Pruebas:** 3 nuevas, que sustituyen a las 2 de las filas, verificadas con doce mutaciones. Hay 103 de 103.
+  - **Pruebas:** 3 nuevas, que sustituyen a las 2 de las filas, verificadas con once mutaciones. Hay 103 de 103.
 
 
 ### Cambiado
