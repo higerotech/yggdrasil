@@ -157,12 +157,14 @@ groups:
 
       # El último intento falló (HIG-234): sigue activa hasta el siguiente intento correcto, normalmente
       # la noche siguiente. El aviso inmediato por ntfy es el OnFailure del respaldo; esta alerta lo lleva
-      # al tablero como incidente sin esperar las 30 h de RespaldoAtrasado.
+      # al tablero como incidente sin esperar las 30 h de RespaldoAtrasado. `push: "no"`: Nornas no la
+      # manda a ntfy, que ya avisa el OnFailure (sin eso llegaban dos avisos por fallo).
       - alert: RespaldoFallido
         expr: yggdrasil_respaldo_resultado == 0
         labels:
           severity: warning
           servicio: thor
+          push: "no"
         annotations:
           resumen: "Falló el último intento del respaldo {{ $labels.respaldo }}{{ with $labels.host }} en {{ . }}{{ end }}"
           descripcion: >-

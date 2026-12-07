@@ -122,6 +122,19 @@ test("alertas de Thor sin WAN (disco, NAS): aviso y resolucion", () => {
     assert.equal(pushes(t.ejecutar(webhook(alerta("DiscoEmpeora", "resolved"))))[0].topic, "Heimdall: DiscoEmpeora resuelta");
 });
 
+test("push: \"no\": una alerta sin WAN que ya avisa otro camino no manda push ni al resolverse", () => {
+    const t = nodo("traducir.js");
+    const r = (estado) => { const a = alerta("RespaldoFallido", estado); a.labels.push = "no"; return a; };
+    assert.equal(pushes(t.ejecutar(webhook(r("firing")))).length, 0);
+    assert.equal(pushes(t.ejecutar(webhook(r("resolved")))).length, 0);
+    // la etiqueta no toca a las demás del mismo lote
+    assert.equal(pushes(t.ejecutar(webhook(r("firing"), alerta("DiscoEmpeora", "firing")))).length, 1);
+    // ni a las de WAN: su estado MQTT sigue saliendo
+    const w = alerta("WanCaida", "firing", { wan: "wan1", severity: "critical" });
+    w.labels.push = "no";
+    assert.ok(t.ejecutar(webhook(w))[0].some(m => m.topic === "midgard/wan/wan1/estado" && m.payload === "caido"));
+});
+
 test("recordatorio: un push con su descripción al empezar, nada al acabar el día", () => {
     const t = nodo("traducir.js");
     const r = (estado) => {

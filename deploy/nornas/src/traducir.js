@@ -53,6 +53,7 @@ for (const a of alertas) {
         continue;
     }
     if (!wan) {                                   // p. ej. SondaCaida o las de Bragi: aviso y resolución
+        if (l.push === "no") continue;            // ya avisa otro camino (RespaldoFallido: el OnFailure del host)
         if (nueva) aviso(`Heimdall: ${nombre}`, an.resumen || "", prio, ["warning"]);
         if (resuelta) aviso(`Heimdall: ${nombre} resuelta`, an.resumen || "", 2, ["white_check_mark"]);
         continue;

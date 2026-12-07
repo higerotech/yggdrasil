@@ -253,7 +253,7 @@ tests:
       - eval_time: 12m
         alertname: RespaldoFallido
         exp_alerts:
-          - exp_labels: {severity: warning, servicio: thor, respaldo: yggdrasil, job: thor, instance: "thor:9471"}
+          - exp_labels: {severity: warning, servicio: thor, push: "no", respaldo: yggdrasil, job: thor, instance: "thor:9471"}
             exp_annotations:
               resumen: "Falló el último intento del respaldo yggdrasil"
               descripcion: >-
@@ -272,7 +272,7 @@ tests:
       - eval_time: 2m
         alertname: RespaldoFallido
         exp_alerts:
-          - exp_labels: {severity: warning, servicio: thor, respaldo: bifrost, host: nidavellir, job: thor, instance: "192.0.2.2:9471"}
+          - exp_labels: {severity: warning, servicio: thor, push: "no", respaldo: bifrost, host: nidavellir, job: thor, instance: "192.0.2.2:9471"}
             exp_annotations:
               resumen: "Falló el último intento del respaldo bifrost en nidavellir"
               descripcion: >-
