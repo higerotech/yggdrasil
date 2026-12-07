@@ -1035,6 +1035,29 @@ test("tablero: protección de datos; la cifra es lo que está bajo política en 
     assert.deepEqual(tablero.tiraProteccion(h).slice(0, 6), ["nodato", "ok", "ok", "aviso", "critico", "critico"]);
 });
 
+test("tablero: cada tarjeta de KPI en todos sus estados; las tiras tienen los cuatro (HIG-238)", () => {
+    const r = resumenKpi, nivel = (resumen, i, h = null) => tablero.vistaKpis(resumen, h)[i].nivel;
+    const sinMimir = { ...r, fuentes: { mimir: false, gjallarhorn: true } };
+    const sanas = [{ wan: "wan1", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 20 }, { wan: "wan2", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 30 }];
+    const fafnir = (bajo) => historia30d({ fafnir_bajo_politica_bytes: { series: [{ coleccion: "personal", valores: Array(31).fill(bajo) }] } });
+    const alDia = { ...r, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }] } };
+    const estados = {
+        // Internet no tiene ámbar: la maqueta pinta 99,88 % en verde; lo que falla está en su tira
+        internet: [nivel(r, 0), nivel({ ...r, hogar: { up: 0, disponibilidad_30d: 0.99 } }, 0), nivel(sinMimir, 0)],
+        conectividad: [nivel({ ...r, wan: sanas }, 1), nivel(r, 1), nivel({ ...r, wan: [{ wan: "wan1", up: 0 }, sanas[1]] }, 1), nivel(sinMimir, 1)],
+        // Protección no tiene rojo: los avisos de FAFNIR y de los respaldos son warning; el rojo está en su tira
+        proteccion: [nivel(alDia, 2, fafnir(0)), nivel(alDia, 2, fafnir(201087685650)), nivel(sinMimir, 2)],
+        // Servicios no tiene ámbar: uno caído es rojo
+        servicios: [nivel({ ...r, hosts: [] }, 3), nivel(r, 3), nivel(sinMimir, 3)],
+    };
+    assert.deepEqual(estados, {
+        internet: ["ok", "critico", "nodato"], conectividad: ["ok", "aviso", "critico", "nodato"],
+        proteccion: ["ok", "aviso", "nodato"], servicios: ["ok", "critico", "nodato"],
+    });
+    const malDia = historia30d({ servicios_host_ok: { series: [{ host: "midgard", valores: [1, 0.99, 0.5, null, ...Array(27).fill(1)] }] } });
+    assert.deepEqual(tablero.tiraServicios(malDia).slice(0, 4), ["ok", "aviso", "critico", "nodato"]);
+});
+
 test("tablero: con la historia de la maqueta, las cuatro tiras de la fila de KPI", () => {
     const h = fixtureHistoria("maqueta");
     const kpis = tablero.vistaKpis(resumenKpi, h);

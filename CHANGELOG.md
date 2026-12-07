@@ -274,7 +274,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Sin datos:** «—» y los 31 segmentos en gris, nunca verde.
   - **La vista previa** sirve también `/hlidskjalf/historia`: la de la maqueta, o la que diga el campo `_historia`
     del escenario. Con `null` responde 503, para ver las tiras en gris.
-  - **Pruebas:** 3 nuevas y la de los KPI reescrita, verificadas con mutaciones. Hay 90 de 90.
+  - **Pruebas:** 4 nuevas y la de los KPI reescrita, verificadas con mutaciones. Cubren todos los estados de cada
+    tarjeta y los cuatro de cada tira. Hay 91 de 91.
 
 
 ### Cambiado
