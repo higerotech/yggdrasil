@@ -240,6 +240,21 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     - en Thor, las tres familias y las entradas mal formadas;
     - en promtool, fallo y recuperación, y fallo en otro host;
     - en Nornas, la tira de la historia: 79 de 79.
+- **Gráficos compartidos de Hlidskjalf: sparkline, tira de segmentos y barra de uso en SVG** (HIG-237, hito 5).
+  Son funciones puras de `tablero.js`, sin dependencias, que las secciones del hito 5 usarán con los datos de
+  `/hlidskjalf/historia`.
+  - **Sparkline:** línea de 2 px sin ejes, con una sola escala. Opcionalmente, el eje empieza en 0 y tiene una
+    amplitud mínima, para que el ruido no llene el alto. Un hueco corta la línea y un punto suelto se ve como punto.
+    Sin ningún dato sale la línea discontinua de «sin historia», nunca una línea plana que parezca un cero.
+  - **Tira de segmentos:** un segmento por posición, separados 2 px y llenando el ancho exacto. Cada segmento es ok,
+    aviso, crítico o sin dato, y el sin dato es un hueco del color del borde, nunca verde.
+  - **Barra de uso:** 9 px, recortada a 0–100 %, con el porcentaje en texto fuera de la barra. Sin dato, solo la
+    pista.
+  - **Color por clase:** la CSP no admite atributos `style`, así que el color lo ponen clases de `tablero.css`, que
+    gana los tokens `--seg-*` y `--trazo` del sistema visual.
+  - **Pruebas:** 7 nuevas, de escala, tramos, segmentación, geometría de la tira, barra de uso y tokens del CSS, con
+    huecos, valor único y todo cero. Verificadas con mutaciones: interpolar los huecos, pintar en verde un segmento
+    sin dato y quitar el recorte de la barra. Hay 87 de 87.
 
 ### Cambiado
 

@@ -1480,3 +1480,119 @@ test("contratos: la historia es coherente (puntos, alineación, parcial, eventos
         assert.ok(kb <= 50, `${n}: ${kb.toFixed(1)} KB`);
     }
 });
+
+// --- Gráficos compartidos (HIG-237) ------------------------------------------------------------------
+const etiquetas = (svg, nombre) => (svg.match(new RegExp(`<${nombre}[ >]`, "g")) || []).length;
+const clasesDe = (svg, nombre) => [...svg.matchAll(new RegExp(`<${nombre} class="([^"]*)"`, "g"))].map((m) => m[1]);
+
+test("gráficos: la escala no inventa datos; todo cero queda abajo, un valor único en medio y el rango mínimo se respeta", () => {
+    const { escala } = tablero;
+    assert.equal(escala([]), null);
+    assert.equal(escala([null, undefined, NaN, Infinity, "3"]), null, "lo que no es un número finito no cuenta");
+    assert.deepEqual(escala([0, 0, 0], { cero: true }), { min: 0, max: 1 }, "todo cero con cero: dominio 0–1, línea abajo");
+    assert.deepEqual(escala([5, 9], { cero: true }), { min: 0, max: 9 }, "con cero el eje empieza en 0");
+    assert.deepEqual(escala([-2, 3], { cero: true }), { min: -2, max: 3 }, "un negativo baja el mínimo");
+    assert.deepEqual(escala([0.1, 0.2], { cero: true, rango: 1 }), { min: 0, max: 1 }, "0,2 % de pérdida no llena el alto");
+    assert.deepEqual(escala([12]), { min: 10.8, max: 13.2 }, "un valor único: amplitud del 10 % a cada lado");
+    assert.deepEqual(escala([0, 0]), { min: -1, max: 1 }, "todo cero sin cero: en medio");
+    assert.deepEqual(escala([20, 20.5], { rango: 10 }), { min: 15.25, max: 25.25 }, "rango mínimo centrado");
+    assert.deepEqual(escala([10, 40], { rango: 10 }), { min: 10, max: 40 }, "un rango mayor que el mínimo no se toca");
+});
+
+test("gráficos: los tramos se cortan en cada hueco, un punto suelto es un punto y nada se sale del alto", () => {
+    const { tramos, escala } = tablero;
+    const v = [1, 2, null, 3, null, null, 4, 5];
+    const t = tramos(v, 142, 32, escala(v));
+    assert.deepEqual(t.map((p) => p.length), [2, 1, 2], "tres tramos: el hueco no se interpola");
+    assert.equal(t[0][0][0], 1, "el primer punto tiene medio trazo de margen");
+    assert.equal(t[2][1][0], 141, "el último («Ahora») también");
+    assert.deepEqual(t[1][0], [61, 16], "3 es el centro de 1–5: en medio del alto, en la posición 3 de 7");
+    for (const p of t.flat()) assert.ok(p[1] >= 1 && p[1] <= 31, `y = ${p[1]} dentro del alto con margen`);
+    assert.equal(t[0][0][1], 31, "el mínimo, abajo");
+    assert.equal(t[2][1][1], 1, "el máximo, arriba");
+    assert.deepEqual(tramos([0, 0, 0], 100, 30, escala([0, 0, 0], { cero: true })).flat().map((p) => p[1]), [29, 29, 29],
+        "todo cero con cero: pegado abajo");
+    assert.deepEqual(tramos([7], 100, 30, escala([7])), [[[99, 15]]], "un solo punto va a «Ahora»");
+    assert.deepEqual(tramos([null, null], 100, 30, escala([null, null])), [], "sin datos, sin tramos");
+    assert.equal(tramos([50, 200], 100, 30, { min: 0, max: 100 })[0][1][1], 1, "fuera del dominio se recorta al borde");
+});
+
+test("gráficos: la sparkline es una línea de 2 px sin ejes; los huecos se ven y sin datos sale la línea de «sin historia»", () => {
+    const { sparkline } = tablero;
+    const s = sparkline([10, 12, null, 11, null, 13, 14], { ancho: 300, alto: 30 });
+    assert.match(s, /^<svg class="spark info" width="300" height="30" viewBox="0 0 300 30" aria-hidden="true">/);
+    assert.equal(etiquetas(s, "polyline"), 2);
+    assert.equal(etiquetas(s, "circle"), 1, "el 11 suelto entre dos huecos se ve como punto");
+    assert.doesNotMatch(s, /style=|<text|<line/, "sin atributos style (CSP), sin texto dentro y sin ejes");
+    assert.match(sparkline([1, 2], { ancho: 300, alto: 30, nivel: "critico" }), /class="spark critico"/);
+    const vacia = sparkline([null, null, null], { ancho: 300, alto: 30 });
+    assert.equal(vacia, '<svg class="spark vacio" width="300" height="30" viewBox="0 0 300 30" aria-hidden="true"><line x1="0" y1="15" x2="300" y2="15"/></svg>');
+    assert.equal(sparkline(undefined, { ancho: 300, alto: 30 }), vacia, "sin serie, igual que sin datos");
+    const ceros = sparkline([0, 0, 0, 0], { ancho: 300, alto: 30, cero: true });
+    assert.match(ceros, /class="spark info"/, "todo cero es un dato: línea, no «sin historia»");
+    assert.match(ceros, /points="1,29 100.3,29 199.7,29 299,29"/);
+});
+
+test("gráficos: cada segmento es ok, aviso, critico o nodato; un hueco nunca sale verde", () => {
+    const { segmentos, segBinario, segFraccion } = tablero;
+    assert.deepEqual(segmentos([1, 0, null, undefined, NaN, Infinity], segBinario), ["ok", "critico", "nodato", "nodato", "nodato", "nodato"]);
+    const uptime = segFraccion(0.999, 0.95);
+    assert.deepEqual(segmentos([1, 0.999, 0.98, 0.95, 0.5, 0], uptime), ["ok", "ok", "aviso", "aviso", "critico", "critico"]);
+    assert.deepEqual(segmentos([1, 2, 3], (v) => ["verde", "constructor", "toString"][v - 1]), ["nodato", "nodato", "nodato"],
+        "un clasificador que devuelve otra cosa no inventa un estado (tampoco uno heredado de Object)");
+    assert.deepEqual(segmentos(new Array(31).fill(null), segBinario), new Array(31).fill("nodato"),
+        "la tira de respaldos el día del despliegue: 31 huecos");
+    assert.deepEqual(segmentos(null, segBinario), []);
+});
+
+test("gráficos: la tira llena su ancho exacto con 2 px entre segmentos, para 1, 24, 31 y 48 segmentos", () => {
+    const { geometriaTira, tira } = tablero;
+    for (const [n, ancho] of [[1, 410], [24, 300], [31, 410], [48, 1046]]) {
+        const g = geometriaTira(n, ancho);
+        assert.equal(g.length, n);
+        assert.equal(g[0].x, 0);
+        assert.ok(Math.abs(g[n - 1].x + g[n - 1].ancho - ancho) <= 0.2, `${n} segmentos acaban en ${ancho}`);
+        for (let i = 1; i < n; i++) {
+            const hueco = g[i].x - (g[i - 1].x + g[i - 1].ancho);
+            assert.ok(Math.abs(hueco - 2) <= 0.2, `${n}: hueco ${hueco} entre ${i - 1} y ${i}`);
+        }
+    }
+    assert.deepEqual(geometriaTira(0, 300), []);
+    const s = tira(["ok", "aviso", "critico", "nodato", "verde"], { ancho: 108, alto: 8 });
+    assert.match(s, /^<svg class="tira" width="108" height="8" viewBox="0 0 108 8" aria-hidden="true">/);
+    assert.deepEqual(clasesDe(s, "rect"), ["ok", "aviso", "critico", "nodato", "nodato"]);
+    assert.doesNotMatch(s, /style=/);
+    assert.match(tira([], { ancho: 108, alto: 8 }), /class="tira vacio"/);
+});
+
+test("gráficos: la barra de uso recorta a 0–100 %, sin dato solo enseña la pista y nunca lleva el porcentaje dentro", () => {
+    const { barraUso, anchoUsado } = tablero;
+    assert.equal(anchoUsado(0.5, 300), 150);
+    assert.equal(anchoUsado(1.4, 300), 300);
+    assert.equal(anchoUsado(-0.2, 300), 0);
+    assert.equal(anchoUsado(null, 300), null);
+    assert.equal(anchoUsado(0.123, 300), 36.9);
+    const b = barraUso(0.96, "critico", { ancho: 300 });
+    assert.match(b, /^<svg class="uso critico" width="300" height="9" viewBox="0 0 300 9" aria-hidden="true">/);
+    assert.deepEqual(clasesDe(b, "rect"), ["pista", "usado"]);
+    assert.match(b, /<rect class="usado" width="288" height="9" rx="4"\/>/);
+    assert.doesNotMatch(b, /<text|%|style=/);
+    const sin = barraUso(null, "ok", { ancho: 300 });
+    assert.match(sin, /class="uso nodato"/, "sin dato no hereda el nivel: nunca verde");
+    assert.deepEqual(clasesDe(sin, "rect"), ["pista"]);
+    assert.deepEqual(clasesDe(barraUso(0, "ok", { ancho: 300 }), "rect"), ["pista"], "0 % es dato, pero no hay nada que rellenar");
+});
+
+test("gráficos: el CSS colorea cada clase con los tokens del sistema visual", () => {
+    const css = leer("../hlidskjalf/tablero.css");
+    // Los de las tiras de docs/02-design/hlidskjalf-v2-sistema-visual.md (sección 3), ya validados (sección 4)
+    const TOKENS = { "--seg-ok": "#2A7A57", "--seg-atencion": "#EAB54A", "--seg-critico": "#F87171", "--seg-nodato": "#293442" };
+    for (const [token, valor] of Object.entries(TOKENS)) assert.ok(css.includes(`${token}: ${valor};`), `${token} = ${valor} en tablero.css`);
+    assert.match(css, /--trazo: 2px;/);
+    for (const regla of ["svg.spark polyline", "svg.spark circle", "svg.spark.vacio line", "svg.tira .ok", "svg.tira .aviso",
+        "svg.tira .critico", "svg.tira .nodato", "svg.uso .pista", "svg.uso .usado"]) {
+        assert.ok(css.includes(regla + " {"), `regla ${regla}`);
+    }
+    assert.match(css, /svg\.tira \.ok \{ fill: var\(--seg-ok\); \}/);
+    assert.match(css, /svg\.tira \.nodato \{ fill: var\(--seg-nodato\); \}/);
+});

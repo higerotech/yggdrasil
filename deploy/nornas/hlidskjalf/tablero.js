@@ -218,6 +218,113 @@
             (hasta ? "<span>" + hasta + "</span>" : "") + "</div>";
     }
 
+    // --- Gráficos compartidos (HIG-237) -----------------------------------------------------------
+    // Sparkline, tira de segmentos y barra de uso: SVG generado aquí, sin dependencias. Reglas:
+    // - Una sola escala por gráfico, nunca dos ejes.
+    // - El color lo pone una clase con los tokens de tablero.css: la CSP no admite atributos `style`. El
+    //   texto que acompaña a un gráfico usa los tokens de texto, nunca el color de la serie.
+    // - Un hueco (null) se ve como hueco: los tramos no se unen por encima de él y un punto suelto es un
+    //   punto. En una tira, el segmento sin dato es un hueco del color del borde, nunca verde.
+    // - Ancho y alto fijos (el viewBox mide lo mismo que el elemento): no hay reflow.
+    // - Se pintan con los datos de /hlidskjalf/historia, que cambian como mucho cada 60 s (la caché del
+    //   nivel de 60 min); el reloj y «hace N s» no los vuelven a pintar.
+    var TRAZO = 2, HUECO_SEG = 2, RADIO_PUNTO = 4, RADIO_BARRA = 4, ALTO_BARRA = 9;
+    var ESTADOS_SEG = { ok: 1, aviso: 1, critico: 1, nodato: 1 };
+    function estadoSeg(e) { return Object.prototype.hasOwnProperty.call(ESTADOS_SEG, e) ? e : "nodato"; }
+    function finito(v) { return typeof v === "number" && isFinite(v); }
+    function redondo(v) { return Math.round(v * 10) / 10; }
+    function svg(clase, ancho, alto, cuerpo) {
+        return "<svg class=\"" + clase + "\" width=\"" + ancho + "\" height=\"" + alto + "\" viewBox=\"0 0 " + ancho + " " +
+            alto + "\" aria-hidden=\"true\">" + cuerpo + "</svg>";
+    }
+
+    // Dominio {min, max} de una serie, o null si no tiene ningún valor.
+    // - opciones.cero: el eje empieza en 0 (pérdida, throughput, bytes). Todo a cero queda abajo.
+    // - opciones.rango: amplitud mínima del eje, para que 0,2 ms de ruido no ocupen todo el alto.
+    // - Un valor único, o todos iguales sin `cero`, quedan en medio.
+    function escala(valores, opciones) {
+        var o = opciones || {}, v = (valores || []).filter(finito);
+        if (!v.length) return null;
+        var min = Math.min.apply(null, v), max = Math.max.apply(null, v), rango = o.rango > 0 ? o.rango : 0;
+        if (o.cero) {
+            min = Math.min(0, min);
+            max = Math.max(max, min + rango);
+            if (max === min) max = min + 1;
+        } else {
+            if (max - min < rango) { var centro = (min + max) / 2; min = centro - rango / 2; max = centro + rango / 2; }
+            if (max === min) { var d = Math.abs(max) / 10 || 1; min -= d; max += d; }
+        }
+        return { min: min, max: max };
+    }
+
+    // Puntos [x, y] de cada tramo continuo. Un null corta el tramo. x reparte las posiciones de la rejilla
+    // en el ancho (la última es «Ahora»), y queda medio trazo de margen en cada borde para no recortarlo.
+    function tramos(valores, ancho, alto, dominio) {
+        var n = valores.length, m = TRAZO / 2, salida = [], actual = null;
+        if (!dominio) return salida;
+        valores.forEach(function (v, i) {
+            if (!finito(v)) { actual = null; return; }
+            var x = n === 1 ? ancho - m : m + i * (ancho - 2 * m) / (n - 1);
+            var t = Math.min(1, Math.max(0, (v - dominio.min) / (dominio.max - dominio.min)));
+            if (!actual) { actual = []; salida.push(actual); }
+            actual.push([redondo(x), redondo(alto - m - t * (alto - 2 * m))]);
+        });
+        return salida;
+    }
+
+    // Sparkline: línea de 2 px sin ejes. `opciones`: ancho y alto (obligatorios), cero y rango (ver escala)
+    // y nivel, que da el color (ok, aviso, critico; por defecto la serie neutra --dato). Sin ningún dato,
+    // la línea discontinua de «sin historia», nunca una línea plana que parezca un cero.
+    function sparkline(valores, opciones) {
+        var o = opciones || {}, ancho = o.ancho, alto = o.alto;
+        var t = tramos(valores || [], ancho, alto, escala(valores, o));
+        if (!t.length) {
+            return svg("spark vacio", ancho, alto, "<line x1=\"0\" y1=\"" + alto / 2 + "\" x2=\"" + ancho + "\" y2=\"" + alto / 2 + "\"/>");
+        }
+        return svg("spark " + (o.nivel || "info"), ancho, alto, t.map(function (p) {
+            if (p.length === 1) return "<circle cx=\"" + p[0][0] + "\" cy=\"" + p[0][1] + "\" r=\"" + RADIO_PUNTO + "\"/>";
+            return "<polyline points=\"" + p.map(function (q) { return q[0] + "," + q[1]; }).join(" ") + "\"/>";
+        }).join(""));
+    }
+
+    // Estado de cada segmento. clasificar(v) devuelve ok, aviso o critico; un valor que no es un número,
+    // o una respuesta fuera de esa lista, es nodato.
+    function segmentos(valores, clasificar) {
+        return (valores || []).map(function (v) {
+            if (!finito(v)) return "nodato";
+            return estadoSeg(clasificar(v));
+        });
+    }
+    // Clasificadores de las tiras de la maqueta
+    function segBinario(v) { return v >= 1 ? "ok" : "critico"; }                      // respaldo y servicio: 1 o 0
+    function segFraccion(ok, aviso) {                                                 // uptime: fracción 0–1
+        return function (v) { return v >= ok ? "ok" : v >= aviso ? "aviso" : "critico"; };
+    }
+
+    // Geometría de una tira: un segmento por posición, separados 2 px, que llenan el ancho exacto.
+    function geometriaTira(n, ancho) {
+        if (!n) return [];
+        var w = (ancho - HUECO_SEG * (n - 1)) / n, salida = [];
+        for (var i = 0; i < n; i++) salida.push({ x: redondo(i * (w + HUECO_SEG)), ancho: redondo(w) });
+        return salida;
+    }
+    function tira(estados, opciones) {
+        var o = opciones || {}, e = estados || [];
+        return svg("tira" + (e.length ? "" : " vacio"), o.ancho, o.alto, geometriaTira(e.length, o.ancho).map(function (g, i) {
+            return "<rect class=\"" + estadoSeg(e[i]) + "\" x=\"" + g.x + "\" y=\"0\" width=\"" + g.ancho + "\" height=\"" + o.alto + "\" rx=\"1\"/>";
+        }).join(""));
+    }
+
+    // Barra de uso de 9 px: la pista con el color del borde y lo usado con el color del nivel. El
+    // porcentaje va en texto al lado, fuera de la barra. Sin dato, solo la pista.
+    function anchoUsado(ratio, ancho) { return finito(ratio) ? redondo(Math.min(1, Math.max(0, ratio)) * ancho) : null; }
+    function barraUso(ratio, nivel, opciones) {
+        var ancho = (opciones || {}).ancho, w = anchoUsado(ratio, ancho), r = " rx=\"" + RADIO_BARRA + "\"";
+        var pista = "<rect class=\"pista\" width=\"" + ancho + "\" height=\"" + ALTO_BARRA + "\"" + r + "/>";
+        var usado = w ? "<rect class=\"usado\" width=\"" + w + "\" height=\"" + ALTO_BARRA + "\"" + r + "/>" : "";
+        return svg("uso " + (w === null ? "nodato" : nivel), ancho, ALTO_BARRA, pista + usado);
+    }
+
     // --- Fila de KPI ---------------------------------------------------------------------------
     function kpi(titulo, nivel, valor, sub) {
         return { nivel: nivel, vacio: nivel === "nodato",
@@ -734,7 +841,9 @@
         vistaHost: vistaHost, vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
         filasRespaldos: filasRespaldos, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
         vistaTodo: vistaTodo, detalleDisco: detalleDisco, vistaOcultas: vistaOcultas,
-        vistaBateria: vistaBateria, leerBateriaAndroid: leerBateriaAndroid, DENSIDADES: DENSIDADES
+        vistaBateria: vistaBateria, leerBateriaAndroid: leerBateriaAndroid, DENSIDADES: DENSIDADES,
+        escala: escala, tramos: tramos, sparkline: sparkline, segmentos: segmentos, segBinario: segBinario,
+        segFraccion: segFraccion, geometriaTira: geometriaTira, tira: tira, anchoUsado: anchoUsado, barraUso: barraUso
     };
     if (typeof module === "object" && module.exports) {
         module.exports = api;

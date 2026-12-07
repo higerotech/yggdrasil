@@ -18,6 +18,9 @@
     --atencion: #EAB54A;
     --critico: #F87171;
     --nodato: #94A3B8;
+    --seg-ok: #2A7A57;
+    --seg-atencion: #EAB54A;
+    --seg-critico: #F87171;
     --seg-nodato: #293442;
     --dato: #83B6FD;
     --tinte-critico: #281D24;
@@ -27,6 +30,7 @@
     --radio: 8px;
     --radio-2: 5px;
     --radio-barra: 4px;
+    --trazo: 2px;
 }
 /* Inter 4.1 variable, subconjunto latino con wght 400–700 y opsz (HIG-222). compilar.py pone el woff2 en base64
    en lugar de la marca; la CSP solo admite fuentes de data:. Licencia OFL en LICENCIA-INTER.txt.
@@ -61,6 +65,20 @@ h2, h3 { margin: 0; }
 .critico { --c: var(--critico); }
 .nodato { --c: var(--nodato); }
 .info, .medicion { --c: var(--dato); }
+
+/* Gráficos compartidos (HIG-237): SVG de tablero.js, coloreado por clase porque la CSP no admite `style`.
+   Las tiras usan los tokens --seg-*, validados aparte (sistema visual, sección 4): el hueco sin dato es
+   del color del borde y nunca se confunde con un verde. */
+svg.spark, svg.tira, svg.uso { display: block; overflow: visible; }
+svg.spark polyline { fill: none; stroke: var(--c); stroke-width: var(--trazo); stroke-linejoin: round; stroke-linecap: round; }
+svg.spark circle { fill: var(--c); }
+svg.spark.vacio line { stroke: var(--seg-nodato); stroke-width: var(--trazo); stroke-dasharray: 6 4; }
+svg.tira .ok { fill: var(--seg-ok); }
+svg.tira .aviso { fill: var(--seg-atencion); }
+svg.tira .critico { fill: var(--seg-critico); }
+svg.tira .nodato { fill: var(--seg-nodato); }
+svg.uso .pista { fill: var(--borde); }
+svg.uso .usado { fill: var(--c); }
 
 /* --- Cabecera 1920 × 88, separador de 3 px en y = 85 ----------------------------------------- */
 .cabecera { position: absolute; left: 0; top: 0; width: 1920px; height: 88px; background: var(--tarjeta);
