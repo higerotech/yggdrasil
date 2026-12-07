@@ -64,7 +64,7 @@ MEDIDOR = """
     Object.keys(RETICULA).forEach(function (sel) {
       var b = document.querySelector(sel), c = caja(b), e = RETICULA[sel];
       out.bloques.push({ bloque: sel, esperado: e, medido: [c.x, c.y, c.w, c.h] });
-      Array.prototype.forEach.call(b.querySelectorAll(".fila, .incidente, .mas, .servicio, .col, .caida, .pie, .chips, .eventos, .valor, .sub, .hist-bloque, .vol, .pie-discos, .cpu-24h"), function (f) {
+      Array.prototype.forEach.call(b.querySelectorAll(".incidente, .mas, .servicio, .col, .caida, .pie, .chips, .eventos, .valor, .sub, .vol, .pie-discos, .cpu-24h, .fafnir, .respaldo, .otros-respaldos"), function (f) {
         if (!visible(f)) return;
         var fc = caja(f);
         var abajo = fc.y + fc.h - (c.y + c.h), derecha = fc.x + fc.w - (c.x + c.w);
@@ -72,7 +72,7 @@ MEDIDOR = """
       });
     });
     // Lo que se corta a lo ancho con puntos suspensivos: no es un fallo de la retícula, pero se pierde texto
-    Array.prototype.forEach.call(document.querySelectorAll(".fila > b, .fila > span, .incidente > *, .servicio, .kpi .sub, .kpi .valor, #estado, #contadores, #frescura, #fecha, .col .valor, .ocultas, .disco > small, .vol > span, .vol > b, .pie-discos, .smart-discos"), function (e) {
+    Array.prototype.forEach.call(document.querySelectorAll(".incidente > *, .servicio, .kpi .sub, .kpi .valor, #estado, #contadores, #frescura, #fecha, .col .valor, .ocultas, .disco > small, .vol > span, .vol > b, .pie-discos, .smart-discos, .fafnir > small, .respaldo > small, .otros-respaldos"), function (e) {
       if (visible(e) && e.scrollWidth > e.clientWidth + 1) out.anchos.push({ elemento: texto(e), px: Math.round((e.scrollWidth - e.clientWidth) / z) });
     });
     // Hermanos que se pisan dentro de la cabecera y de las tarjetas WAN (todo va en posición absoluta)

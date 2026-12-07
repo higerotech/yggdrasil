@@ -131,10 +131,8 @@ body.viejo main { opacity: 0.45; }
 .bloque.vacio { opacity: 0.6; }
 .nota { font-size: 15px; color: var(--c, var(--texto-2)); }
 
-/* Caja de un gráfico con su eje debajo. `.hist.tira` es el hueco que aún espera su historia (el historial
-   de ejecuciones): una pista vacía del color del borde, que se lee como «sin historia» y no como estado. */
+/* Caja de un gráfico con su eje debajo */
 .hist { position: relative; }
-.hist.tira { background: repeating-linear-gradient(90deg, var(--seg-nodato) 0 10px, transparent 10px 14px); border-radius: 1px; }
 .eje { display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--tenue); white-space: nowrap; }
 
 /* --- KPI 450 × 132 ---------------------------------------------------------------------------- */
@@ -205,18 +203,6 @@ svg.eventos-24h circle { fill: var(--c); }
 .titulo-bloque h3 { font-size: 22px; line-height: 26px; font-weight: 700; }
 .titulo-bloque .estado { font-size: 13px; font-weight: 700; color: var(--c); white-space: nowrap; }
 .host .cuerpo { position: absolute; left: 20px; right: 20px; top: 55px; bottom: 10px; overflow: hidden; }
-.fila { display: grid; grid-template-columns: 112px 1fr auto; column-gap: 12px; align-items: center; min-height: 30px;
-    padding: 4px 0; border-bottom: 1px solid var(--borde); }
-.fila:last-child { border-bottom: 0; }
-.fila > span { font-size: 15px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fila > b { grid-column: 2 / 4; font-size: 16px; font-weight: 600; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fila.ok > b { color: var(--texto); }
-/* «En orden» parte entre elementos, nunca dentro: si así no cabe, ajustar() sube la densidad */
-.fila.agrupada > b { white-space: normal; line-height: 22px; }
-.fila b small { font-size: 13px; }
-.lista > span { display: inline-block; margin-right: 14px; white-space: nowrap; color: var(--c); }
-.lista small { margin-right: 4px; font-size: 13px; }
-
 /* Tarjetas de host (HIG-241): cuerpo de 566 × 183. MIDGARD: discos 62 + SMART 18 + volúmenes 6 + 3 × 28 = 170.
    NIDAVELLIR: cifras 56 + CPU de 24 h 42 + volúmenes 6 + 2 × 28 + pie 22 = 182. */
 .discos { display: flex; gap: 24px; height: 62px; }
@@ -244,8 +230,26 @@ svg.eventos-24h circle { fill: var(--c); }
 .pie-discos { margin: 4px 0 0; font-size: 14px; line-height: 18px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pie-discos > span { margin-right: 18px; }
 .pie-discos .aviso, .pie-discos .critico { color: var(--c); font-weight: 600; }
-.host .hist-bloque { margin-top: 12px; }
-.host .hist-bloque .hist.tira { height: 20px; margin-top: 6px; }
+/* PROTECCIÓN DE DATOS (HIG-242): FAFNIR 80 + borde 1 + respaldo 74 + otros respaldos 24 = 179 de 183 */
+.fafnir { height: 80px; border-bottom: 1px solid var(--borde); }
+.respaldo { height: 74px; padding-top: 10px; }
+.fafnir > small, .respaldo > small { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.5px; color: var(--texto-2);
+    text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fafnir.aviso > small, .fafnir.critico > small { color: var(--c); font-weight: 600; }
+.fafnir .lectura, .respaldo .lectura { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 4px; }
+.fafnir .valor { font-size: 36px; line-height: 42px; font-weight: 700; color: var(--texto); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.respaldo .valor { font-size: 32px; line-height: 38px; font-weight: 700; color: var(--texto); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fafnir.aviso .valor, .fafnir.critico .valor, .fafnir.nodato .valor, .respaldo.aviso .valor, .respaldo.critico .valor, .respaldo.nodato .valor { color: var(--c); }
+.fafnir .grafico { width: 290px; }
+.fafnir .hist { height: 34px; }
+.respaldo .grafico { width: 396px; }
+.respaldo .hist { height: 20px; margin-top: 6px; }
+.fafnir .eje, .respaldo .eje { margin-top: 2px; }
+.otros-respaldos { margin: 6px 0 0; font-size: 14px; line-height: 18px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.otros-respaldos > span { margin-right: 18px; }
+.otros-respaldos b { font-weight: 600; color: var(--texto); }
+.otros-respaldos .aviso, .otros-respaldos .critico, .otros-respaldos .aviso b, .otros-respaldos .critico b,
+.otros-respaldos .nodato b { color: var(--c); }
 /* Pie de un bloque cuando ni la densidad más alta cabe: tapa la última línea y dice qué falta */
 .ocultas { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 20px; font-size: 15px; font-weight: 600;
     color: var(--c); background: var(--tarjeta); border-top: 2px solid var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

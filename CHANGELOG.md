@@ -339,6 +339,22 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Vista previa:** escenarios `hosts-sano`, `hosts-smart`, `hosts-sin-datos` y `hosts-lleno`, que cumplen el
     esquema. `hosts-lleno` trae su historia, con el NAS subiendo del 95 al 98 % y el SSD sin montar.
   - **Pruebas:** 8 nuevas, que sustituyen a las 6 del panel V1, verificadas con diez mutaciones. Hay 102 de 102.
+- **Tarjeta PROTECCIÓN DE DATOS con FAFNIR y el historial de respaldos** (HIG-242, hito 5). Sustituye a las filas
+  de la V1, como en la maqueta.
+  - **FAFNIR:** los bytes con menos copias sanas de las que pide su colección hoy (la cifra del KPI, 201,1 GB de
+    «personal» en Mimir el 2026-12-07) y su línea de 30 d. Si hay datos solo en discos que fallan, lo dice la
+    etiqueta, que es lo más urgente. Va en ámbar, como sus alertas (warning); la maqueta pintaba la cifra en rojo.
+  - **Yggdrasil:** la antigüedad de su último respaldo, en ámbar desde 26 h, y su historial de ejecuciones de 30 d:
+    el resultado del último intento de cada día (HIG-234). Un día sin intento es gris, nunca verde.
+  - **Los demás respaldos** (Bifröst, Hermod, Andvari y Morocota, de nidavellir), en una línea con su antigüedad. Su
+    historial llega con HIG-249.
+  - **Sin datos:** esqueleto con «—» y los respaldos que se esperan. Sin Mimir pero con historia, FAFNIR se ve y los
+    respaldos salen en esqueleto, sin su historial.
+  - **Eliminado:** la escalera de densidades de las filas (`bloqueHost`, `fila`, las reglas `.fila` del CSS). Las
+    tres tarjetas de 03 tienen un sitio fijo para cada cosa.
+  - **Vista previa:** escenarios `proteccion-sana`, `-insuficiente`, `-respaldo-viejo` y `-respaldo-fallido`, cada
+    uno con su historia, que cumplen los esquemas.
+  - **Pruebas:** 3 nuevas, que sustituyen a las 2 de las filas, verificadas con once mutaciones. Hay 103 de 103.
 
 
 ### Cambiado
