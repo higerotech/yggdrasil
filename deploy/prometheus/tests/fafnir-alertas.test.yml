@@ -24,6 +24,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: fafnir, job: fafnir, coleccion: personal, copias_minimas: "2"}
             exp_annotations:
+              titulo: "Datos en discos que fallan"
               resumen: "personal: 56GB solo están en discos que fallan"
               descripcion: "Copiarlos a un medio sano antes de que el disco muera. Qué ficheros: `sudo python3 /usr/local/lib/fafnir/fafnir.py informe` en midgard."
       - eval_time: 15m
@@ -43,6 +44,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: fafnir, job: fafnir, coleccion: personal, copias_minimas: "2"}
             exp_annotations:
+              titulo: "Redundancia insuficiente"
               resumen: "personal: 222GB con menos de 2 copia(s) sana(s)"
               descripcion: "Hacer la copia que falta (`fafnir.py mover` copia verificando) o revisar la política de la colección en /etc/fafnir/fafnir.toml. Detalle: `sudo python3 /usr/local/lib/fafnir/fafnir.py informe`."
       - eval_time: 15m
@@ -66,6 +68,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: fafnir, job: fafnir, ubicacion: wd-medios, host: nidavellir, opcional: "0"}
             exp_annotations:
+              titulo: "Inventario de wd-medios atrasado"
               resumen: "wd-medios (nidavellir) lleva más de 2 días sin inventario"
               descripcion: "Revisar `journalctl -u fafnir-escaneo` en nidavellir."
 
@@ -83,5 +86,6 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: fafnir, job: fafnir, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Fáfnir sin catálogo"
               resumen: "Fáfnir no ha generado su catálogo en 2 días: no se sabe qué está en riesgo"
               descripcion: "Revisar `journalctl -u fafnir-catalogo` en midgard y que exista /var/lib/yggdrasil-thor/fafnir.prom."

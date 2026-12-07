@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.6.1
+* **Versión:** 0.6.2
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -71,9 +71,8 @@ etiquetas de la alerta, en este orden; gana la primera regla que encaja. Antes d
 - **Orden:** `critical` primero; a igual severidad, el más antiguo arriba.
 - **Las alertas `info` de una entidad con incidente van en `impactos`** («no apta para llamadas»): no cuentan aparte
   y no son avisos.
-- **Título:** la anotación nueva `titulo` («WAN 02 degradada», «Redundancia insuficiente»). Si una regla no la tiene,
-  se usa `resumen`, y si tampoco, el nombre de la alerta. Añadir `titulo` a las reglas, con pruebas de `promtool`, es
-  HIG-251 (separado de HIG-240 en la 0.6.1).
+- **Título:** la anotación `titulo` («WAN 02 degradada», «Redundancia insuficiente»), que llevan las 69 reglas desde
+  HIG-251 (0.6.2). Si una regla no la tiene, se usa `resumen`, y si tampoco, el nombre de la alerta.
 
 ## 4. Estado global
 
@@ -316,3 +315,8 @@ classDiagram
 > - **`titulo` en las reglas.** Pasa a HIG-251: son las 69 reglas y sus pruebas de promtool, otra clase de cambio que
 >   la página. Mientras tanto, el título es el `resumen` de la alerta (sección 3).
 > - **Tendencia de un servicio.** La tablet usa su `servicio_ok` de 24 h cuando la historia lo tiene (sección 7).
+
+> **2026-12-07 (0.6.2).** `titulo` en las 69 reglas (HIG-251), sin cambios en el JSON.
+> - **Forma:** unos 40 caracteres. Las WAN como en la maqueta («WAN 02 degradada»), los contenedores sin el prefijo
+>   `yggdrasil-` y la alerta info `WanNoAptaLlamadas` sin la WAN, porque sale como impacto de su incidente.
+> - **Pruebas:** las `exp_annotations` de promtool comparan el título renderizado.

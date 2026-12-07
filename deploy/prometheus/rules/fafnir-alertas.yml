@@ -13,6 +13,7 @@ groups:
           severity: warning
           servicio: fafnir
         annotations:
+          titulo: "Datos en discos que fallan"
           resumen: "{{ $labels.coleccion }}: {{ humanize $value }}B solo están en discos que fallan"
           descripcion: >-
             Copiarlos a un medio sano antes de que el disco muera. Qué ficheros:
@@ -29,6 +30,7 @@ groups:
           severity: warning
           servicio: fafnir
         annotations:
+          titulo: "Redundancia insuficiente"
           resumen: "{{ $labels.coleccion }}: {{ humanize $value }}B con menos de {{ $labels.copias_minimas }} copia(s) sana(s)"
           descripcion: >-
             Hacer la copia que falta (`fafnir.py mover` copia verificando) o revisar la política de la colección
@@ -43,6 +45,7 @@ groups:
           severity: warning
           servicio: fafnir
         annotations:
+          titulo: "Inventario de {{ $labels.ubicacion }} atrasado"
           resumen: "{{ $labels.ubicacion }} ({{ $labels.host }}) lleva más de 2 días sin inventario"
           descripcion: "Revisar `journalctl -u fafnir-escaneo` en {{ $labels.host }}."
 
@@ -53,5 +56,6 @@ groups:
           severity: warning
           servicio: fafnir
         annotations:
+          titulo: "Fáfnir sin catálogo"
           resumen: "Fáfnir no ha generado su catálogo en 2 días: no se sabe qué está en riesgo"
           descripcion: "Revisar `journalctl -u fafnir-catalogo` en midgard y que exista /var/lib/yggdrasil-thor/fafnir.prom."

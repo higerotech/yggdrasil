@@ -387,12 +387,12 @@
       },
       "severidad": "critical",
       "desde": "2026-12-06T19:05:00.000Z",
-      "titulo": "Loki caído",
+      "titulo": "Contenedor loki caído",
       "alertas": [
         {
           "nombre": "ContenedorCaido",
           "severidad": "critical",
-          "titulo": "Loki caído",
+          "titulo": "Contenedor loki caído",
           "resumen": "El contenedor yggdrasil-loki no está en marcha",
           "desde": "2026-12-06T19:05:00.000Z"
         }
@@ -458,12 +458,12 @@
       },
       "severidad": "warning",
       "desde": "2026-12-06T16:00:00.000Z",
-      "titulo": "HDD sda empeora",
+      "titulo": "Disco sda empeora",
       "alertas": [
         {
           "nombre": "DiscoEmpeora",
           "severidad": "warning",
-          "titulo": "HDD sda empeora",
+          "titulo": "Disco sda empeora",
           "resumen": "Subieron los sectores pendientes de sda",
           "desde": "2026-12-06T16:00:00.000Z"
         }
@@ -479,12 +479,12 @@
       },
       "severidad": "warning",
       "desde": "2026-12-06T17:30:00.000Z",
-      "titulo": "Hive quema su presupuesto de errores",
+      "titulo": "Caída externa de hive-api",
       "alertas": [
         {
           "nombre": "HiveSLOQuemaRapida",
           "severidad": "warning",
-          "titulo": "Hive quema su presupuesto de errores",
+          "titulo": "Caída externa de hive-api",
           "resumen": "hive-api gasta el presupuesto del SLO 14 veces más rápido",
           "desde": "2026-12-06T17:30:00.000Z"
         }
@@ -503,7 +503,7 @@
       "alerta": {
         "nombre": "RecordatorioPagoServitel",
         "severidad": "warning",
-        "titulo": "Pago de Servitel",
+        "titulo": "Vence el pago de Servitel",
         "resumen": "Vence el pago de Servitel en 3 días",
         "desde": "2026-12-05T13:25:00.000Z"
       }

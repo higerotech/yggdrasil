@@ -27,6 +27,7 @@ tests:
               tipo: recordatorio
               proveedor: servitel
             exp_annotations:
+              titulo: "Vence el pago de Servitel"
               resumen: "Hoy vence el pago de Servitel (wan1)"
               descripcion: "Si no se paga hoy, Servitel corta wan1 en la madrugada del día 2. Así se ve el corte: el router de Servitel responde, pero devuelve `net unreachable` a todo lo de fuera y la luz PON de la ONT parpadea. No es una avería; se arregla pagando."
       - eval_time: 27h59m     # 1-ene 23:59 en Caracas: sigue
@@ -54,6 +55,7 @@ tests:
         exp_alerts: &pago_netuno
           - exp_labels: {severity: warning, servicio: heimdall, tipo: recordatorio, proveedor: netuno}
             exp_annotations:
+              titulo: "Vence el pago de NetUno"
               resumen: "Hoy vence el pago de NetUno (wan2)"
               descripcion: "Si no se paga hoy, NetUno corta wan2 el día 2. Así se ve el corte: su router responde, pero rechaza todo lo de fuera con `admin prohibited filter` y su DNS contesta REFUSED. No es una avería; se arregla pagando."
       - eval_time: 27h59m     # 1-ene 23:59 en Caracas: sigue

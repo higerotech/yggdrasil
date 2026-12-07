@@ -28,6 +28,7 @@ groups:
           severity: critical
           servicio: bragi
         annotations:
+          titulo: "Bragi caído"
           resumen: "Bragi no responde en la LAN"
           descripcion: "/health no devuelve 200 desde hace 3 min. Diagnóstico: docker ps --filter name=bragi y journalctl -u bragi-arranque."
 
@@ -43,6 +44,7 @@ groups:
           severity: warning
           servicio: bragi
         annotations:
+          titulo: "Bragi caído desde fuera"
           resumen: "Bragi no responde desde fuera (túnel) aunque en la LAN sí"
           descripcion: "Comprobar bragi-tunel (docker logs bragi-tunel) y el estado del túnel en Cloudflare."
 
@@ -53,6 +55,7 @@ groups:
           severity: warning
           servicio: bragi
         annotations:
+          titulo: "Bragi sin métricas"
           resumen: "Heimdall no recibe métricas de Bragi"
           descripcion: "El recolector (bragi-metricas.timer) o el contenedor bragi-metricas no funcionan: sin ellos ninguna otra alerta de Bragi puede saltar."
 
@@ -64,6 +67,7 @@ groups:
           severity: warning
           servicio: bragi
         annotations:
+          titulo: "Respaldo de Bragi atrasado"
           resumen: "Bragi lleva más de 30 h sin un respaldo verificado"
           descripcion: "Revisar systemctl status bragi-respaldo y que el share respaldos del NAS monte."
 
@@ -75,6 +79,7 @@ groups:
           severity: warning
           servicio: bragi
         annotations:
+          titulo: "Bragi con varios transcodes"
           resumen: "Bragi está haciendo más de un transcode a la vez"
           descripcion: "Con el tope de 3 CPU solo cabe uno a tiempo real (ADR-0002): los demás se entrecortan. Ver qué clientes no reproducen en directo."
 
@@ -87,6 +92,7 @@ groups:
           severity: warning
           servicio: bragi
         annotations:
+          titulo: "CPU alta en Bragi sin transcode"
           resumen: "Bragi usa más del 80 % de su tope de CPU sin ningún transcode"
           descripcion: "Suele ser una tarea pesada fuera de la ventana de madrugada o un proceso atascado. Comprobar con politicas.sh --verificar y el panel de tareas de Jellyfin."
 
@@ -98,6 +104,7 @@ groups:
           severity: warning
           servicio: bragi
         annotations:
+          titulo: "Memoria alta en Bragi"
           resumen: "La memoria de Bragi pasa del 85 % de su tope de 2 GiB"
           descripcion: "Cerca del tope el kernel mata procesos del contenedor (OOM). Revisar transcodes y tareas en curso."
 
@@ -112,5 +119,6 @@ groups:
           severity: info
           servicio: bragi
         annotations:
+          titulo: "Transcode con WAN degradada"
           resumen: "Hay un transcode de Bragi en curso mientras una WAN está degradada"
           descripcion: "Correlación para revisar si el transcode afecta al router (RNF02). Con el tope y cpu_shares no debería: si coincide a menudo, revisar ADR-0002."

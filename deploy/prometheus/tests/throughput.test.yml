@@ -60,6 +60,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: heimdall, wan: wan2, direccion: down}
             exp_annotations:
+              titulo: "WAN 02 bajo el SLO de bajada"
               resumen: "wan2 bajo el SLO de down: 300 Mbps"
 
   - name: Servitel a 880 de subida incumple su garantía de 900
@@ -77,4 +78,5 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: heimdall, wan: wan1, direccion: up}
             exp_annotations:
+              titulo: "WAN 01 bajo el SLO de subida"
               resumen: "wan1 bajo el SLO de up: 880 Mbps"

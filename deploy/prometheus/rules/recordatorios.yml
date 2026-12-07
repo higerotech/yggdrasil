@@ -21,6 +21,7 @@ groups:
           tipo: recordatorio
           proveedor: servitel
         annotations:
+          titulo: "Vence el pago de Servitel"
           resumen: "Hoy vence el pago de Servitel (wan1)"
           descripcion: >-
             Si no se paga hoy, Servitel corta wan1 en la madrugada del día 2. Así se ve el corte: el
@@ -39,6 +40,7 @@ groups:
           tipo: recordatorio
           proveedor: netuno
         annotations:
+          titulo: "Vence el pago de NetUno"
           resumen: "Hoy vence el pago de NetUno (wan2)"
           descripcion: >-
             Si no se paga hoy, NetUno corta wan2 el día 2. Así se ve el corte: su router responde, pero
