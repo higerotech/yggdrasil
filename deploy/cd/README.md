@@ -260,7 +260,7 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_corriente_testigo_up` | 1 si responde el testigo, un equipo en el UPS al que se llega por el mismo camino que a los canarios (`THOR_CORRIENTE_TESTIGO`; desde la ADR-0014 1.2.0, nidavellir) |
 | `yggdrasil_thor_timestamp_seconds` | última recolección |
 
-Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy):
+Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salvo las que llevan `push: "no"`):
 
 | Alerta | Cuándo |
 |---|---|
@@ -275,7 +275,7 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy):
 | `NasNoMontado` | el NAS no está montado o no responde, 30 min: el respaldo fallará |
 | `PuntoNoMontado` | un punto de datos (ni `/` ni el NAS, p. ej. el SSD) no está montado, 5 min (crítica) |
 | `RespaldoAtrasado` | un respaldo lleva más de 30 h sin completarse, 30 min; el aviso principal sigue siendo la vigía de cada respaldo |
-| `RespaldoFallido` | el último intento de un respaldo salió con error, al momento; repite el aviso de `OnFailure` para que se vea en la tablet, y se apaga con el siguiente intento bueno |
+| `RespaldoFallido` | el último intento de un respaldo salió con error, al momento; lleva `push: "no"`: el aviso por ntfy ya es el de `OnFailure`, y la alerta lo lleva a la tablet y a Grafana. Se apaga con el siguiente intento bueno |
 | `ServicioDeHostCaido` | un servicio de otro host (nidavellir) lleva 5 min caído, crítica: allí no hay vigía de servicios |
 | `HostReiniciado` | el host arrancó hace menos de 15 min: un apagón o un cuelgue que resolvió el watchdog |
 | `BaldrConPendientes` | Baldr terminó dejando algo pendiente tras el último arranque; caduca a las 12 h, cuando ya avisan las alertas de cada cosa |

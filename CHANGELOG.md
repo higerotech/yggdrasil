@@ -241,6 +241,14 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     - en promtool, fallo y recuperación, y fallo en otro host;
     - en Nornas, la tira de la historia: 79 de 79.
 
+### Cambiado
+
+- **`RespaldoFallido` ya no manda push** (seguimiento de HIG-234). Tras un fallo llegaban dos avisos a ntfy: el
+  directo de `OnFailure` y el de la alerta, que Nornas reenvía como todas las que no son de WAN. La alerta lleva
+  ahora la etiqueta `push: "no"`, y Nornas no manda push, ni al dispararse ni al resolverse, por las alertas sin WAN
+  que la lleven. Sigue en la tablet y en Grafana. En las de WAN la etiqueta no cambia nada. Prueba nueva en
+  `flujo.test.mjs`, verificada quitando la línea: 80 de 80.
+
 ### Corregido
 
 - **El respaldo de Yggdrasil podía dejar un contenedor congelado si systemd lo paraba con TERM** (HIG-234). El
