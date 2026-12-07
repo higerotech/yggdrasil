@@ -372,6 +372,27 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     los esquemas.
   - **Pruebas:** 2 nuevas y la de formato reescrita, que sustituyen a las 2 de las fichas V1, verificadas con doce
     mutaciones. Hay 104 de 104.
+- **Escenarios del tablero completo y la prueba de que sus cajas no se mueven** (HIG-244, hito 6).
+  - **Ocho escenarios** en `hlidskjalf/escenarios/tablero.lista`, en el orden de la incidencia: todo sano, la maqueta
+    del 06-dic, wan1 caída desde hace 2 h 15 min, sin conexión con midgard, Thor de midgard sin publicar desde hace
+    25 min, seis incidentes, historia parcial y respaldo fallido. Cinco son nuevos (`tablero-*.json`, tres con su
+    historia); los otros tres ya estaban.
+  - **`vista-previa.sh recorrer`** los prueba uno tras otro en la tablet, cada uno con su captura y su medida.
+  - **Sin conexión, como en la tablet:** con `_corte_s`, la vista previa responde los primeros segundos y después
+    corta; con `_medir_s`, el medidor espera a que pase el minuto de SIN DATOS. `probar` espera la medida hasta 120 s.
+  - **El informe comprueba el estado que pide el escenario:** el medidor manda también la cabecera (pastilla,
+    frescura y si está atenuada), y con `_espera` el informe falla si no llega a ese estado.
+  - **La vista previa no prueba contra un servidor viejo.** Cada respuesta lleva `X-Vista-Previa`, el SHA-256 de
+    `vista-previa.py`, y `abrir` y `probar` se niegan si no coincide con el del disco. En Windows, un servidor
+    anterior seguía escuchando en el 8099, el nuevo no arrancaba, y la primera vuelta de los ocho midió sin
+    conexión con el código viejo: pasó sin haber llegado a SIN DATOS.
+  - **Pruebas:** 2 nuevas. La primera valida los ocho contra los esquemas y la coherencia del contrato, y comprueba
+    que cada uno es lo que dice: en todo sano no hay nada en ámbar ni en rojo. La segunda pinta cada bloque con los
+    ocho, con su historia, sin ella y sin Mimir (24 casos), y comprueba que las cajas y los gráficos miden lo mismo
+    en todos. Solo se admiten dos diferencias: una WAN caída cambia sus dos columnas de velocidad por la caída, en el
+    mismo sitio, y NIDAVELLIR en esqueleto no tiene pie (HIG-241). Verificadas con trece mutaciones; seis solo las
+    cazan estas pruebas. Hay 106 de 106.
+  - **El CI monta la raíz del repositorio** para las pruebas de Nornas: los escenarios viven fuera de `deploy/nornas`.
 
 
 ### Cambiado
@@ -390,6 +411,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Corregido
 
+- **Un hallazgo SMART bajaba 18 px los volúmenes de MIDGARD** (HIG-244). La línea de SMART solo salía si algún disco
+  no estaba sano, y empujaba los volúmenes. Ahora está siempre, vacía si todos lo están, como pide el sistema visual
+  («cada cosa tiene su sitio»). Lo encontró la prueba nueva de las cajas.
+- **`incidentes-6.json` no seguía el orden del contrato**: la WAN 02 degradada iba antes que dos incidentes más
+  antiguos de su misma gravedad. Lo encontró la comprobación de coherencia, que ahora pasa también por los escenarios.
 - **El respaldo de Yggdrasil podía dejar un contenedor congelado si systemd lo paraba con TERM** (HIG-234). El
   contenedor se anotaba como pausado después de `docker pause`. Con una señal a mitad de la pausa, el `trap` reanudaba
   los anteriores, pero no ese, que quedaba congelado. Ahora se anota antes de pausarlo. Comprobado con el script

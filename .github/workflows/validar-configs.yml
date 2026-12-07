@@ -82,8 +82,9 @@ jobs:
         run: |
           docker run --rm -v "$PWD/deploy/nornas:/n:ro" --entrypoint node "$NODERED" --check /n/settings.js
           docker run --rm -v "$PWD/deploy/nornas:/n:ro" --entrypoint node "$NODERED" --check /n/init/importar-flujo.mjs
+      # La raíz entera: hlidskjalf.test.mjs pinta también los escenarios de hlidskjalf/escenarios/ (HIG-244)
       - name: Pruebas del flujo de Nornas (avisos únicos, ntfy y tablero Hlidskjalf)
-        run: docker run --rm -v "$PWD/deploy/nornas:/n:ro" --entrypoint node "$NODERED" --test /n/tests/flujo.test.mjs /n/tests/hlidskjalf.test.mjs
+        run: docker run --rm -v "$PWD:/r:ro" --entrypoint node "$NODERED" --test /r/deploy/nornas/tests/flujo.test.mjs /r/deploy/nornas/tests/hlidskjalf.test.mjs
       - name: JSON del dashboard y flujo de Nornas sincronizado con src/
         run: |
           python3 -m json.tool deploy/grafana/dashboards/heimdall-sla.json > /dev/null

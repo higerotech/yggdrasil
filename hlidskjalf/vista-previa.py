@@ -18,11 +18,20 @@ build/vista-previa/escenario y el servidor lo relee en cada petición. Las alert
 los avisos y los hallazgos conservan su antigüedad: todo «desde» y «hasta» se desplaza lo mismo que
 «generado» hasta ahora, y las marcas de la historia, lo mismo que su `generado_en`. Un escenario con
 `"_sin_conexion": true` (escenarios/sin-conexion.json) corta la conexión sin responder, como una
-tablet que pierde la red: la página pinta SIN DATOS y la frescura en rojo.
+tablet que pierde la red: la página pinta SIN DATOS y la frescura en rojo. Con `"_corte_s": N`
+(escenarios/tablero-sin-conexion.json), responde los N primeros segundos desde que se elige el escenario y
+después corta: la página tiene datos, los pierde y al minuto los atenúa. `"_medir_s": N` retrasa la medida a
+N s de cargar la página (4 por defecto), para medir ese estado. Con `"_espera": {"estado": …, "atenuado": …}`,
+el informe falla si la cabecera no llega a ese estado (lo que mide: el texto de la pastilla, la frescura y si la
+página está atenuada).
+
+Cada respuesta lleva `X-Vista-Previa`, el SHA-256 de este fichero: vista-previa.sh se niega a probar contra un
+servidor que no sea este (en Windows, un vista-previa.py viejo puede seguir escuchando en el puerto, 2026-12-07).
 
     python3 hlidskjalf/vista-previa.py [puerto]        # 8099 por defecto
     python3 hlidskjalf/vista-previa.py --informe        # resume la última medida; sale con 1 si algo se pierde
 """
+import hashlib
 import json
 import os
 import sys
@@ -38,6 +47,7 @@ sys.dont_write_bytecode = True   # sin __pycache__ junto a la página
 sys.path.insert(0, str(PAGINA))
 import compilar  # noqa: E402
 TRABAJO = AQUI / "build" / "vista-previa"
+VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
 
 # Mide en el WebView de la tablet, en px de maqueta: la posición de cada bloque frente a la retícula
 MEDIDOR = """
@@ -89,6 +99,9 @@ MEDIDOR = """
       if (r.bottom > innerHeight + 1 || r.right > innerWidth + 1) out.fuera.push(texto(e));
     });
     Array.prototype.forEach.call(document.querySelectorAll(".ocultas"), function (e) { if (!e.hidden) out.pies.push(e.textContent); });
+    // El estado de la cabecera, para comprobar el `_espera` del escenario
+    out.cabecera = { estado: texto(document.getElementById("estado")), frescura: texto(document.getElementById("frescura")),
+      atenuado: document.body.classList.contains("viejo") };
     // Inter embebida (HIG-230): el estado de su @font-face, y lo que tardó la primera carga
     // FontFaceSet es un conjunto, no un array: se recorre con su forEach
     out.inter = [];
@@ -101,13 +114,18 @@ MEDIDOR = """
     if (typeof navigator.getBattery !== "function") { out.bateria = null; enviar(); return; }
     navigator.getBattery().then(function (b) { out.bateria = { nivel: b.level, cargando: b.charging }; enviar(); }, enviar);
   }
-  setTimeout(medir, 4000);
+  setTimeout(medir, MEDIR_MS);
 })();
 """
 
 
 def pagina():
-    return compilar.pagina(scripts_extra=(MEDIDOR,))
+    """La página con el medidor, que mide a los `_medir_s` del escenario elegido (4 s si no lo dice)."""
+    try:
+        segundos = float(escenario_crudo().get("_medir_s") or 4)
+    except (OSError, ValueError):
+        segundos = 4
+    return compilar.pagina(scripts_extra=(MEDIDOR.replace("MEDIR_MS", str(int(segundos * 1000))),))
 
 
 def desplazar_fechas(x, delta):
@@ -128,8 +146,21 @@ def desplazar_fechas(x, delta):
                 desplazar_fechas(v, delta)
 
 
+def escenario_crudo():
+    return json.loads(Path((TRABAJO / "escenario").read_text(encoding="utf-8").strip()).read_text(encoding="utf-8"))
+
+
+def cortado(r):
+    """True si el escenario quiere la conexión cortada ahora: siempre (`_sin_conexion`) o pasados sus `_corte_s`
+    desde que se eligió (la fecha del fichero build/vista-previa/escenario)."""
+    if r.get("_sin_conexion"):
+        return True
+    corte = r.get("_corte_s")
+    return isinstance(corte, (int, float)) and time.time() - (TRABAJO / "escenario").stat().st_mtime > corte
+
+
 def escenario():
-    r = json.loads(Path((TRABAJO / "escenario").read_text(encoding="utf-8").strip()).read_text(encoding="utf-8"))
+    r = escenario_crudo()
     ahora = int(time.time())
     desplazar_fechas(r, ahora - int(r.get("generado") or ahora))
     r["generado"] = ahora
@@ -179,6 +210,7 @@ class Manejador(BaseHTTPRequestHandler):
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Vista-Previa", VERSION)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(datos)))
@@ -193,13 +225,13 @@ class Manejador(BaseHTTPRequestHandler):
                 self.responder(200, html, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
             elif ruta == "/hlidskjalf/resumen":
                 r = escenario()
-                if r.get("_sin_conexion"):
+                if cortado(r):
                     self.close_connection = True   # sin respuesta: el fetch de la página falla con TypeError
                     return
                 self.responder(200, json.dumps(r, ensure_ascii=False), "application/json")
             elif ruta == "/hlidskjalf/historia":
                 r = escenario()
-                if r.get("_sin_conexion"):
+                if cortado(r):
                     self.close_connection = True
                     return
                 h = historia(r)
@@ -241,9 +273,13 @@ def informe():
         saltos.append("Inter no cargó")
     for p in d["pies"]:
         print("  pie:", p)
+    cab = d.get("cabecera") or {}
+    print(f"  cabecera: {cab.get('estado')} · {cab.get('frescura')}{' · atenuada' if cab.get('atenuado') else ''}")
+    espera = json.loads(Path(m["escenario"]).read_text(encoding="utf-8")).get("_espera") or {}
+    no_llega = [f"{k}: se esperaba {v!r} y hay {cab.get(k)!r}" for k, v in espera.items() if cab.get(k) != v]
     for x in d["anchos"]:
         print(f"  cortado a lo ancho ({x['px']} px): {x['elemento']}")
-    perdidas = ([("salto", x) for x in saltos] + [("recortado", x) for x in d["recortes"]] +
+    perdidas = ([("salto", x) for x in saltos] + [("cabecera", x) for x in no_llega] + [("recortado", x) for x in d["recortes"]] +
                 [("solapado", x) for x in d["solapes"]] + [("fuera", x) for x in d["fuera"]])
     for tipo, x in perdidas:
         print(f"  {tipo}: {x}")
