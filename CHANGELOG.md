@@ -300,12 +300,26 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Sin incidentes,** «Sin incidentes · N h desde el último», con las horas sacadas de los eventos de 24 h.
   - **La línea de eventos de 24 h** pinta un punto donde empezó cada racha, con el color de su severidad.
   - **Con un resumen v1,** el de los escenarios de la vista previa, cada alerta sigue siendo un incidente.
-  - **El título** es por ahora el `resumen` de la alerta: añadir la anotación `titulo` a las 69 reglas pasa a
-    HIG-251 (contratos 0.6.1).
+  - **El título** era el `resumen` de la alerta hasta HIG-251, que añade la anotación `titulo` a las 69 reglas
+    (contratos 0.6.1 y 0.6.2).
   - **Corregido:** la pista vacía de la línea de eventos no se veía desde el #167, que quitó su regla de CSS.
   - **Vista previa:** escenarios v2 con 0, 1, 3 y 6 incidentes, que cumplen el esquema. El servidor desplaza
     hasta ahora todas las fechas del v2 y las marcas de la historia.
   - **Pruebas:** 7 nuevas, que sustituyen a las 2 del bloque V1, verificadas con ocho mutaciones. Hay 100 de 100.
+- **Anotación `titulo` en las 69 reglas de alerta** (HIG-251, hito 5). Es el título corto que el Centro de
+  incidentes pinta en lugar del `resumen`: «WAN 02 degradada», «Redundancia insuficiente», «Disco sda de nidavellir
+  empeora», «Contenedor loki caído».
+  - **Las WAN** salen como en la maqueta: `reReplaceAll "^wan" "WAN 0"` sobre `$labels.wan`.
+  - **Los contenedores** van sin el prefijo `yggdrasil-`, como la línea de entidad del Centro de incidentes.
+  - **`WanNoAptaLlamadas`** no repite la WAN («No apta para llamadas»): dentro del incidente de la WAN sale como
+    «Impacto: no apta para llamadas».
+  - **Longitud:** con las etiquetas de las pruebas, ninguno pasa de 40 caracteres salvo
+    «/mnt/nas/respaldos de nidavellir sin montar» (43), que cabe en la fila.
+  - **El push no cambia:** ntfy y Alertmanager siguen usando `resumen` y `descripcion`.
+  - **Pruebas:** las 66 `exp_annotations` de promtool llevan su `titulo` (los alias YAML lo heredan del ancla). Un
+    caso nuevo comprueba que se quita el prefijo de `yggdrasil-loki`. Verificado con la mutación que quita el
+    `reReplaceAll` de las WAN.
+  - **Vista previa:** `incidentes-6.json` usa los títulos reales.
 
 
 ### Cambiado

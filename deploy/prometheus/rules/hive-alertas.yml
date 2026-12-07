@@ -22,6 +22,7 @@ groups:
           severity: critical
           servicio: bifrost
         annotations:
+          titulo: "Bifröst caído"
           resumen: "Bifröst (NATS) no está sano: el motor de Hive no procesa mensajes"
           descripcion: >-
             El contenedor `bifrost-nats` de nidavellir no está sano o se reinicia. Revisar `docker logs bifrost-nats`.
@@ -39,6 +40,7 @@ groups:
           severity: critical
           servicio: zitadel
         annotations:
+          titulo: "Zitadel caído desde fuera"
           resumen: "Zitadel (hive-auth.higerotech.com) no responde desde fuera"
           descripcion: >-
             Las personas no pueden entrar y hive-api no valida sus tokens. En nidavellir: `docker ps --filter
@@ -54,6 +56,7 @@ groups:
           severity: warning
           servicio: zitadel
         annotations:
+          titulo: "Respaldo de Zitadel atrasado"
           resumen: "El respaldo de Zitadel lleva más de 26 h sin salir bien"
           descripcion: >-
             Revisar `systemctl status hive-idp-respaldo` y `journalctl -u hive-idp-respaldo` en nidavellir, y
@@ -67,6 +70,7 @@ groups:
           severity: warning
           servicio: zitadel
         annotations:
+          titulo: "Respaldo de Zitadel fallido"
           resumen: "La última pasada del respaldo de Zitadel falló"
           descripcion: >-
             El motivo está en `journalctl -u hive-idp-respaldo` en nidavellir. Lanzarla otra vez tras arreglarlo:
@@ -82,6 +86,7 @@ groups:
           severity: warning
           servicio: zitadel
         annotations:
+          titulo: "Respaldo de Zitadel sin métricas"
           resumen: "Mimir no recibe las métricas del respaldo de Zitadel"
           descripcion: >-
             `/var/lib/yggdrasil-thor/hive_idp_respaldo.prom` no existe o no se sirve en nidavellir. Lo escribe
@@ -107,6 +112,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "Hive rechaza tokens"
           resumen: "Hive rechaza muchas peticiones de token en /oauth/token"
           descripcion: >-
             Diez o más rechazos en 10 min. Cada línea dice el motivo: en nidavellir, `docker logs hive-api
@@ -120,6 +126,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "Hive frena peticiones de token"
           resumen: "El límite de /oauth/token frenó peticiones"
           descripcion: >-
             Un origen o una persona pasó su límite de tokens: fuerza bruta o un cliente en bucle. En nidavellir,
@@ -131,6 +138,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "Hive deniega rutas"
           resumen: "Hive deniega rutas a un rol que no las tiene"
           descripcion: >-
             Cinco o más en 10 min: un analista, el motor o un cliente pide lo que su rol no le deja. En
@@ -146,6 +154,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "Webhook de Hive rechaza avisos"
           resumen: "El webhook de Hive rechazó avisos que no son de Meta ({{ $labels.evento }})"
           descripcion: >-
             Alguien que no es Meta llama al webhook: sin firma o con una firma mala, o con un verifyToken
@@ -160,6 +169,7 @@ groups:
           severity: critical
           servicio: hive
         annotations:
+          titulo: "Bot de Hive en error"
           resumen: "Meta rechazó el token de un bot de Hive, que pasa a ERR"
           descripcion: >-
             El bot no responde hasta que su cliente le pone un token nuevo. En nidavellir, `docker logs
@@ -179,6 +189,7 @@ groups:
           severity: critical
           servicio: hive
         annotations:
+          titulo: "Hive no puede usar {{ $labels.evento }}"
           resumen: "Hive no puede usar {{ $labels.evento }} desde hace más de 6 min"
           descripcion: >-
             Las rutas que lo necesitan dan 503 y los mensajes no avanzan. En nidavellir, `docker ps` y los logs
@@ -199,6 +210,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "Seguridad de Hive sin métricas"
           resumen: "Mimir no recibe los eventos de seguridad de Hive"
           descripcion: >-
             Sin ellos no avisa ninguna alerta de seguridad de Hive. En nidavellir: `systemctl list-timers
@@ -213,6 +225,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "Seguridad de Hive no lee {{ $labels.contenedor }}"
           resumen: "El contador de seguridad de Hive no puede leer {{ $labels.contenedor }}"
           descripcion: >-
             Lo que escribe ese contenedor no se cuenta. En nidavellir:

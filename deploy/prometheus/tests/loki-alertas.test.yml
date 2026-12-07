@@ -20,6 +20,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: loki, job: loki, instance: "loki:3100"}
             exp_annotations:
+              titulo: "Loki caído"
               resumen: "Loki no responde: los logs de Hive de este rato no se guardan"
               descripcion: "Mimir no lee loki:3100 desde hace 5 minutos. Revisar `docker logs yggdrasil-loki` y que el SSD esté montado en /srv/rapido (sin él, Loki no arranca). Gná reintenta, y lo que siga en los json-file de nidavellir se vuelve a leer."
 
@@ -63,6 +64,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: loki}
             exp_annotations:
+              titulo: "Loki sin logs de nidavellir"
               resumen: "Loki lleva 2 h sin recibir logs de nidavellir"
               descripcion: "Gná no entrega. En nidavellir: `docker logs yggdrasil-gna` y `docker logs yggdrasil-gna-docker`. En midgard, que la puerta (`yggdrasil-loki-puerta`) esté en marcha y acepte a 192.168.10.2."
 
@@ -93,5 +95,6 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: loki, reason: line_too_long}
             exp_annotations:
+              titulo: "Loki descarta logs"
               resumen: "Loki descarta logs (line_too_long)"
               descripcion: "Algunas líneas no se guardaron. El motivo está en la etiqueta reason; los límites, en deploy/loki/loki.yaml (limits_config)."

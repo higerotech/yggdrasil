@@ -13,6 +13,7 @@ groups:
           severity: critical
           servicio: heimdall
         annotations:
+          titulo: '{{ reReplaceAll "^wan" "WAN 0" $labels.wan }} caída'
           estado: caido
           resumen: "{{ $labels.wan }} caída: el quórum de sondas no responde"
           descripcion: "Al menos 2 de los 3 objetivos fallan por {{ $labels.wan }} desde hace 2 min."
@@ -26,6 +27,7 @@ groups:
           severity: warning
           servicio: heimdall
         annotations:
+          titulo: '{{ reReplaceAll "^wan" "WAN 0" $labels.wan }} degradada'
           estado: degradado
           resumen: "{{ $labels.wan }} degradada: pérdida > 1 % o p95 > 500 ms durante 5 min"
           descripcion: "Revisar wan:perdida_pct:5m y wan:latencia_p95:5m de {{ $labels.wan }} en Odín."
@@ -37,6 +39,7 @@ groups:
           severity: info
           servicio: heimdall
         annotations:
+          titulo: "No apta para llamadas"
           apto_llamadas: "no"
           resumen: "{{ $labels.wan }} no apta para llamadas: p95 > 200 ms o pérdida > 1 %"
 
@@ -53,6 +56,7 @@ groups:
           severity: warning
           servicio: heimdall
         annotations:
+          titulo: '{{ reReplaceAll "^wan" "WAN 0" $labels.wan }} bajo el SLO de {{ if eq $labels.direccion "up" }}subida{{ else }}bajada{{ end }}'
           resumen: "{{ $labels.wan }} bajo el SLO de {{ $labels.direccion }}: {{ $value | printf \"%.0f\" }} Mbps"
 
       # Las sondas por WAN no pueden ver esto: fijan IP de origen y viajan por las tablas
@@ -70,6 +74,7 @@ groups:
           severity: critical
           servicio: heimdall
         annotations:
+          titulo: "La casa sin internet"
           resumen: "La casa no sale a internet: la ruta por defecto de `main` no responde"
           descripcion: >-
             El quórum de sondas sin IP de origen (2 de 3) falla desde hace 2 min. Comprobar
@@ -84,6 +89,7 @@ groups:
           severity: warning
           servicio: heimdall
         annotations:
+          titulo: 'Sleipnir sin medir {{ reReplaceAll "^wan" "WAN 0" $labels.wan }}'
           resumen: "Sleipnir lleva más de 8 h sin medir {{ $labels.wan }}"
 
       - alert: SondaCaida
@@ -93,4 +99,5 @@ groups:
           severity: warning
           servicio: heimdall
         annotations:
+          titulo: "Sonda {{ $labels.job }} caída"
           resumen: "Mimir no consigue scrapear {{ $labels.job }} ({{ $labels.instance }})"
