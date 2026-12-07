@@ -355,6 +355,23 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Vista previa:** escenarios `proteccion-sana`, `-insuficiente`, `-respaldo-viejo` y `-respaldo-fallido`, cada
     uno con su historia, que cumplen los esquemas.
   - **Pruebas:** 3 nuevas, que sustituyen a las 2 de las filas, verificadas con once mutaciones. Hay 103 de 103.
+- **Matriz de servicios con su tira de 24 h** (HIG-243, hito 5). Sustituye a las fichas de la V1, como en la
+  maqueta.
+  - **6 × 2 fichas fijas**, una por contenedor de midgard (12 en Mimir el 2026-12-07): nombre nórdico, nombre
+    técnico real del Compose (sin los errores de la maqueta: `loki-puerta`, `saga-puerta`, `throughput-probe`…) y
+    una tira de 24 segmentos de `yggdrasil_servicio_ok`, roja la hora en que estuvo caído en alguna media hora.
+  - **Las unidades del host** solo llevan ficha si fallan (regla de la V1); las demás se cuentan en la cabecera:
+    «12/12 operativos · 10 unidades del host en orden».
+  - **Con texto, no solo con color:** un servicio caído dice «caído» y uno que está en marcha pero falló en las
+    24 h, «intermitente».
+  - **Si no caben 12 fichas,** los que fallan van primero y la última ficha junta el resto con sus nombres. La
+    matriz ya no cambia de densidad.
+  - **Sin datos:** los 12 contenedores que se esperan, en gris y sin historia.
+  - **Las fichas se repintan cuando llega la historia**, no solo con el resumen.
+  - **Vista previa:** escenarios `servicios-sano`, `-caido` y `-intermitente`, cada uno con su historia, que cumplen
+    los esquemas.
+  - **Pruebas:** 2 nuevas y la de formato reescrita, que sustituyen a las 2 de las fichas V1, verificadas con doce
+    mutaciones. Hay 104 de 104.
 
 
 ### Cambiado

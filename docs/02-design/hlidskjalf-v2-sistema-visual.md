@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.13
+* **Versión:** 0.1.14
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -193,7 +193,7 @@ y=1200 └───────────────────────�
 - **Si el contenido no cabe**, se aplica la escalera de compresión de la V1 dentro del bloque: juntar lo sano, pasar
   a una línea sin resumen y, al final, un pie que nombra lo tapado con el color del peor.
   - En el Centro de incidentes: tres incidentes y una línea con el resto.
-  - En la matriz de servicios: las unidades del host solo con nombre si fallan.
+  - En la matriz de servicios: los que fallan primero y una ficha que junta el resto (HIG-243).
   - Las tres tarjetas de 03 no la necesitan: tienen un sitio fijo para cada cosa (HIG-241 y HIG-242).
 - **La vista previa** (`vista-previa.py` y su medidor) mide en px de maqueta. El escritorio con cualquier ventana
   reproduce la tablet gracias al `zoom`.
@@ -296,3 +296,17 @@ de 30 d; las antigüedades, del resumen.
   intento, gris.
 - **Sin datos**, el esqueleto enseña con «—» los respaldos del inventario de Mimir del 2026-12-07. Sin Mimir, los
   respaldos salen en esqueleto aunque haya historia: sin el dato actual, tampoco el historial.
+
+Ecosistema de servicios (HIG-243): una matriz fija de 6 × 2 fichas de unos 295 × 51, a 39 px del borde de la
+tarjeta.
+
+| Parte | Qué lleva | Tamaño |
+|---|---|---|
+| Cabecera | «12/12 operativos · 10 unidades del host en orden», en el color del peor | 15 px |
+| Ficha | nombre nórdico (15 px) y nombre técnico real del Compose (12 px); si falla, «· caído» y, si falló en las 24 h, «· intermitente» | 295 × 51 |
+| Tira de 24 h | un segmento por hora de `yggdrasil_servicio_ok`: rojo si alguna de sus dos medias horas estuvo caída, gris sin dato | 270 × 9, 24 segmentos |
+
+- **Solo los contenedores de midgard** llevan ficha siempre; una unidad del host, solo si falla.
+- **Si no caben 12**, los que fallan van primero y la última ficha junta el resto con sus nombres, en rojo si alguno
+  falla. Mientras caben, cada ficha está siempre en el mismo sitio.
+- **Sin datos**, los 12 contenedores del inventario de Mimir del 2026-12-07, en gris y sin historia.
