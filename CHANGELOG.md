@@ -168,6 +168,30 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Efecto en la tablet al desplegar:** la cabecera de HIG-229 pasa a contar incidentes, avisos y hallazgos.
   - **Pruebas:** siete nuevas. Reproducen los tres fixtures del contrato y cubren un host sin Thor, `DiscoEmpeora`
     activa y silenciada, lo inhibido, los silencios que no se leen y el recorte de textos. 68 de 68.
+- **Historia de Hlidskjalf: `GET /hlidskjalf/historia`** (HIG-233, hito 4, ADR-0015). Nodo nuevo
+  `deploy/nornas/src/hlidskjalf-historia.js`, detrás de la misma autorización de la tablet. Devuelve la historia v1
+  del contrato en tres niveles: 60 min (latencia y pérdida por WAN), 24 h (uptime y throughput por WAN, temperaturas,
+  espacio y servicios) y 30 d (Internet del hogar, uptime por WAN, FAFNIR en riesgo y servicios por host).
+  - **Consultas fijas en el servidor:** 12 `query_range` con paso fijo por nivel. No lee parámetros del cliente.
+  - **Caché por nivel** (60 s, 5 min y 1 h) con una sola petición en vuelo y 4 consultas a la vez como mucho. Un nivel
+    parcial se reintenta al minuto; si Mimir no responde, sale la última caché buena con su `generado_en`.
+  - **Huecos como `null`, nunca como 0.** Los días de 30 d son días locales de midgard y el último es el de hoy.
+  - **Contrato 0.3.1:** el throughput de 24 h cuenta solo las medias horas con medición. Sleipnir publica el último
+    resultado en cada scrape, y con `max_over_time` las 48 medias horas salían llenas.
+  - **Contra el Mimir real del 2026-12-07:** las 12 consultas leen 2,48 M de muestras y evalúan en 245 ms en total.
+    La más cara son los servicios de 30 d, con 148 ms. La respuesta cumple el esquema y pesa 20 KB, con 4 + 5
+    mediciones de throughput, las mismas que Sleipnir en 24 h.
+  - **Los eventos de 24 h llegan con HIG-236:** hasta entonces van a `null` y la historia sale `parcial`.
+  - **Pruebas:** siete nuevas:
+    - la maqueta reproducida desde un Mimir simulado;
+    - la alineación a días locales;
+    - la caché por nivel;
+    - la petición única en vuelo;
+    - los fallos parciales y totales;
+    - los huecos;
+    - el cableado del flujo.
+
+    75 de 75.
 
 ## [0.5.32] - 2026-12-06
 

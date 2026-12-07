@@ -367,6 +367,245 @@ test("resumen v2: el texto del servidor se recorta a lo que admite el contrato",
     assert.equal(r.alertas[0].resumen.length, 300);
 });
 
+// --- Historia (HIG-233, ADR-0015) ------------------------------------------------------------
+const esquemaHistoria = () => JSON.parse(leer("../contratos/hlidskjalf-historia-v1.schema.json"));
+const fixtureHistoria = (n) => JSON.parse(leer(`./fixtures/historia-v1-${n}.json`));
+// Qué bloque pide cada consulta: por el paso y un trozo de la consulta
+const BLOQUE_DE = [
+    [60, /latencia_p95/, "60m", "wan_latencia_p95_ms"], [60, /perdida_pct/, "60m", "wan_perdida_pct"],
+    [1800, /wan:up/, "24h", "wan_up"], [1800, /wan_throughput_mbps/, "24h", "wan_throughput_mbps"],
+    [1800, /smart_atributo\{id="194"\}/, "24h", "disco_temperatura_c"], [1800, /cpu_temperatura/, "24h", "cpu_temperatura_c"],
+    [1800, /fs_libre_bytes/, "24h", "fs_uso"], [1800, /servicio_ok/, "24h", "servicio_ok"],
+    [86400, /hogar:up/, "30d", "hogar_up"], [86400, /wan:up/, "30d", "wan_up"],
+    [86400, /fafnir_coleccion_en_riesgo_bytes/, "30d", "fafnir_en_riesgo_bytes"], [86400, /servicio_ok/, "30d", "servicios_host_ok"],
+];
+const parametros = (url) => {
+    const u = new URL(url);
+    const p = (k) => Number(u.searchParams.get(k));
+    return { ruta: u.pathname, q: u.searchParams.get("query"), start: p("start"), end: p("end"), step: p("step"), claves: [...u.searchParams.keys()].sort() };
+};
+const bloqueDe = (url) => {
+    const p = parametros(url);
+    const f = BLOQUE_DE.find(([paso, re]) => paso === p.step && re.test(p.q));
+    return f ? { ...p, nivel: f[2], bloque: f[3] } : null;
+};
+// Mimir simulado con la historia de un fixture: cada serie vuelve como matriz de query_range, la de
+// midgard sin `host` y todas con `instance` y `job` de sobra; un null del fixture es un hueco (sin punto).
+function mimirHistoria(fx, { falla = () => false, retraso = 0 } = {}) {
+    const m = { urls: [], enVuelo: 0, maximo: 0 };
+    m.consultarJson = async (url) => {
+        m.urls.push(url);
+        m.maximo = Math.max(m.maximo, ++m.enVuelo);
+        try {
+            if (retraso) await new Promise((r) => setTimeout(r, retraso));
+            const b = bloqueDe(url);
+            if (!b) throw new Error(`consulta desconocida: ${url}`);
+            if (falla(b)) throw new Error("connect ECONNREFUSED");
+            const datos = fx.niveles[b.nivel].bloques[b.bloque];
+            const result = (datos ? datos.series : []).map(({ valores, ...etiquetas }) => {
+                const metric = { ...etiquetas, instance: "thor:9471", job: "thor" };
+                if (metric.host === "midgard") delete metric.host;
+                return { metric, values: valores.flatMap((v, i) => (v === null ? [] : [[b.start + i * b.step, String(v)]])) };
+            });
+            return { status: "success", data: { resultType: "matrix", result } };
+        } finally { m.enVuelo--; }
+    };
+    return m;
+}
+// Reloj controlado: el nodo usa Date.now() para alinear las ventanas y caducar la caché.
+async function conReloj(f) {
+    const real = Date.now;
+    const reloj = { t: 0 };
+    Date.now = () => reloj.t * 1000;
+    try { return await f(reloj); } finally { Date.now = real; }
+}
+const claveSerie = (s) => JSON.stringify({ ...s, valores: undefined });
+const ordenarBloques = (bloques) => Object.fromEntries(Object.entries(bloques).map(([k, v]) =>
+    [k, v && { series: [...v.series].sort((x, y) => (claveSerie(x) < claveSerie(y) ? -1 : 1)) }]));
+
+test("historia: con la maqueta, 12 consultas de rango fijas que no dependen del cliente, y los bloques del fixture", async () => {
+    const fx = fixtureHistoria("maqueta");
+    await conReloj(async (reloj) => {
+        reloj.t = fx.generado_en;
+        const m = mimirHistoria(fx);
+        // Lo que mande el cliente no cambia nada: la historia no lee parámetros (ADR-0015, RS01)
+        const msg = { req: { headers: {}, query: { start: "0", step: "1", query: "up" }, params: {} }, payload: { query: 'count({__name__=~".+"})' } };
+        const { payload: r, headers } = await nodo("hlidskjalf-historia.js", { globales: m }).ejecutar(msg);
+        assert.equal(m.urls.length, 12);
+        for (const u of m.urls) {
+            const p = parametros(u);
+            assert.ok(u.startsWith("http://mimir:9090/api/v1/query_range?"), u);
+            assert.deepEqual(p.claves, ["end", "query", "start", "step"]);
+            assert.doesNotMatch(p.q, /count\(|^up$/);
+            assert.equal(p.end - p.start, ({ 60: 59, 1800: 47, 86400: 30 })[p.step] * p.step, "exactamente `puntos` evaluaciones");
+        }
+        assert.equal(new Set(m.urls.map((u) => { const b = bloqueDe(u); return b && `${b.nivel}.${b.bloque}`; })).size, 12, "una consulta por bloque");
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+        assert.equal(headers["Cache-Control"], "no-store");
+        for (const n of ["60m", "24h", "30d"]) {
+            assert.equal(r.niveles[n].inicio, fx.niveles[n].inicio, `${n}: inicio alineado como en el fixture`);
+            assert.equal(r.niveles[n].generado_en, fx.generado_en);
+            assert.deepEqual(ordenarBloques(r.niveles[n].bloques), ordenarBloques(fx.niveles[n].bloques), n);
+        }
+        // Los eventos llegan con HIG-236: hasta entonces null, y la historia lo dice con `parcial`
+        assert.equal(r.niveles["24h"].eventos, null);
+        assert.deepEqual([r.parcial, r.niveles["60m"].parcial, r.niveles["24h"].parcial, r.niveles["30d"].parcial], [true, false, true, false]);
+        assert.equal(r.niveles["30d"].ultimo_parcial, true);
+        assert.equal(r.desfase_utc_s, -14400);
+        assert.deepEqual(r.niveles["30d"].bloques.servicios_host_ok.series.map((s) => s.host), ["midgard", "nidavellir"],
+            "la serie de midgard, sin etiqueta host, sale como midgard y la primera");
+        assert.ok(Buffer.byteLength(JSON.stringify(r)) < 50 * 1024, "presupuesto de 50 KB (RNF04)");
+    });
+});
+
+test("historia: 60m y 24h acaban en un múltiplo del paso; los días de 30d son días locales de midgard y el último es hoy", async () => {
+    const fx = fixtureHistoria("maqueta");
+    const casos = [
+        // 23:30 del 6-dic en midgard (UTC−4): hoy empieza a las 04:00 UTC del 6
+        { ahora: Date.UTC(2026, 11, 7, 3, 30, 17) / 1000, hoy: Date.UTC(2026, 11, 6, 4) / 1000 },
+        // 00:30 del 7-dic en midgard: ya es otro día
+        { ahora: Date.UTC(2026, 11, 7, 4, 30, 17) / 1000, hoy: Date.UTC(2026, 11, 7, 4) / 1000 },
+    ];
+    for (const { ahora, hoy } of casos) {
+        await conReloj(async (reloj) => {
+            reloj.t = ahora;
+            const m = mimirHistoria(fx);
+            const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: m }).ejecutar({});
+            const pasos = Object.fromEntries(m.urls.map((u) => [parametros(u).step, parametros(u)]));
+            assert.equal(pasos[60].end, Math.floor(ahora / 60) * 60);
+            assert.equal(pasos[1800].end, Math.floor(ahora / 1800) * 1800);
+            assert.equal(r.niveles["60m"].inicio, pasos[60].end - 59 * 60);
+            assert.equal(r.niveles["24h"].inicio, pasos[1800].end - 47 * 1800);
+            assert.equal(r.niveles["30d"].inicio, hoy - 30 * 86400, "30 días completos antes de hoy");
+            // Cada día se evalúa a su medianoche final (`[1d]` mira atrás): el de hoy, a la de mañana
+            assert.equal(pasos[86400].start, r.niveles["30d"].inicio + 86400);
+            assert.equal(pasos[86400].end, hoy + 86400);
+            assert.deepEqual(validar(esquemaHistoria(), r), []);
+        });
+    }
+});
+
+test("historia: cada nivel tiene su caché (60 s, 5 min, 1 h) y solo se consulta lo caducado", async () => {
+    const fx = fixtureHistoria("maqueta");
+    await conReloj(async (reloj) => {
+        const T0 = fx.generado_en;
+        const m = mimirHistoria(fx);
+        const n = nodo("hlidskjalf-historia.js", { globales: m });
+        const pasos = (desde) => m.urls.slice(desde).map((u) => parametros(u).step).sort((a, b) => a - b);
+        reloj.t = T0;
+        await n.ejecutar({});
+        assert.equal(m.urls.length, 12);
+        reloj.t = T0 + 59;
+        await n.ejecutar({});
+        assert.equal(m.urls.length, 12, "todo vigente: ninguna consulta");
+        reloj.t = T0 + 60;
+        let r = (await n.ejecutar({})).payload;
+        assert.deepEqual(pasos(12), [60, 60], "solo el nivel de 60 min");
+        assert.deepEqual([r.niveles["60m"].generado_en, r.niveles["24h"].generado_en, r.niveles["30d"].generado_en], [T0 + 60, T0, T0],
+            "generado_en de cada nivel es el de su caché");
+        assert.equal(r.generado_en, T0 + 60);
+        reloj.t = T0 + 300;
+        await n.ejecutar({});
+        assert.deepEqual(pasos(14), [60, 60, 1800, 1800, 1800, 1800, 1800, 1800], "60 min y 24 h");
+        reloj.t = T0 + 3600;
+        r = (await n.ejecutar({})).payload;
+        assert.equal(m.urls.length, 22 + 12, "a la hora, los tres niveles");
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+    });
+});
+
+test("historia: varias peticiones a la vez comparten un solo cálculo, con 4 consultas en vuelo como mucho", async () => {
+    const fx = fixtureHistoria("maqueta");
+    await conReloj(async (reloj) => {
+        reloj.t = fx.generado_en;
+        const m = mimirHistoria(fx, { retraso: 20 });
+        const n = nodo("hlidskjalf-historia.js", { globales: m });
+        const [a, b, c] = await Promise.all([n.ejecutar({}), n.ejecutar({}), n.ejecutar({})]);
+        assert.equal(m.urls.length, 12, "una sola vez las 12 consultas");
+        assert.equal(m.maximo, 4);
+        assert.deepEqual(a.payload, b.payload);
+        assert.deepEqual(a.payload, c.payload);
+    });
+});
+
+test("historia: una consulta que falla deja su bloque en null y se reintenta al minuto; sin Mimir, la última caché buena", async () => {
+    const fx = fixtureHistoria("maqueta");
+    await conReloj(async (reloj) => {
+        const T0 = fx.generado_en;
+        const caidos = new Set(["fafnir_en_riesgo_bytes"]);
+        const m = mimirHistoria(fx, { falla: (b) => caidos.has(b.bloque) || caidos.has("*") });
+        const n = nodo("hlidskjalf-historia.js", { globales: m });
+        reloj.t = T0;
+        let r = (await n.ejecutar({})).payload;
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+        assert.equal(r.niveles["30d"].bloques.fafnir_en_riesgo_bytes, null, "sin historia, nunca una línea plana");
+        assert.ok(r.niveles["30d"].bloques.wan_up.series.length, "el resto del nivel sí llega");
+        assert.equal(r.niveles["30d"].parcial, true);
+        assert.equal(n.registro.avisos.length, 1);
+        assert.match(n.registro.avisos[0], /30d fafnir_en_riesgo_bytes: connect ECONNREFUSED/);
+        // Un nivel parcial no espera su hora de TTL
+        caidos.clear();
+        reloj.t = T0 + 60;
+        r = (await n.ejecutar({})).payload;
+        assert.equal(m.urls.length, 12 + 2 + 4, "60 min y el nivel de 30 d, otra vez");
+        assert.ok(r.niveles["30d"].bloques.fafnir_en_riesgo_bytes.series.length);
+        assert.equal(r.niveles["30d"].parcial, false);
+        assert.equal(n.registro.avisos.length, 2);
+        assert.match(n.registro.avisos[1], /vuelve a estar completa/);
+        // Mimir no responde: el nivel sale de la última caché buena, con su generado_en antiguo
+        caidos.add("*");
+        reloj.t = T0 + 120;
+        r = (await n.ejecutar({})).payload;
+        assert.equal(r.niveles["60m"].generado_en, T0 + 60);
+        assert.ok(r.niveles["60m"].bloques.wan_latencia_p95_ms.series.length);
+        assert.equal(r.niveles["60m"].parcial, false);
+        reloj.t = T0 + 121;
+        await n.ejecutar({});
+        assert.equal(m.urls.length, 18 + 2 + 2, "y lo reintenta en la petición siguiente");
+        assert.equal(n.registro.avisos.length, 3, "un aviso por cambio, no por petición");
+    });
+    await conReloj(async (reloj) => {
+        // Sin caché previa y sin Mimir: todos los bloques en null, sin inventar nada
+        reloj.t = fx.generado_en;
+        const m = mimirHistoria(fx, { falla: () => true });
+        const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: m }).ejecutar({});
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+        assert.equal(r.parcial, true);
+        for (const nv of Object.values(r.niveles)) {
+            assert.equal(nv.parcial, true);
+            assert.ok(Object.values(nv.bloques).every((b) => b === null));
+        }
+    });
+});
+
+test("historia: huecos y valores no finitos son null, fuera de la rejilla se ignora y una etiqueta inválida descarta la serie", async () => {
+    await conReloj(async (reloj) => {
+        reloj.t = 1796585100;
+        const consultarJson = async (url) => {
+            const p = parametros(url);
+            if (p.step === 86400 && /hogar:up/.test(p.q)) return { status: "success", data: { resultType: "vector", result: [] } };
+            if (p.step !== 60 || !/latencia/.test(p.q)) return { status: "success", data: { resultType: "matrix", result: [] } };
+            const t = (i) => p.start + i * 60;
+            return { status: "success", data: { resultType: "matrix", result: [
+                { metric: { wan: "wan1" }, values: [[t(-1), "9"], [t(0), "NaN"], [t(1), "12.345"], [t(2) + 3, "13"], [t(59), "+Inf"], [t(60), "9"]] },
+                { metric: { wan: "lan" }, values: [[t(0), "1"]] },
+                { metric: {}, values: [[t(0), "1"]] },
+            ] } };
+        };
+        const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: { consultarJson } }).ejecutar({});
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+        const series = r.niveles["60m"].bloques.wan_latencia_p95_ms.series;
+        assert.deepEqual(series.map((s) => s.wan), ["wan1"], "sin `wan` o con una que no es wanN, fuera");
+        const v = series[0].valores;
+        assert.equal(v.length, 60);
+        assert.deepEqual(v.slice(0, 4), [null, 12.3, 13, null], "NaN es null; una marca desplazada cae en su punto");
+        assert.equal(v[59], null, "+Inf es null");
+        assert.equal(v.filter((x) => x !== null).length, 2, "lo de fuera de la ventana no entra");
+        assert.deepEqual(r.niveles["24h"].bloques.servicio_ok, { series: [] }, "sin series no es un fallo");
+        assert.equal(r.niveles["30d"].bloques.hogar_up, null, "una respuesta que no es matriz es un fallo");
+    });
+});
+
 // --- Página --------------------------------------------------------------------------------
 const base = {
     generado: AHORA, fuentes: { mimir: true, gjallarhorn: true }, hogar: { up: 1 },
@@ -898,6 +1137,24 @@ test("flujo: Inter va embebida en el CSS y la CSP solo admite fuentes de data:",
     assert.ok(!/https?:|unsafe-/.test(csp), "ningún origen externo ni unsafe-*");
     assert.match(leer("../hlidskjalf/LICENCIA-INTER.txt"), /SIL Open Font License, Version 1\.1/);
     assert.match(leer("../hlidskjalf/tablero.css"), /font: 16px\/1\.25 Inter, /, "Inter primero, con la fuente del sistema detrás");
+});
+
+test("flujo: el resumen y la historia son solo GET y pasan por la autorización de la tablet antes de su nodo (HIG-233)", () => {
+    const flujo = JSON.parse(leer("../flows/heimdall-alertas.json"));
+    const por = (id) => flujo.find((n) => n.id === id);
+    for (const [ruta, fuente] of [["/hlidskjalf/resumen", "hlidskjalf-resumen.js"], ["/hlidskjalf/historia", "hlidskjalf-historia.js"]]) {
+        const entradas = flujo.filter((n) => n.type === "http in" && n.url === ruta);
+        assert.equal(entradas.length, 1, ruta);
+        assert.equal(entradas[0].method, "get", ruta);
+        const auth = entradas[0].wires[0].map(por);
+        assert.equal(auth.length, 1);
+        assert.equal(auth[0].func, leer("../src/hlidskjalf-autorizar.js"), `${ruta}: lo primero es la autorización`);
+        const [paso, error] = auth[0].wires.map((w) => w.map(por));
+        assert.equal(paso.length, 1);
+        assert.equal(paso[0].func, leer(`../src/${fuente}`));
+        assert.deepEqual(error.map((n) => n.type), ["http response"], "401/503 sin pasar por el nodo");
+        assert.deepEqual(paso[0].wires[0].map((id) => por(id).type), ["http response"]);
+    }
 });
 
 
