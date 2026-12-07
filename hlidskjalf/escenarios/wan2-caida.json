@@ -258,5 +258,6 @@
       "nombre": "yggdrasil-vigia-servicios.timer",
       "ok": 1
     }
-  ]
+  ],
+  "_historia": "historia-wan2-caida.json"
 }

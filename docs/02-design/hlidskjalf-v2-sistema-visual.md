@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.9
+* **Versión:** 0.1.10
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -227,3 +227,20 @@ En Conectividad, con el 99,9 %, los microcortes de 3 a 7 min de una WAN pintaban
 (7,2 min caída) salen 2: el día que wan1 se cayó 16 h y el día con wan2 al 97,8 %. Jeremi decidió el 2026-12-07 usar
 el 99,5 % durante 30 días (`WAN_OK` en `tablero.js`). HIG-250 mide el 2027-01-06 cuántos días quedaron por debajo de
 cada umbral y decide si se vuelve al 99,9 %.
+
+Tarjetas WAN con su historia (HIG-239):
+
+| Columna | Gráfico | Tamaño | Color |
+|---|---|---|---|
+| Latencia p95 | sparkline de 60 min, eje con un rango mínimo de 20 ms | 190 × 30 | el nivel de la cifra |
+| Packet loss | sparkline de 60 min, eje desde 0 y hasta el 5 % como mínimo | 190 × 30 | el nivel de la cifra |
+| Uptime 30 d | tira de 24 h: 24 segmentos de una hora, cada uno con la peor de sus dos medias horas | 190 × 20 | `--seg-*`, verde desde `WAN_OK` y ámbar desde el 95 % |
+| Download y Upload | las mediciones de Sleipnir de 24 h, unidas y con un punto en cada una, en su hora; eje desde 0 | 154 × 30 | `--dato` |
+
+- Con la WAN caída, la latencia y la pérdida van en rojo, y las velocidades dejan sitio a «Caída hace…», como en la V1.
+- Mimir da 0 ms de latencia con la WAN caída: en los 30 d hasta el 2026-12-07, 983 de los 984 minutos a 0 fueron con
+  `wan:up` a 0. Por eso un 0 se pinta como hueco.
+- La tira de 24 h usa medias horas: un fallo de una sonda de 15 s en media hora ya es ámbar, y más de 1,5 min caída, rojo.
+- Sin historia, o sin el dato actual de la WAN, los cuatro gráficos salen con la línea de «sin historia» y la tira en
+  gris.
+- El pie dice «Referencia: 900 Mbps» si las dos direcciones piden lo mismo. Si no, da las dos.

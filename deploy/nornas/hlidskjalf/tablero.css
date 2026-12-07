@@ -131,10 +131,9 @@ body.viejo main { opacity: 0.45; }
 .bloque.vacio { opacity: 0.6; }
 .nota { font-size: 15px; color: var(--c, var(--texto-2)); }
 
-/* Huecos de historia: llegan con /hlidskjalf/historia (hito 4). Hasta entonces, una pista vacía
-   del color del borde, que se lee como «sin historia» y no como estado. */
+/* Caja de un gráfico con su eje debajo. `.hist.tira` es el hueco que aún espera su historia (el historial
+   de ejecuciones): una pista vacía del color del borde, que se lee como «sin historia» y no como estado. */
 .hist { position: relative; }
-.hist.linea::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed var(--seg-nodato); }
 .hist.tira { background: repeating-linear-gradient(90deg, var(--seg-nodato) 0 10px, transparent 10px 14px); border-radius: 1px; }
 .eje { display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--tenue); white-space: nowrap; }
 
@@ -164,7 +163,7 @@ body.viejo main { opacity: 0.45; }
 .col .valor.vel.aviso { color: var(--atencion); }
 .col .valor.vel.nodato { color: var(--nodato); }
 .col .hist { height: 30px; margin-top: 6px; }
-.col .hist.tira { height: 20px; margin: 11px 0 5px; }
+.col .hist.banda { height: 20px; margin: 11px 0 5px; }
 .col .eje { margin-top: 4px; }
 .wan .pie { left: 16px; right: 20px; bottom: 9px; display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--texto-2); }
 .wan .caida { left: 682px; top: 44px; width: 380px; }

@@ -213,13 +213,6 @@
         return ahoraMs - ms < 86400000 ? hm : dos(d.getDate()) + "/" + dos(d.getMonth() + 1) + " " + hm;
     }
 
-    // --- Huecos de historia --------------------------------------------------------------------
-    // Hasta /hlidskjalf/historia (hito 4) cada hueco enseña su eje y una pista vacía.
-    function hist(tipo, desde, hasta) {
-        return "<div class=\"hist " + tipo + "\"></div><div class=\"eje\"><span>" + desde + "</span>" +
-            (hasta ? "<span>" + hasta + "</span>" : "") + "</div>";
-    }
-
     // --- Gráficos compartidos (HIG-237) -----------------------------------------------------------
     // Sparkline, tira de segmentos y barra de uso: SVG generado aquí, sin dependencias. Reglas:
     // - Una sola escala por gráfico, nunca dos ejes.
@@ -259,13 +252,14 @@
         return { min: min, max: max };
     }
 
-    // Puntos [x, y] de cada tramo continuo. Un null corta el tramo. x reparte las posiciones de la rejilla
-    // en el ancho (la última es «Ahora»), y queda medio trazo de margen en cada borde para no recortarlo.
-    function tramos(valores, ancho, alto, dominio) {
+    // Puntos [x, y] de cada tramo continuo. Un null corta el tramo, salvo con `unir`. x reparte las
+    // posiciones de la rejilla en el ancho (la última es «Ahora»), y queda medio trazo de margen en cada
+    // borde para no recortarlo.
+    function tramos(valores, ancho, alto, dominio, unir) {
         var n = valores.length, m = TRAZO / 2, salida = [], actual = null;
         if (!dominio) return salida;
         valores.forEach(function (v, i) {
-            if (!finito(v)) { actual = null; return; }
+            if (!finito(v)) { if (!unir) actual = null; return; }
             var x = n === 1 ? ancho - m : m + i * (ancho - 2 * m) / (n - 1);
             var t = Math.min(1, Math.max(0, (v - dominio.min) / (dominio.max - dominio.min)));
             if (!actual) { actual = []; salida.push(actual); }
@@ -277,15 +271,20 @@
     // Sparkline: línea de 2 px sin ejes. `opciones`: ancho y alto (obligatorios), cero y rango (ver escala)
     // y nivel, que da el color (ok, aviso, critico; por defecto la serie neutra --dato). Sin ningún dato,
     // la línea discontinua de «sin historia», nunca una línea plana que parezca un cero.
+    // - opciones.unir: la línea cruza los null. Solo para series de mediciones sueltas (Sleipnir mide cada
+    //   3 h), donde un null es «no se midió en esa media hora», no un hueco de datos.
+    // - opciones.puntos: un punto en cada valor, para que se vea dónde hubo medición.
     function sparkline(valores, opciones) {
         var o = opciones || {}, ancho = o.ancho, alto = o.alto;
-        var t = tramos(valores || [], ancho, alto, escala(valores, o));
+        var t = tramos(valores || [], ancho, alto, escala(valores, o), o.unir);
         if (!t.length) {
             return svg("spark vacio", ancho, alto, "<line x1=\"0\" y1=\"" + alto / 2 + "\" x2=\"" + ancho + "\" y2=\"" + alto / 2 + "\"/>");
         }
+        var punto = function (q) { return "<circle cx=\"" + q[0] + "\" cy=\"" + q[1] + "\" r=\"" + RADIO_PUNTO + "\"/>"; };
         return svg("spark " + (o.nivel || "info"), ancho, alto, t.map(function (p) {
-            if (p.length === 1) return "<circle cx=\"" + p[0][0] + "\" cy=\"" + p[0][1] + "\" r=\"" + RADIO_PUNTO + "\"/>";
-            return "<polyline points=\"" + p.map(function (q) { return q[0] + "," + q[1]; }).join(" ") + "\"/>";
+            if (p.length === 1) return punto(p[0]);
+            return "<polyline points=\"" + p.map(function (q) { return q[0] + "," + q[1]; }).join(" ") + "\"/>" +
+                (o.puntos ? p.map(punto).join("") : "");
         }).join(""));
     }
 
@@ -336,10 +335,12 @@
     // datos de Mimir del 2026-12-07, los días normales salen en verde (los contenedores de nidavellir rondan el
     // 99,93 %) y el corte de internet de 52 min del 27-nov, en ámbar.
     var DISP_OK = 0.999, DISP_AVISO = 0.95, segDisponibilidad = segFraccion(DISP_OK, DISP_AVISO);
-    function series30d(h, bloque) {
-        var n = h && h.niveles && h.niveles["30d"], b = n && n.bloques && n.bloques[bloque];
+    // Las series de un bloque de la historia; [] si no hay historia, nivel o bloque (un bloque caído es null)
+    function seriesNivel(h, nivel, bloque) {
+        var n = h && h.niveles && h.niveles[nivel], b = n && n.bloques && n.bloques[bloque];
         return b && Array.isArray(b.series) ? b.series : [];
     }
+    function series30d(h, bloque) { return seriesNivel(h, "30d", bloque); }
     // Estado de cada día. `grupos` es una lista de listas de series; clasificar recibe, por grupo, los valores
     // de ese día que son números, y un día sin ningún valor en ningún grupo es nodato.
     function porDia(grupos, clasificar) {
@@ -469,7 +470,47 @@
         return "<div class=\"caida\"><small>Sin servicio</small><b>Caída hace " + duracion(ahora - desde / 1000) + "</b>" +
             "<span>desde las " + hora(desde, ahora * 1000) + "</span></div>";
     }
-    function vistaWan(w, alertas, ahora) {
+    // Historia de cada WAN (HIG-239), de /hlidskjalf/historia:
+    // - Latencia y pérdida: los 60 puntos de 60 min, con el color del nivel de la cifra.
+    // - Uptime: la tira de 24 h, un segmento por hora con la peor de sus dos medias horas. 48 segmentos
+    //   de 2 px no se leerían a 3 m. Verde sin ningún fallo; ámbar hasta 1,5 min caída en la media hora.
+    // - Download y Upload: las mediciones de Sleipnir en 24 h, unidas y con un punto en cada una. Van con
+    //   el color neutro --dato, porque la cifra de al lado ya se juzga contra la referencia.
+    var SPARK_WAN = { ancho: 190, alto: 30 }, SPARK_VEL = { ancho: 154, alto: 30 }, TIRA_WAN = { ancho: 190, alto: 20 };
+    var HORAS_24H = 24;
+    function serieWan(h, nivel, bloque, wan, direccion) {
+        var s = seriesNivel(h, nivel, bloque).filter(function (x) { return x.wan === wan && (!direccion || x.direccion === direccion); })[0];
+        return s && Array.isArray(s.valores) ? s.valores : [];
+    }
+    // Con la WAN caída, wan:latencia_p95:5m vale 0 (en Mimir, del 2026-11-07 al 2026-12-07, 983 de los 984
+    // minutos a 0 fueron con wan:up a 0): un 0 es «sin medida», un hueco, no una latencia perfecta.
+    function latenciaWan(h, wan) {
+        return serieWan(h, "60m", "wan_latencia_p95_ms", wan).map(function (v) { return finito(v) && v > 0 ? v : null; });
+    }
+    function tiraWan24h(h, wan) {
+        var v = serieWan(h, "24h", "wan_up", wan), horas = [];
+        for (var i = 0; i < HORAS_24H; i++) {
+            var par = [v[2 * i], v[2 * i + 1]].filter(finito);
+            horas.push(par.length ? minimo(par) : null);
+        }
+        return segmentos(horas, segFraccion(WAN_OK, DISP_AVISO));
+    }
+    function conEje(grafico, desde, hasta, clase) {
+        return "<div class=\"hist" + (clase ? " " + clase : "") + "\">" + grafico + "</div><div class=\"eje\"><span>" + desde + "</span>" +
+            (hasta ? "<span>" + hasta + "</span>" : "") + "</div>";
+    }
+    function sparkVelocidad(h, wan, direccion) {
+        var o = { ancho: SPARK_VEL.ancho, alto: SPARK_VEL.alto, cero: true, unir: true, puntos: true };
+        return conEje(sparkline(serieWan(h, "24h", "wan_throughput_mbps", wan, direccion), o), "24 h · Mediciones");
+    }
+    // Una sola cifra si las dos direcciones piden lo mismo (900 y 306 hoy, como en la maqueta)
+    function referenciaWan(w) {
+        if (!hay(w.slo_bajada_mbps) && !hay(w.slo_subida_mbps)) return "Referencia: —";
+        if (w.slo_bajada_mbps === w.slo_subida_mbps) return "Referencia: " + numero(w.slo_bajada_mbps) + " Mbps";
+        return "Referencia: ↓ " + numero(w.slo_bajada_mbps) + " · ↑ " + numero(w.slo_subida_mbps) + " Mbps";
+    }
+    // `h`: la historia, o null si aún no ha llegado o es vieja: entonces los gráficos salen vacíos
+    function vistaWan(w, alertas, ahora, h) {
         var n = nivelWan(w), caida = w.up === 0, medicion = enMedicion(w);
         var chips = (medicion ? "<span class=\"chip medicion\">" + (w.sleipnir_midiendo === 1 ? "Sleipnir midiendo" : "tras medir la velocidad") + "</span>" : "") +
             (!hay(w.en_ruta) ? "" : w.en_ruta === 1 ? "<span class=\"chip " + (caida ? "critico" : "ok") + "\">en la ruta</span>"
@@ -477,26 +518,30 @@
         var lat = caida ? null : w.latencia_p95_ms, perdida = caida ? null : w.perdida_pct;
         var nivelLat = hay(lat) && lat >= 200 && !medicion ? "aviso" : "";
         var nivelPerdida = !hay(perdida) ? "" : perdida >= 1 && !medicion ? "aviso" : "ok";
+        // La línea lleva el color de su cifra; con la WAN caída, rojo
+        var colorSerie = function (nivel) { return caida ? "critico" : nivel || "ok"; };
         var velocidades = caida ? bloqueCaida(w, alertas, ahora) :
-            columna("c4", "Download", cifra(w.bajada_mbps, 0, "Mbps", "vel " + nivelVelocidad(w.bajada_mbps, w.slo_bajada_mbps)), hist("linea", "24 h · Mediciones")) +
-            columna("c5", "Upload", cifra(w.subida_mbps, 0, "Mbps", "vel " + nivelVelocidad(w.subida_mbps, w.slo_subida_mbps)), hist("linea", "24 h · Mediciones"));
-        var referencia = hay(w.slo_bajada_mbps) || hay(w.slo_subida_mbps)
-            ? "Referencia: ↓ " + numero(w.slo_bajada_mbps) + " · ↑ " + numero(w.slo_subida_mbps) + " Mbps" : "Referencia: —";
+            columna("c4", "Download", cifra(w.bajada_mbps, 0, "Mbps", "vel " + nivelVelocidad(w.bajada_mbps, w.slo_bajada_mbps)), sparkVelocidad(h, w.wan, "down")) +
+            columna("c5", "Upload", cifra(w.subida_mbps, 0, "Mbps", "vel " + nivelVelocidad(w.subida_mbps, w.slo_subida_mbps)), sparkVelocidad(h, w.wan, "up"));
+        var sparkLat = sparkline(latenciaWan(h, w.wan), { ancho: SPARK_WAN.ancho, alto: SPARK_WAN.alto, rango: 20, nivel: colorSerie(nivelLat) });
+        var sparkPerdida = sparkline(serieWan(h, "60m", "wan_perdida_pct", w.wan), { ancho: SPARK_WAN.ancho, alto: SPARK_WAN.alto, cero: true, rango: 5, nivel: colorSerie(nivelPerdida) });
         return "<h3>" + nombreWan(w.wan) + "</h3><span class=\"estado\">● " + ETIQUETA_WAN[n] + "</span>" +
             "<div class=\"chips\">" + chips + "</div>" +
-            columna("c1", "Latencia p95", cifra(lat, hay(lat) && lat < 10 ? 1 : 0, "ms", nivelLat), hist("linea", "60 min", "Ahora")) +
-            columna("c2", "Packet loss", cifra(perdida, 1, "%", nivelPerdida), hist("linea", "60 min", "Ahora")) +
-            columna("c3", "Uptime 30 d", "<span class=\"valor\">" + porcentaje(w.disponibilidad_30d, 1) + "</span>", hist("tira", "24 h", "Ahora")) +
+            columna("c1", "Latencia p95", cifra(lat, hay(lat) && lat < 10 ? 1 : 0, "ms", nivelLat), conEje(sparkLat, "60 min", "Ahora")) +
+            columna("c2", "Packet loss", cifra(perdida, 1, "%", nivelPerdida), conEje(sparkPerdida, "60 min", "Ahora")) +
+            columna("c3", "Uptime 30 d", "<span class=\"valor\">" + porcentaje(w.disponibilidad_30d, 1) + "</span>",
+                conEje(tira(tiraWan24h(h, w.wan), TIRA_WAN), "24 h", "Ahora", "banda")) +
             "<div class=\"divisor\"></div>" + velocidades +
-            "<div class=\"pie\"><span>" + referencia + "</span><span>" +
+            "<div class=\"pie\"><span>" + referenciaWan(w) + "</span><span>" +
             (caida || !hay(w.medicion_hace_s) ? "" : "Medido hace " + duracion(w.medicion_hace_s)) + "</span></div>";
     }
     // Dos huecos fijos: sin datos de Mimir, las dos tarjetas salen en esqueleto con su nombre
-    function vistaWans(r) {
+    function vistaWans(r, h) {
         var ws = (r.wan || []).length ? r.wan : [{ wan: "wan1" }, { wan: "wan2" }];
         return ws.slice(0, 2).map(function (w) {
             var n = nivelWan(w);
-            return { nivel: n, vacio: n === "nodato", html: vistaWan(w, r.alertas, r.generado) };
+            // Sin el dato actual, tampoco la historia: el esqueleto entero, como en la fila de KPI
+            return { nivel: n, vacio: n === "nodato", html: vistaWan(w, r.alertas, r.generado, n === "nodato" ? null : h) };
         });
     }
 
@@ -740,7 +785,7 @@
         return {
             estado: estadoCabecera(r),
             kpis: vistaKpis(r, h),
-            wan: vistaWans(r),
+            wan: vistaWans(r, h),
             incidentes: vistaIncidentes(r.alertas || [], r.generado, r.fuentes && r.fuentes.gjallarhorn),
             hosts: [vistaMidgard(r), vistaOtroHost(r), vistaProteccion(r)],
             servicios: { resumen: mimirOk(r) ? resumenServicios(servicios) : resumenServicios([]),
@@ -804,15 +849,18 @@
                 pintarSiCambia($(id), kpis[i].html);
             });
         }
+        function pintarWans(wans) {
+            wans.forEach(function (w, i) {
+                bloque($("wan-" + (i + 1)), "bloque wan w" + (i + 1), w);
+                pintarSiCambia($("wan-" + (i + 1)), w.html);
+            });
+        }
         function pintar(r) {
             var v = vistaTodo(r, historiaVigente());
             ultimoResumen = r;
             ultimoEstado = v.estado;
             pintarKpis(v.kpis);
-            v.wan.forEach(function (w, i) {
-                bloque($("wan-" + (i + 1)), "bloque wan w" + (i + 1), w);
-                $("wan-" + (i + 1)).innerHTML = w.html;
-            });
+            pintarWans(v.wan);
             $("incidentes").innerHTML = v.incidentes;
             ["host-1", "host-2", "proteccion"].forEach(function (id, i) {
                 var el = $(id), h = v.hosts[i];
@@ -923,7 +971,7 @@
         function pedirHistoria() {
             if (!token) return;
             pedirJson("/hlidskjalf/historia")
-                .then(function (h) { historia = h; historiaOk = Date.now(); if (ultimoResumen) pintarKpis(vistaKpis(ultimoResumen, h)); })
+                .then(function (h) { historia = h; historiaOk = Date.now(); if (ultimoResumen) { pintarKpis(vistaKpis(ultimoResumen, h)); pintarWans(vistaWans(ultimoResumen, h)); } })
                 .catch(function () {})
                 .then(function () { setTimeout(pedirHistoria, CADA_HISTORIA_MS); });
         }
@@ -939,7 +987,7 @@
         enMedicion: enMedicion, nivelWan: nivelWan, nivelDisco: nivelDisco, nivelFs: nivelFs, nivelRespaldo: nivelRespaldo,
         estadoGeneral: estadoGeneral, estadoCabecera: estadoCabecera, estadoSinDatos: estadoSinDatos, lineaContadores: lineaContadores, frescuraResumen: frescuraResumen, estadoHost: estadoHost,
         vistaKpis: vistaKpis, tiraInternet: tiraInternet, tiraConectividad: tiraConectividad,
-        tiraProteccion: tiraProteccion, tiraServicios: tiraServicios, fafnirHoy: fafnirHoy, vistaWan: vistaWan, vistaWans: vistaWans, vistaIncidentes: vistaIncidentes,
+        tiraProteccion: tiraProteccion, tiraServicios: tiraServicios, fafnirHoy: fafnirHoy, vistaWan: vistaWan, vistaWans: vistaWans, tiraWan24h: tiraWan24h, latenciaWan: latenciaWan, vistaIncidentes: vistaIncidentes,
         vistaHost: vistaHost, vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
         filasRespaldos: filasRespaldos, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
         vistaTodo: vistaTodo, detalleDisco: detalleDisco, vistaOcultas: vistaOcultas,
