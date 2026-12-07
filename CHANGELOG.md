@@ -99,8 +99,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     vista previa.
   - **CSP:** añade `font-src data:`, sin `unsafe-inline` y sin orígenes externos. Una prueba comprueba la CSP y que el
     base64 del flujo es exactamente el fichero.
-  - **Tamaño:** el flujo pasa de 93 586 a 148 637 bytes (+55 KB, +59 %) y la página servida pesa 120 KB. Es menos que
-    los 73 KB que estimaba la incidencia, porque solo entran el latín y los pesos de 400 a 700.
+  - **Tamaño:** el flujo pasa de 93 586 a 148 637 bytes (+55 KB, +59 %) y la página servida pesa 120 KB. Solo entran
+    el latín y los pesos de 400 a 700.
   - **Primera carga en la tablet T11620-6** (WebView 140, por Wi-Fi): en frío, DOM listo a 168 ms y primer pintado a
     208 ms; las recargas, DOM entre 66 y 101 ms y primer pintado entre 108 y 144 ms. Con `font-display: block` no se
     ve el salto de la fuente del sistema a Inter.
