@@ -56,6 +56,18 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     la app) y de lo que no cambia nunca: métricas y labels, alertas, contenedores, endpoints, paquete Android,
     variables, tópicos MQTT y hostnames. El glosario 0.2.1 la enlaza.
   - **PRD 0.2.1:** las maquetas están en el repo y RNF02 recoge la escala por `zoom`.
+- **Contratos JSON de Hlidskjalf V2** (`docs/02-design/hlidskjalf-v2-contratos.md`, HIG-228).
+  - **Resumen v2:** superconjunto del v1, con `estado_global`, `contadores`, `incidentes`, `avisos`, `hallazgos` y
+    `frescura`. La página V1 sigue funcionando con él.
+  - **Historia v1:** tres niveles (60 min, 24 h y 30 d), huecos a `null`, eventos de `ALERTS` y `parcial`.
+  - **Correlación por entidad**, deducida de las etiquetas reales de las alertas: WAN, colección, servicio o host.
+    Los hallazgos de SMART salen de `DiscoEmpeora` sin consultas nuevas, y con Gjallarhorn caído el estado global
+    es SIN DATOS.
+  - **Esquemas** en `deploy/nornas/contratos/`, **fixtures** de la maqueta y de sus variantes, un validador sin
+    dependencias y cinco pruebas nuevas. La historia completa ocupa 30,7 KB, con un presupuesto de 50 KB.
+  - **Threat model 0.3.0:** T6 amplía su alcance a 30 d de historia y entran T13 (historia en bucle para cargar
+    Mimir) y T14 (datos viejos o parciales vistos como sanos). Puntuaciones pendientes de confirmar.
+- **La identidad YGGDRASIL queda aprobada** (HIG-227).
 
 ## [0.5.32] - 2026-12-06
 

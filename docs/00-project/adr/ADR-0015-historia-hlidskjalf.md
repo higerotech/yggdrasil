@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.0
+* **Versión:** 0.1.1
 * **ID:** ADR-0015
 * **Supersede / Superseded-by:** — (amplía la ADR-0007; implementa RF05, RF06, RF08, RNF04 y RNF06 del [PRD F-002](../../01-requirements/hlidskjalf-v2.md))
 * **Controles OWASP afectados:** A01 (la historia va detrás del mismo token de solo lectura que el resumen), A04 (el
@@ -97,7 +97,7 @@ Nornas y una respuesta compacta.**
    - Por bloque van `inicio`, `paso`, `generado_en` y las series, con sus etiquetas útiles y una lista de valores. Los
      huecos van como `null`, nunca como cero.
    - `ALERTS` se convierte en el servidor en **eventos**: inicio, fin si terminó, `alertname`, `severity` y la entidad.
-   - El contrato exacto lo fija HIG-228.
+   - El contrato exacto está en los [contratos de Hlidskjalf V2](../../02-design/hlidskjalf-v2-contratos.md) (HIG-228).
 
 5. **Presupuesto.**
 
@@ -170,7 +170,7 @@ sequenceDiagram
 - **Pruebas:** `hlidskjalf.test.mjs` cubre la autorización (401/503), que se ignoran los parámetros, la caché por
   niveles, la única petición en vuelo, `parcial`, los huecos como `null` y la alineación a días locales.
 - **Impacto en el threat model:** fila T6, porque la historia amplía lo que lee un token robado (30 d en vez del
-  instante). La fila nueva sobre la carga de Mimir vía consultas de rango la recoge HIG-228.
+  instante). La fila nueva sobre la carga de Mimir vía consultas de rango es la T13 (HIG-228).
 
 ## Condiciones de revisión
 - Una consulta pasa de 1 s de evaluación, o la CPU media de Prometheus sube más de 2 puntos: reglas de grabación.

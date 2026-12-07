@@ -4,7 +4,7 @@
 * **Fecha:** 2026-09-01
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.2 (revisiones 2026-10-19 y 2026-10-21, al pie)
+* **Versión:** 0.3.0 (revisiones 2026-10-19, 2026-10-21 y 2026-12-06, al pie)
 * **Gate:** 1
 * **Alcance:** Servicio Monitor SLA (sondas, TSDB, dashboards, puente MQTT), tablero de pared, métricas del host (Thor), despliegue continuo, respaldo y avisos
 * **Metodología:** STRIDE + DREAD
@@ -30,7 +30,8 @@ flowchart LR
     HS -->|archivo diario, 700/600| NAS
     HS -->|avisos| NTFY
     NR -->|push| NTFY
-    TAB([Tablet Hlidskjalf]) -->|token de lectura| NR
+    TAB([Tablet Hlidskjalf]) -->|token de lectura: resumen cada 15 s, historia cada 60 s| NR
+    NR -.->|consultas fijas query y query_range| PROM
     subgraph TBL [Trust boundary: LAN]
       GF[Odín - Grafana]
       MQ[[Ratatosk MQTT]]
@@ -52,6 +53,7 @@ flowchart LR
 | Blackbox (host) | Objetivos suplantados (DNS) → objetivos por IP + HTTPS | Config de módulos → volumen ro | — | — | Frecuencia de sondas acotada | `nobody` con `cap_drop: [ALL]`; ICMP por `ping_group_range` (v0.4.8) |
 | Alertmanager → Node-RED | Webhook falso → token Bearer en cabecera Authorization, solo por la red interna de Compose | Payload manipulado → validación en flujo | — | — | Agrupación/inhibición configuradas | — |
 | MQTT (Ratatosk, 1883 en la IP LAN) | Cliente anónimo → `allow_anonymous false`, credencial por cliente (`nornas`, `iot`) | Publicar estado falso → ACL: solo `nornas` escribe `midgard/#` (ADR-0006) | — | Suscripción abierta → ACL de lectura por usuario | Flood → `max_connections`, `max_queued_messages`, `message_size_limit` | Contenedor con rootfs de solo lectura |
+| Nornas · Hlidskjalf (`/hlidskjalf/resumen` y `/historia`) | Lector sin token → Bearer propio (`HLIDSKJALF_TOKEN`), comparación en tiempo constante, 503 sin token | Consultas manipuladas → la tablet nunca construye PromQL: consultas, ventanas y pasos fijos en Nornas, sin parámetros (ADR-0015) | Datos viejos o parciales vistos como sanos → `frescura` por fuente, `generado_en` por nivel, `parcial` y huecos a `null` (T14) | Token robado lee 30 d de historia → historia agregada en el servidor, sin `createdBy` de los silencios (T6) | Historia en bucle → caché por niveles y una petición en vuelo por nivel: la carga de Mimir no depende de cuántas peticiones lleguen (T13) | Solo `GET`; no hay escritura |
 | Node-RED (Nornas, editor 1880 en la IP LAN) | Editor sin login → `adminAuth` obligatorio con bcrypt | Flujos alterados → solo administradores autenticados | Auditoría del runtime activada | — | LAN/WireGuard únicamente | Sin `require` dinámico en functions; paleta instalable solo por admin (riesgo aceptado) |
 
 ## Amenazas priorizadas (DREAD)
@@ -69,6 +71,7 @@ quadrantChart
     Estado falso publicado en MQTT: [0.4, 0.6]
     Webhook AM sin token: [0.5, 0.5]
     Speedtest satura enlace: [0.7, 0.3]
+    Historia en bucle carga Mimir: [0.4, 0.4]
 ```
 
 | ID | Amenaza | D | R | E | A | D | Score | Control / ADR |
@@ -78,14 +81,15 @@ quadrantChart
 | T3 | Dispositivo IoT publica estado falso en `midgard/wan/#` | 6 | 6 | 5 | 4 | 5 | 5.2 | ACL de Ratatosk por usuario/tópico, control propio desde ADR-0006 |
 | T4 | Webhook Alertmanager→Node-RED falsificado | 5 | 6 | 5 | 4 | 5 | 5.0 | Token Bearer en cabecera + validación en flujo (implementado en Gate 2; el token no queda en logs de acceso) |
 | T5 | Sonda de throughput degrada el servicio del hogar | 4 | 8 | 6 | 6 | 3 | 5.4 | Cada WAN cada 6 h (Sleipnir mide cada 3 h alternando), ~70 s por medición; Hlidskjalf y las reglas descuentan la pérdida que provoca. El «horario valle» previsto en Gate 1 no se implementó |
-| T6 | Lectura del estado de midgard por `/hlidskjalf/resumen` desde la LAN (patrones de presencia) | 3 | 7 | 5 | 4 | 5 | 4.8 | Token de solo lectura propio (`HLIDSKJALF_TOKEN`, ≥ 32 caracteres, comparación en tiempo constante); sin token, 503; solo LAN, sin puerto nuevo; la página escapa todo texto y lleva CSP por hash (ADR-0007) |
-
+| T6 | Lectura del estado actual y de 30 d de historia de YGGDRASIL por `/hlidskjalf/resumen` y `/hlidskjalf/historia` desde la LAN (patrones de presencia y de uso de la red, caídas, comentarios de silencios) | 4 | 7 | 5 | 4 | 5 | 5.0 | Token de solo lectura propio (`HLIDSKJALF_TOKEN`, ≥ 32 caracteres, comparación en tiempo constante); sin token, 503; solo LAN, sin puerto nuevo; la página escapa todo texto y lleva CSP por hash (ADR-0007). Desde la V2: la historia va agregada en el servidor (sin muestras crudas), los silencios sin autor y el mismo token protege los dos endpoints; rotarlo sigue siendo el remedio (ADR-0015, [contratos](hlidskjalf-v2-contratos.md)) |
 | T7 | `sync-host` escribe en el clon del repo (bind mount `..:/repo`): un contenedor comprometido podría alterar el código que se despliega | 8 | 3 | 4 | 3 | 4 | 4.4 | Contenedor de un solo uso como el usuario `deploy` (no root), rootfs de solo lectura y `no-new-privileges`; hace checkout del commit `IMAGE_TAG`, que fija el receptor a partir del webhook firmado (ADR-0005). Corre en host-mode (necesita ver las WAN para el render), así que tiene red. Aceptado (HITL 2026-10-19) |
 | T8 | Archivo de respaldo en el NAS: lleva el `.env` y la configuración renderizada (secretos) | 9 | 3 | 4 | 3 | 4 | 4.6 | Directorio 700 y ficheros 600; el export `respaldos` solo admite a midgard; retención 14 días. Aceptado (HITL 2026-10-19). **2026-10-25: el export admite a toda la LAN; con NFSv3 y `sec=sys`, quien se presente con el uid del dueño lee el `.env`. Revaluar (HITL pendiente)** |
 | T9 | El tema de ntfy es la credencial: quien lo conozca lee los avisos (incluidas caídas y respaldos) | 4 | 6 | 7 | 3 | 4 | 4.8 | Tema aleatorio en `/etc/yggdrasil-aviso.env` y en `.env` (600), fuera del repo; un solo fichero que rotar. Aceptado (HITL 2026-10-19) |
 | T10 | Datos del host (Thor): número de serie de los discos e inventario de servicios | 2 | 4 | 4 | 3 | 3 | 3.2 | La salida de `smartctl` se guarda en `/var/cache/yggdrasil-thor` (0700), fuera de lo que se sirve; el contenedor monta el directorio en solo lectura y no publica puerto. Aceptado (HITL 2026-10-19) |
 | T11 | Credenciales de PIA en midgard (`/etc/yggdrasil-pia.env`): quien las lea usa la cuenta de PIA de Jeremi | 5 | 3 | 3 | 2 | 3 | 3.2 | Fichero de root 600 que escribe Jeremi; `pia-tunel.sh` lo lee sin `source` y pasa usuario, contraseña y token a curl por descriptor, nunca como argumento; token y clave privada solo en memoria; `prueba-pia.sh` comprueba que no aparecen en la línea de órdenes ni en el journal (ADR-0009). Aceptado (HITL 2026-10-21) |
 | T12 | PIA ve los metadatos de todo el tráfico del PC (destinos, volumen, horario) | 4 | 9 | 2 | 1 | 3 | 3.8 | Riesgo **aceptado** por Jeremi (HITL 2026-10-21, ADR-0009). El contenido sigue cifrado por cada aplicación (TLS). Puntuación aceptada (HITL 2026-10-21) |
+| T13 | Quien tenga el token pide `/hlidskjalf/historia` en bucle para cargar Mimir y retrasar la evaluación de reglas y alertas | 4 | 8 | 6 | 3 | 4 | 5.0 | Sin parámetros del cliente: consultas, ventanas y pasos fijos en Nornas. Caché por niveles (60 s, 5 min y 1 h) con una sola petición en vuelo por nivel, como mucho 4 consultas a la vez y 5 s de límite: la carga de Mimir queda acotada (≤ 20 consultas de rango por minuto) y no depende de la tasa de peticiones. Límite de memoria de Prometheus (512 MiB). Sin limitación por token en Nornas: una petición servida desde la caché no llega a Mimir, y el flujo de Nornas solo es alcanzable desde la LAN. Se mide la CPU de Prometheus antes y después (HIG-245) (ADR-0015) |
+| T14 | La pared enseña datos viejos o una historia incompleta como si fueran actuales y sanos (WebView colgado, Mimir o Gjallarhorn caídos, consulta fallida) | 5 | 4 | 2 | 3 | 3 | 3.4 | La tablet pone SIN DATOS si el último resumen tiene más de 60 s; el servidor, si Gjallarhorn no responde. `frescura` por fuente con los umbrales de las alertas; `generado_en` en cada nivel de la historia; bloque fallido a `null` con `parcial: true`, y los huecos a `null`, nunca a cero ([contratos](hlidskjalf-v2-contratos.md), secciones 4, 6 y 7) |
 
 ## Detección en operación (T7-T10)
 
@@ -110,10 +114,12 @@ ejemplo) suben la explotabilidad de T8.
 - T2, T4 → ADR-0003 (topología de red de contenedores) · ASVS V13.
 - T3 → `deploy/mosquitto/acl` (Ratatosk, ADR-0006) — control propio de la plataforma.
 - T5 → RF02 y regla de scheduler — verificación por test de carga en Gate 3.
-- T6 → ADR-0007 · `deploy/nornas/tests/hlidskjalf.test.mjs` (401/503, escape de HTML, CSP). T2 se mantiene: el tablero consulta Mimir y Gjallarhorn desde Nornas, por la red interna, sin publicarlos. Desde la ADR-0007 1.1.0, nidavellir sirve Thor (`host.prom`, Interno) en su 9471 de la LAN, filtrado en la unidad a la IP de midgard (`IPAddressAllow`); no es la API de Prometheus.
+- T6 → ADR-0007 · `deploy/nornas/tests/hlidskjalf.test.mjs` (401/503, escape de HTML, CSP). Desde la V2, también ADR-0015 y los contratos (`deploy/nornas/contratos/`, pruebas «contratos: …»). T2 se mantiene: el tablero consulta Mimir y Gjallarhorn desde Nornas, por la red interna, sin publicarlos. Desde la ADR-0007 1.1.0, nidavellir sirve Thor (`host.prom`, Interno) en su 9471 de la LAN, filtrado en la unidad a la IP de midgard (`IPAddressAllow`); no es la API de Prometheus.
 - T7 → ADR-0005 · `deploy/docker-compose.cd.yml`. T8 → `deploy/cd/README.md` (respaldo al NAS). T9 →
   `deploy/cd/README.md` (avisos por ntfy) y `data-classification.md`. T10 → `deploy/cd/README.md` (Thor).
 - T11, T12 → ADR-0009 · `deploy/host/pia-tunel.sh` · `deploy/host/tests/prueba-pia.sh` · `data-classification.md`.
+- T13 → ADR-0015 (caché por niveles, sin parámetros, presupuesto) · pruebas de la historia en `hlidskjalf.test.mjs` (hito 4) · medida de CPU en HIG-245.
+- T14 → [contratos de Hlidskjalf V2](hlidskjalf-v2-contratos.md) · fixtures `historia-v1-parcial` y `resumen-v2-sin-gjallarhorn` · PRD F-002, escenarios «Pantalla congelada en verde» e «Historia parcial».
 
 > **Revisión 2026-10-19 — coherencia con la v0.5.13** (auditoría documental).
 > - El DFD y el alcance suman Thor, el respaldo al NAS, ntfy, la tablet y la tarea `sync-host`.
@@ -135,3 +141,11 @@ ejemplo) suben la explotabilidad de T8.
 
 > **Revisión 2026-10-21 (2) — DREAD de T11 y T12 aceptado.** Jeremi acepta las puntuaciones propuestas:
 > T11 3,2 y T12 3,8.
+
+> **Revisión 2026-12-06 — Hlidskjalf V2 (HIG-228).**
+> - T6 amplía su alcance: con la historia, un token robado lee 30 d en vez del instante. El daño sube de 3 a 4
+>   (4,8 → 5,0).
+> - Entran T13, la carga de Mimir con historia pedida en bucle, y T14, los datos viejos o parciales vistos como sanos.
+> - Nueva fila STRIDE para el tablero, y el DFD dibuja las consultas fijas de Nornas a Mimir.
+> - Las puntuaciones de T6, T13 y T14 son propuestas, pendientes de que Jeremi las confirme.
+> - Se arregla la tabla DREAD, que una línea en blanco partía en dos después de T6.

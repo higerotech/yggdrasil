@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
+import { validar } from "./esquema.mjs";
 
 const require = createRequire(import.meta.url);
 const leer = (ruta) => readFileSync(new URL(ruta, import.meta.url), "utf8");
@@ -523,4 +524,92 @@ test("flujo: la página lleva CSS y JS en línea y la CSP admite exactamente eso
     assert.ok(!/unsafe-inline/.test(csp));
     assert.ok(!/ style=/.test(pagina.template), "sin estilos en línea: la CSP los bloquearía");
     assert.ok(flujo.some((n) => n.type === "tab" && n.id === "hlidskjalf.tab"));
+});
+
+
+// ---------- Contratos de la V2 (HIG-228): docs/02-design/hlidskjalf-v2-contratos.md ----------
+const esquema = (n) => JSON.parse(leer(`../contratos/${n}.schema.json`));
+const fixture = (n) => JSON.parse(leer(`./fixtures/${n}.json`));
+const RESUMEN_V2 = ["resumen-v2-maqueta", "resumen-v2-critica-silencio-aviso", "resumen-v2-sin-gjallarhorn"];
+const HISTORIA_V1 = ["historia-v1-maqueta", "historia-v1-parcial"];
+
+test("contratos: los fixtures del resumen v2 y de la historia cumplen su esquema", () => {
+    for (const n of RESUMEN_V2) assert.deepEqual(validar(esquema("hlidskjalf-resumen-v2"), fixture(n)), [], n);
+    for (const n of HISTORIA_V1) assert.deepEqual(validar(esquema("hlidskjalf-historia-v1"), fixture(n)), [], n);
+});
+
+test("contratos: el esquema rechaza lo que no admite (el validador no es de adorno)", () => {
+    const e = esquema("hlidskjalf-resumen-v2");
+    const mal = (cambio) => { const r = fixture("resumen-v2-maqueta"); cambio(r); return validar(e, r); };
+    assert.ok(mal((r) => { r.estado_global.estado = "VERDE"; }).length);
+    assert.ok(mal((r) => { r.extra = 1; }).length, "propiedad no declarada");
+    assert.ok(mal((r) => { delete r.frescura; }).length);
+    assert.ok(mal((r) => { r.incidentes[0].severidad = "info"; }).length, "un incidente nunca es info");
+    assert.ok(mal((r) => { r.incidentes[0].alertas = []; }).length);
+    assert.ok(mal((r) => { r.hallazgos[0].contador.atributos = { pendientes: 0 }; }).length, "un contador a cero no es hallazgo");
+    const h = esquema("hlidskjalf-historia-v1");
+    const malH = (cambio) => { const r = fixture("historia-v1-maqueta"); cambio(r); return validar(h, r); };
+    assert.ok(malH((r) => { r.niveles["60m"].bloques.wan_perdida_pct.series[0].valores[3] = "0"; }).length, "un hueco es null, no texto");
+    assert.ok(malH((r) => { r.niveles["24h"].paso = 900; }).length, "el paso lo fija el servidor");
+    assert.ok(malH((r) => { r.niveles["30d"].bloques.otra = null; }).length);
+});
+
+test("contratos: el resumen v2 sigue sirviendo a la página V1", () => {
+    for (const n of RESUMEN_V2) {
+        const r = fixture(n);
+        const v = tablero.vistaTodo(r);
+        assert.ok(v && v.estado && typeof v.estado.texto === "string", n);
+    }
+    assert.equal(tablero.estadoGeneral(fixture("resumen-v2-sin-gjallarhorn")).texto, "Sin datos de Gjallarhorn");
+});
+
+test("contratos: el resumen v2 es coherente (estado, contadores, orden, impactos)", () => {
+    const GRAV = { critical: 0, warning: 1 };
+    for (const n of RESUMEN_V2) {
+        const r = fixture(n);
+        assert.deepEqual(r.contadores, { incidentes: r.incidentes.length, avisos: r.avisos.length, hallazgos: r.hallazgos.length }, n);
+        const esperado = !r.fuentes.gjallarhorn ? "SIN_DATOS"
+            : r.incidentes.some((i) => i.severidad === "critical") ? "CRITICA" : r.incidentes.length ? "DEGRADADA" : "NORMAL";
+        assert.equal(r.estado_global.estado, esperado, n);
+        for (let k = 1; k < r.incidentes.length; k++) {
+            const a = r.incidentes[k - 1], b = r.incidentes[k];
+            assert.ok(GRAV[a.severidad] < GRAV[b.severidad] || (a.severidad === b.severidad && a.desde <= b.desde), `${n}: orden`);
+        }
+        for (const i of r.incidentes) {
+            assert.equal(i.id, `${i.entidad.tipo}:${i.entidad.host || ""}:${i.entidad.id}`);
+            assert.equal(i.severidad, i.alertas.some((a) => a.severidad === "critical") ? "critical" : "warning");
+            assert.ok(i.alertas.every((a) => a.severidad !== "info") && i.impactos.every((a) => a.severidad === "info"));
+            assert.equal(i.desde, i.alertas.map((a) => a.desde).sort()[0]);
+        }
+        const conIncidente = new Set(r.incidentes.map((i) => i.id));
+        for (const a of r.avisos) {
+            assert.equal(a.alerta.severidad, "info");
+            assert.ok(!conIncidente.has(`${a.entidad.tipo}:${a.entidad.host || ""}:${a.entidad.id}`), "un info de una entidad con incidente es impacto");
+        }
+        for (const h of r.hallazgos) assert.ok((h.origen === "silencio") === (h.silencio !== null) && (h.origen === "contador") === (h.contador !== null));
+    }
+});
+
+test("contratos: la historia es coherente (puntos, alineación, parcial, eventos) y cabe en 50 KB", () => {
+    for (const n of HISTORIA_V1) {
+        const h = fixture(n);
+        let algunNulo = false;
+        for (const [k, nivel] of Object.entries(h.niveles)) {
+            const alineado = k === "30d" ? (nivel.inicio + h.desfase_utc_s) % 86400 : nivel.inicio % nivel.paso;
+            assert.equal(alineado, 0, `${n} ${k}: inicio alineado`);
+            assert.ok(nivel.generado_en <= h.generado_en);
+            let nulos = false;
+            for (const [b, bloque] of Object.entries(nivel.bloques)) {
+                if (bloque === null) { nulos = true; continue; }
+                for (const s of bloque.series) assert.equal(s.valores.length, nivel.puntos, `${n} ${k}.${b}`);
+            }
+            if (k === "24h" && nivel.eventos === null) nulos = true;
+            assert.equal(nivel.parcial, nulos, `${n} ${k}: parcial`);
+            algunNulo ||= nulos;
+        }
+        assert.equal(h.parcial, algunNulo, `${n}: parcial`);
+        for (const e of h.niveles["24h"].eventos || []) assert.ok(e.fin === null || e.fin >= e.inicio);
+        const kb = Buffer.byteLength(JSON.stringify(h)) / 1024;
+        assert.ok(kb <= 50, `${n}: ${kb.toFixed(1)} KB`);
+    }
 });
