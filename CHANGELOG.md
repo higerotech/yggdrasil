@@ -280,6 +280,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Cambiado
 
+- **La tira de Conectividad es verde desde el 99,5 %, no desde el 99,9 %** (decisión de Jeremi del 2026-12-07,
+  provisional por 30 días). Con los 30 d reales, los microcortes de 3 a 7 min de una WAN pintaban 7 días ámbar de 31;
+  con el 99,5 % (7,2 min caída) salen 2: el día que wan1 se cayó 16 h y el día con wan2 al 97,8 %. Las otras tres
+  tarjetas siguen en el 99,9 %. HIG-250 mide el 2027-01-06 los días por debajo de cada umbral y decide si se vuelve
+  al 99,9 %. La prueba de la tira cubre el umbral exacto (0,995 verde y 0,9949 ámbar), verificada con la mutación
+  que lo devuelve al 99,9 %.
 - **`RespaldoFallido` ya no manda push** (seguimiento de HIG-234). Tras un fallo llegaban dos avisos a ntfy: el
   directo de `OnFailure` y el de la alerta, que Nornas reenvía como todas las que no son de WAN. La alerta lleva
   ahora la etiqueta `push: "no"`, y Nornas no manda push, ni al dispararse ni al resolverse, por las alertas sin WAN

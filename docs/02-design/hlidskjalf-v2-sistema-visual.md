@@ -1,10 +1,10 @@
 # Hlidskjalf V2 — sistema visual: escala, legibilidad, tokens y retícula
 
 * **Estado:** approved
-* **Fecha:** 2026-12-06
+* **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.8
+* **Versión:** 0.1.9
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -216,10 +216,14 @@ Tiras de 30 d de la fila de KPI (HIG-238). Hay un segmento por día local, y el 
 | Tarjeta | Verde | Ámbar | Rojo |
 |---|---|---|---|
 | Internet | el hogar disponible ≥ 99,9 % del día | ≥ 95 % | < 95 % |
-| Conectividad | todas las WAN ≥ 99,9 % | alguna por debajo, pero otra ≥ 95 % | ninguna llega al 95 % |
+| Conectividad | todas las WAN ≥ 99,5 % (provisional, ver abajo) | alguna por debajo, pero otra ≥ 95 % | ninguna llega al 95 % |
 | Protección de datos | ni bytes bajo política ni en riesgo, y los respaldos del día bien | bytes bajo política o en riesgo | falló el último intento de un respaldo |
 | Servicios | el contenedor menos disponible del peor host ≥ 99,9 % | ≥ 95 % | < 95 % |
 
 El 99,9 % son 1,4 min caído en un día y el 95 %, 72 min. Con los 30 d reales del 2026-12-07, los días normales salen
-en verde y el corte de 52 min del 27-nov, en ámbar. En Conectividad, los microcortes de 3 a 7 min de una WAN pintan 7
-días ámbar de 31.
+en verde y el corte de 52 min del 27-nov, en ámbar.
+
+En Conectividad, con el 99,9 %, los microcortes de 3 a 7 min de una WAN pintaban 7 días ámbar de 31. Con el 99,5 %
+(7,2 min caída) salen 2: el día que wan1 se cayó 16 h y el día con wan2 al 97,8 %. Jeremi decidió el 2026-12-07 usar
+el 99,5 % durante 30 días (`WAN_OK` en `tablero.js`). HIG-250 mide el 2027-01-06 cuántos días quedaron por debajo de
+cada umbral y decide si se vuelve al 99,9 %.
