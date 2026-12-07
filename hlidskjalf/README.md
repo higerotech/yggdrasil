@@ -180,7 +180,8 @@ se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no 
 |---|---|
 | `normal.json` | todo en orden |
 | `deploy/nornas/tests/fixtures/resumen-v2-*.json` | los resúmenes v2 del contrato: degradado (la maqueta), crítico con silencio y avisos, y sin Gjallarhorn |
-| `wan2-caida.json` | el resumen real del 2026-10-19, con wan2 caída |
+| `wan2-caida.json` | el resumen real del 2026-10-19, con wan2 caída. Su historia (`historia-wan2-caida.json`) es la de la maqueta con la caída de wan2 desde su `WanCaida` |
+| `wan2-degradada.json` | wan2 con un 5,5 % de pérdida y su `WanDegradada`, como en la maqueta, y wan1 con Sleipnir midiendo |
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
 | `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y la frescura en rojo |

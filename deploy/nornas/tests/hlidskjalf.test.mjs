@@ -1342,9 +1342,70 @@ test("tablero: las WAN tienen dos huecos fijos; sin datos, esqueleto con su nomb
     assert.match(vacias[0].html, /<h3>WAN 01<\/h3><span class="estado">● SIN DATOS<\/span>/);
     assert.match(vacias[1].html, /<h3>WAN 02<\/h3>/);
     assert.ok(!/\d<small>/.test(vacias[0].html), "ninguna cifra, solo «—»");
-    assert.equal((vacias[0].html.match(/class="hist /g) || []).length, 5, "los cinco huecos de historia, vacíos");
+    assert.deepEqual([...vacias[0].html.matchAll(/<svg class="spark ([a-z]+)"/g)].map((m) => m[1]), ["vacio", "vacio", "vacio", "vacio"],
+        "las cuatro líneas de «sin historia»");
+    assert.deepEqual(segs(vacias[0].html), Array(24).fill("nodato"), "y la tira de 24 h en gris");
     const w = { wan: "wan1", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 20 };
     assert.deepEqual(tablero.vistaWans({ ...base, wan: [w, { ...w, wan: "wan2", perdida_pct: 5 }] }).map((x) => x.nivel), ["ok", "aviso"]);
+});
+
+// Historia mínima de las WAN (HIG-239): niveles de 60 min y 24 h con las series de una WAN
+const historiaWan = ({ latencia = [], perdida = [], up = [], down = [], subida = [] }) => ({ niveles: {
+    "60m": { paso: 60, puntos: 60, bloques: { wan_latencia_p95_ms: { series: [{ wan: "wan1", valores: latencia }] },
+        wan_perdida_pct: { series: [{ wan: "wan1", valores: perdida }] } } },
+    "24h": { paso: 1800, puntos: 48, bloques: { wan_up: { series: [{ wan: "wan1", valores: up }] },
+        wan_throughput_mbps: { series: [{ wan: "wan1", direccion: "down", valores: down }, { wan: "wan1", direccion: "up", valores: subida }] } } },
+} });
+const sparks = (html) => [...html.matchAll(/<svg class="spark ([a-z]+)"/g)].map((m) => m[1]);
+
+test("tablero: cada WAN pinta su historia: latencia y pérdida de 60 min, uptime de 24 h y mediciones de 24 h (HIG-239)", () => {
+    const h = fixtureHistoria("maqueta");
+    const w1 = { wan: "wan1", up: 1, en_ruta: 1, latencia_p95_ms: 60.4, perdida_pct: 0, disponibilidad_30d: 0.976, bajada_mbps: 928.7,
+        subida_mbps: 960.2, slo_bajada_mbps: 900, slo_subida_mbps: 900, medicion_hace_s: 3600 };
+    const html = tablero.vistaWan(w1, [], AHORA, h);
+    assert.deepEqual(sparks(html), ["ok", "ok", "info", "info"], "latencia y pérdida con el color de su cifra; las velocidades, neutras");
+    assert.equal((html.match(/<polyline /g) || []).length, 4, "las cuatro series con línea, sin cortes");
+    assert.equal((html.match(/<circle /g) || []).length, 16, "un punto por cada una de las 8 mediciones de bajada y de subida");
+    assert.equal(segs(html).length, 24, "la tira de 24 h: un segmento por hora");
+    assert.equal(segs(html)[10], "critico", "la media hora de wan1 al 94,4 % (1,7 min caída) pinta su hora en rojo");
+    assert.match(html, /<div class="hist banda"><svg class="tira" width="190" height="20"/);
+    assert.match(html, /<div class="pie"><span>Referencia: 900 Mbps<\/span><span>Medido hace 1 h<\/span><\/div>$/, "una sola cifra si las dos direcciones piden lo mismo");
+    // wan2 de la maqueta: 5 % de pérdida en los últimos 9 min, en ámbar como su cifra
+    const w2 = { ...w1, wan: "wan2", perdida_pct: 5.5, latencia_p95_ms: 64.1 };
+    assert.deepEqual(sparks(tablero.vistaWan(w2, [], AHORA, h)).slice(0, 2), ["ok", "aviso"]);
+    // Sleipnir midiendo: la pérdida no se juzga, ni en la cifra ni en su línea
+    assert.deepEqual(sparks(tablero.vistaWan({ ...w2, sleipnir_midiendo: 1 }, [], AHORA, h)).slice(0, 2), ["ok", "ok"]);
+});
+
+test("tablero: la tira de 24 h de una WAN toma la peor media hora de cada hora, y la latencia a 0 es un hueco (HIG-239)", () => {
+    // Por hora: [1, 1] verde; [1, 0,995] verde (el umbral de WAN_OK); [0,9949, 1] ámbar; [0,95, —] ámbar; [0,9499, 1] rojo; [—, —] hueco
+    const up = [1, 1, 1, 0.995, 0.9949, 1, 0.95, null, 0.9499, 1, null, null, ...Array(36).fill(1)];
+    assert.deepEqual(tablero.tiraWan24h(historiaWan({ up }), "wan1").slice(0, 7), ["ok", "ok", "aviso", "aviso", "critico", "nodato", "ok"]);
+    assert.deepEqual(tablero.tiraWan24h(historiaWan({ up }), "wan2"), Array(24).fill("nodato"), "otra WAN, sin serie: todo hueco");
+    assert.deepEqual(tablero.tiraWan24h(null, "wan1"), Array(24).fill("nodato"));
+    // Con la WAN caída Mimir da 0 ms: hueco, no una latencia perfecta
+    assert.deepEqual(tablero.latenciaWan(historiaWan({ latencia: [52.4, 0, null, 0.4, 61] }), "wan1"), [52.4, null, null, 0.4, 61]);
+});
+
+test("tablero: con la WAN caída, su historia en rojo y sin velocidades; sin historia o sin dato actual, los gráficos vacíos (HIG-239)", () => {
+    const h = historiaWan({ latencia: [...Array(50).fill(58), ...Array(10).fill(0)], perdida: [...Array(50).fill(0), ...Array(10).fill(100)],
+        up: [...Array(46).fill(1), 0.5, 0], down: dias([42, null], [1, 930], [5, null]), subida: dias([42, null], [1, 950], [5, null]) });
+    const caida = tablero.vistaWan({ wan: "wan1", up: 0, en_ruta: 1, latencia_p95_ms: 0 }, [], AHORA, h);
+    assert.deepEqual(sparks(caida), ["critico", "critico"], "latencia y pérdida en rojo; las velocidades no se pintan");
+    assert.deepEqual(segs(caida).slice(-1), ["critico"], "la última hora, caída");
+    assert.match(caida, /Latencia p95<\/small><span class="valor">—<\/span>/, "la cifra sigue siendo «—»");
+    // Una sola medición de Sleipnir en 24 h: un punto, no una línea
+    const sana = tablero.vistaWan({ wan: "wan1", up: 1, en_ruta: 1 }, [], AHORA, h);
+    assert.equal((sana.match(/<circle /g) || []).length, 2, "una medición de bajada y una de subida: dos puntos sueltos");
+    assert.equal(sparks(sana).length, 4);
+    // Sin historia: las cuatro líneas de «sin historia» y la tira en gris
+    const sinHistoria = tablero.vistaWan({ wan: "wan1", up: 1, en_ruta: 1, latencia_p95_ms: 20 }, [], AHORA, null);
+    assert.deepEqual(sparks(sinHistoria), ["vacio", "vacio", "vacio", "vacio"]);
+    assert.deepEqual(segs(sinHistoria), Array(24).fill("nodato"));
+    // Sin el dato actual (Mimir no responde), la historia tampoco se pinta: esqueleto entero
+    const [esqueleto] = tablero.vistaWans({ ...base, fuentes: { mimir: false, gjallarhorn: true }, wan: [] }, fixtureHistoria("maqueta"));
+    assert.deepEqual(sparks(esqueleto.html), ["vacio", "vacio", "vacio", "vacio"]);
+    assert.deepEqual(segs(esqueleto.html), Array(24).fill("nodato"));
 });
 
 test("tablero: la pérdida que provoca Sleipnir al medir no pone la WAN en ámbar", () => {
@@ -1642,6 +1703,19 @@ test("gráficos: la sparkline es una línea de 2 px sin ejes; los huecos se ven 
     const ceros = sparkline([0, 0, 0, 0], { ancho: 300, alto: 30, cero: true });
     assert.match(ceros, /class="spark info"/, "todo cero es un dato: línea, no «sin historia»");
     assert.match(ceros, /points="1,29 100.3,29 199.7,29 299,29"/);
+});
+
+test("gráficos: con `unir`, la línea cruza los huecos entre mediciones y cada una lleva su punto, en su hora (HIG-239)", () => {
+    const { sparkline } = tablero;
+    const v = [null, 10, null, null, 20, null];
+    const unida = sparkline(v, { ancho: 100, alto: 30, cero: true, unir: true, puntos: true });
+    assert.equal(etiquetas(unida, "polyline"), 1, "una sola línea a través de los huecos");
+    assert.match(unida, /points="20.6,15 79.4,1"/, "cada medición en su posición de la rejilla, no repartidas");
+    assert.equal(etiquetas(unida, "circle"), 2, "un punto en cada medición");
+    const suelta = sparkline(v, { ancho: 100, alto: 30, cero: true });
+    assert.equal(etiquetas(suelta, "polyline"), 0, "sin `unir`, un hueco corta: dos puntos sueltos");
+    assert.equal(etiquetas(suelta, "circle"), 2);
+    assert.equal(etiquetas(sparkline(v, { ancho: 100, alto: 30, cero: true, unir: true }), "circle"), 0, "sin `puntos`, solo la línea");
 });
 
 test("gráficos: cada segmento es ok, aviso, critico o nodato; un hueco nunca sale verde", () => {

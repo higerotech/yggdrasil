@@ -276,6 +276,20 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     del escenario. Con `null` responde 503, para ver las tiras en gris.
   - **Pruebas:** 4 nuevas y la de los KPI reescrita, verificadas con mutaciones. Cubren todos los estados de cada
     tarjeta y los cuatro de cada tira. Hay 91 de 91.
+- **Tarjetas WAN con su historia** (HIG-239, hito 5). Cada WAN pinta:
+  - la latencia y la pérdida de los últimos 60 min, con el color de su cifra;
+  - la tira de 24 h, con un segmento por hora y la peor de sus dos medias horas;
+  - las mediciones de Sleipnir de 24 h, unidas y con un punto en cada una.
+  - **Con la WAN caída,** las líneas van en rojo y las velocidades dejan sitio a «Caída hace…», como en la V1. Mimir
+    da 0 ms de latencia con la WAN caída (983 de 984 minutos a 0, en 30 d), así que un 0 se pinta como hueco.
+  - **Sin historia o sin dato actual,** los gráficos salen vacíos, nunca con una línea plana que parezca un cero.
+  - **El pie** dice «Referencia: 900 Mbps» si las dos direcciones piden lo mismo, como en la maqueta.
+  - **`sparkline`** gana dos opciones: `unir` (la línea cruza los huecos entre mediciones) y `puntos`.
+  - **Repintado:** al llegar la historia se repintan la fila de KPI y las WAN, y una tarjeta solo se redibuja si
+    cambia su HTML.
+  - **Escenarios nuevos de la vista previa:** `wan2-degradada.json` (wan2 al 5,5 % de pérdida y wan1 midiendo), y
+    la historia de `wan2-caida.json`, con la caída.
+  - **Pruebas:** 4 nuevas y la del esqueleto reescrita, verificadas con cinco mutaciones. Hay 95 de 95.
 
 
 ### Cambiado
