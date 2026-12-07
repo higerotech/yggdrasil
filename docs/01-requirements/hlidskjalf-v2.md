@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 01-requirements
-* **Versión:** 0.2.0 (revisión 2026-12-06, al pie)
+* **Versión:** 0.2.1 (revisiones 2026-12-06, al pie)
 * **Gate:** 0 (V2)
 * **Feature/Épica ID:** F-002 (Linear: proyecto YGGDRASIL, hito «1 · Requisitos y decisiones», HIG-223)
 * **Nivel ASVS objetivo:** L1
@@ -28,8 +28,9 @@ La V2 convierte el tablero en el **Observability Wallboard de YGGDRASIL**, con c
 - la identidad visual de YGGDRASIL.
 
 Parte de la especificación «YGGDRASIL — HLIDSKJALF Wallboard V2» y de dos maquetas a 1920 × 1200:
-`HLIDSKJALF.svg` (el tablero) y `YGGDRASIL Identidad.svg` (la marca). Las dos son del 2026-12-06 y no están en el
-repo.
+`HLIDSKJALF.svg` (el tablero) y `YGGDRASIL Identidad.svg` (la marca), las dos del 2026-12-06. Desde la revisión 0.2.1
+están en el repo: [`hlidskjalf-v2-maqueta.svg`](../02-design/hlidskjalf-v2-maqueta.svg) y
+[`identidad/fuentes/`](../00-project/identidad/fuentes/yggdrasil-identidad-original.svg).
 
 > **YGGDRASIL — Everything is connected. HLIDSKJALF — Observe everything. Prioritize what matters.**
 
@@ -218,7 +219,7 @@ los fija la [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) en Gat
 | RF11 | **Isotipo** SVG vectorial, geométrico, monocromo, legible a distancia, independiente de los colores de estado |
 | RF12 | **Tipografía** Inter variable embebida. Jerarquía: YGGDRASIL Bold de 32–36 px, identificador Medium de 13–15 px, estado Semibold de 20–22 px, reloj de 44–48 px con `tabular-nums`, metadatos de 14–16 px; **ningún texto por debajo de 12 px** |
 | RNF01 | **Layout estable**: alturas y anchos fijos por bloque; un bloque sin datos enseña su esqueleto atenuado. Nada se pierde sin avisar: se mantiene la escalera de compresión de la V1 |
-| RNF02 | **Resolución nativa** 1920 × 1200 (16:10) en la T11620-6. La estrategia de escala (viewport de 1920 o CSS a 1280 con `devicePixelRatio` 1,5) la fija el sistema visual en Gate 1 |
+| RNF02 | **Resolución nativa** 1920 × 1200 (16:10) en la T11620-6. Escala con `zoom` en la raíz: 1 px de maqueta = 1 px físico ([sistema visual](../02-design/hlidskjalf-v2-sistema-visual.md), revisión 0.2.1) |
 | RNF03 | **Rendimiento en la tablet**: render de un refresco < 50 ms, heap estable (±10 %) entre 1 h y 6 h, CPU del renderer en reposo < 5 % |
 | RNF04 | **Carga en Mimir**: payload de la historia ≤ 50 KB y ≤ 20 consultas de rango por minuto, con el impacto en la CPU de Mimir medido antes y después |
 | RNF05 | **Legibilidad**: texto con contraste WCAG AA sobre `#141C26` y `#090E15`; el estado nunca solo por color (texto o icono); paleta validada para daltonismo |
@@ -457,3 +458,7 @@ quadrantChart
 > metadatos (14 px) a 0,9 m. Jeremi decidió mantener la maqueta fiel. A 3 m el estado y la gravedad se leen por color
 > (separador de la cabecera y tintes de los incidentes); a 1 m, el detalle. Ningún texto baja de 12 px. Cálculo y
 > decisión en el [sistema visual](../02-design/hlidskjalf-v2-sistema-visual.md), sección 2.
+
+> **Revisión 2026-12-06 (0.2.1).** Las maquetas entran en el repo (HIG-227) y RNF02 recoge la escala que fijó el
+> sistema visual: `zoom` en la raíz. La identidad YGGDRASIL / HLIDSKJALF queda en la ADR-0007 2.0.0 y en `naming.md`
+> 0.6.0 (HIG-225).
