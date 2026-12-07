@@ -34,14 +34,18 @@
             "paso": { "const": 1800 }, "puntos": { "const": 48 },
             "bloques": {
               "type": "object", "additionalProperties": false,
-              "required": ["wan_up", "wan_throughput_mbps", "disco_temperatura_c", "cpu_temperatura_c", "fs_uso", "servicio_ok"],
+              "required": ["wan_up", "wan_throughput_mbps", "disco_temperatura_c", "cpu_temperatura_c", "fs_uso", "servicio_ok",
+                           "wan_perdida_pct", "fafnir_en_riesgo_bytes", "smart_contadores"],
               "properties": {
                 "wan_up": { "$ref": "#/$defs/bloque_wan" },
                 "wan_throughput_mbps": { "$ref": "#/$defs/bloque_wan_dir" },
                 "disco_temperatura_c": { "$ref": "#/$defs/bloque_disco" },
                 "cpu_temperatura_c": { "$ref": "#/$defs/bloque_host" },
                 "fs_uso": { "$ref": "#/$defs/bloque_fs" },
-                "servicio_ok": { "$ref": "#/$defs/bloque_servicio" }
+                "servicio_ok": { "$ref": "#/$defs/bloque_servicio" },
+                "wan_perdida_pct": { "$ref": "#/$defs/bloque_wan", "description": "Tendencia de un incidente de WAN: máximo de cada media hora (HIG-236)" },
+                "fafnir_en_riesgo_bytes": { "$ref": "#/$defs/bloque_coleccion", "description": "Tendencia de un incidente de colección (HIG-236)" },
+                "smart_contadores": { "$ref": "#/$defs/bloque_smart", "description": "Tendencia de un incidente de disco: los contadores que vigila DiscoEmpeora (HIG-236)" }
               }
             },
             "eventos": {
@@ -136,6 +140,15 @@
     "bloque_disco": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_disco" } } } }] },
     "bloque_fs": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_fs" } } } }] },
     "bloque_servicio": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_servicio" } } } }] },
+    "serie_smart": {
+      "type": "object", "additionalProperties": false, "required": ["host", "disco", "contador", "valores"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1 }, "disco": { "type": "string" },
+        "contador": { "enum": ["reasignados", "no_corregidos", "pendientes", "incorregibles"] },
+        "valores": { "$ref": "#/$defs/valores" }
+      }
+    },
+    "bloque_smart": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_smart" } } } }] },
     "bloque_coleccion": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_coleccion" } } } }] },
     "evento": {
       "type": "object", "additionalProperties": false, "required": ["alerta", "severidad", "entidad", "inicio", "fin"],

@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.3.1
+* **Versión:** 0.4.0
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -150,6 +150,9 @@ Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
 | | `cpu_temperatura_c` | `avg_over_time(yggdrasil_cpu_temperatura_celsius[30m])` | °C | `host` |
 | | `fs_uso` | `1 - libre / tamaño` | fracción usada | `host`, `punto` |
 | | `servicio_ok` | `min_over_time(yggdrasil_servicio_ok[30m])` | 0 o 1 | `host`, `tipo`, `nombre` |
+| | `wan_perdida_pct` | `max_over_time(wan:perdida_pct:5m[30m])`: tendencia de un incidente de WAN | %, 1 decimal | `wan` |
+| | `fafnir_en_riesgo_bytes` | `max_over_time(fafnir_coleccion_en_riesgo_bytes[30m])`: tendencia de un incidente de colección | bytes | `coleccion` |
+| | `smart_contadores` | `max_over_time(yggdrasil_smart_atributo{id=~"5\|187\|197\|198"}[30m])`: tendencia de un incidente de disco | sectores | `host`, `disco`, `contador` |
 | | `eventos` | `ALERTS{alertstate="firing"}` con paso de 60 s, convertido en rachas | — | entidad de la sección 3 |
 | 30d (31 × 1 d) | `hogar_up` | `avg_over_time(hogar:up[1d])` | fracción | — |
 | | `wan_up` | `avg_over_time(wan:up[1d])` | fracción | `wan` |
@@ -163,8 +166,19 @@ Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
 - **Eventos.**
   - Una racha es un tramo continuo de `firing` de una alerta. Lleva `inicio`, `fin` (`null` si sigue activa),
     severidad y entidad.
-  - `inicio` puede ser anterior a la ventana, porque la racha ya venía de antes.
+  - La ventana son las últimas 24 h hasta el último minuto entero, aparte de la rejilla de 30 min.
+  - `inicio` puede ser anterior a la ventana, porque la racha ya venía de antes. Entonces sale de
+    `ALERTS_FOR_STATE` al empezar la ventana (el `activeAt` de Prometheus, cuando la alerta pasó a pendiente). Si
+    esa consulta falla, `inicio` es el borde de la ventana; los eventos no pasan a `null` por eso.
+  - `fin` es la primera evaluación en la que la alerta ya no estaba: `fin − inicio` es lo que duró. Muestras
+    separadas por un minuto son la misma racha.
+  - Van ordenadas por `inicio`. Si hubiera más de 500, quedan las 500 más recientes.
+  - Dos series distintas pueden compartir alerta y entidad (hive-api y hive-webhook dan dos
+    `HiveSLOPresupuestoAgotado` del servicio hive): son dos rachas.
   - Entran las `info`: la línea de 24 h enseña todos los cambios de estado (RF08).
+- **Tendencia de un incidente** (RF03). La tablet la saca del bloque de 24 h de la entidad del incidente: WAN →
+  `wan_perdida_pct`; colección → `fafnir_en_riesgo_bytes`; host con un disco en el incidente → `smart_contadores`
+  de ese host. Es el máximo de cada media hora, para que un pico no se pierda.
 - **Fallos.**
   - Si falla una consulta, su bloque va a `null` (o `eventos: null`), el nivel lleva `parcial: true` y la respuesta
     también.
@@ -173,9 +187,9 @@ Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
 
 ## 8. Presupuesto y transporte
 
-- **Historia:** el fixture completo, con 70 servicios, 4 discos, 5 volúmenes, 5 colecciones y 76 rachas, ocupa
-  **30,7 KB** compactado (31 432 bytes). El presupuesto es de 50 KB (RNF04), y la prueba falla si un fixture lo
-  supera.
+- **Historia:** el fixture completo, con 70 servicios, 4 discos, 5 volúmenes, 5 colecciones, 12 contadores SMART y
+  57 rachas, ocupa **31,5 KB** compactado (32 233 bytes). Con los datos reales del 2026-12-07 (56 rachas, 13
+  contadores) son 31 435 bytes. El presupuesto es de 50 KB (RNF04), y la prueba falla si un fixture lo supera.
 - **Resumen v2:** unos 6 KB compactado con la maqueta, de los que 1,7 KB son las seis secciones nuevas.
 - **Respuestas:** las dos llevan `Cache-Control: no-store` y pasan por `hlidskjalf-autorizar.js` (401 con un token
   incorrecto, 503 sin token configurado).
@@ -263,3 +277,14 @@ classDiagram
 > - **Contra el Mimir real.** Las 12 consultas leen 2,48 M de muestras y evalúan en 245 ms. La respuesta cumple el
 >   esquema y pesa 20 KB.
 > - **Eventos.** Hasta HIG-236 van a `null` y el nivel de 24 h sale `parcial`.
+>
+> **2026-12-07 (0.4.0).** Eventos y tendencia de los incidentes (HIG-236).
+> - **Eventos.** Los rellena `hlidskjalf-historia.js` con la regla de entidad del resumen; una prueba comprueba
+>   que las dos dan la misma entidad a cada alerta.
+> - **Bloques nuevos.** El nivel de 24 h gana tres: `wan_perdida_pct`, `fafnir_en_riesgo_bytes` y
+>   `smart_contadores`, con la serie nueva `serie_smart` en el esquema. Añadir campos no sube la versión
+>   (sección 2).
+> - **Fixtures.** Pierden 19 rachas imposibles: 18 de «medios», que ya estaba activa todo el día, y una de
+>   `HostReiniciado` pisada con la anterior.
+> - **Contra el Mimir real.** Las 17 consultas leen 2,52 M de muestras y evalúan en 257 ms.
+

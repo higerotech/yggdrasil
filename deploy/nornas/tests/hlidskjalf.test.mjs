@@ -367,28 +367,73 @@ test("resumen v2: el texto del servidor se recorta a lo que admite el contrato",
     assert.equal(r.alertas[0].resumen.length, 300);
 });
 
-// --- Historia (HIG-233, ADR-0015) ------------------------------------------------------------
+// --- Historia (HIG-233 y HIG-236, ADR-0015) --------------------------------------------------
 const esquemaHistoria = () => JSON.parse(leer("../contratos/hlidskjalf-historia-v1.schema.json"));
 const fixtureHistoria = (n) => JSON.parse(leer(`./fixtures/historia-v1-${n}.json`));
-// Qué bloque pide cada consulta: por el paso y un trozo de la consulta
+// Qué bloque pide cada consulta de rango: por el paso y un trozo de la consulta
 const BLOQUE_DE = [
     [60, /latencia_p95/, "60m", "wan_latencia_p95_ms"], [60, /perdida_pct/, "60m", "wan_perdida_pct"],
+    [60, /^ALERTS\{alertstate="firing"\}$/, "24h", "eventos"],
     [1800, /wan:up/, "24h", "wan_up"], [1800, /wan_throughput_mbps/, "24h", "wan_throughput_mbps"],
     [1800, /smart_atributo\{id="194"\}/, "24h", "disco_temperatura_c"], [1800, /cpu_temperatura/, "24h", "cpu_temperatura_c"],
     [1800, /fs_libre_bytes/, "24h", "fs_uso"], [1800, /servicio_ok/, "24h", "servicio_ok"],
+    [1800, /perdida_pct/, "24h", "wan_perdida_pct"], [1800, /fafnir_coleccion_en_riesgo_bytes/, "24h", "fafnir_en_riesgo_bytes"],
+    [1800, /smart_atributo\{id=~"5\|187\|197\|198"\}/, "24h", "smart_contadores"],
     [86400, /hogar:up/, "30d", "hogar_up"], [86400, /wan:up/, "30d", "wan_up"],
     [86400, /fafnir_coleccion_en_riesgo_bytes/, "30d", "fafnir_en_riesgo_bytes"], [86400, /servicio_ok/, "30d", "servicios_host_ok"],
 ];
+const ID_CONTADOR = { reasignados: "5", no_corregidos: "187", pendientes: "197", incorregibles: "198" };
 const parametros = (url) => {
     const u = new URL(url);
     const p = (k) => Number(u.searchParams.get(k));
-    return { ruta: u.pathname, q: u.searchParams.get("query"), start: p("start"), end: p("end"), step: p("step"), claves: [...u.searchParams.keys()].sort() };
+    return { ruta: u.pathname, q: u.searchParams.get("query"), start: p("start"), end: p("end"), step: p("step"), time: p("time"),
+        claves: [...u.searchParams.keys()].sort() };
 };
 const bloqueDe = (url) => {
     const p = parametros(url);
-    const f = BLOQUE_DE.find(([paso, re]) => paso === p.step && re.test(p.q));
+    if (p.ruta === "/api/v1/query" && p.q === "ALERTS_FOR_STATE") return { ...p, nivel: "24h", bloque: "activa_desde" };
+    const f = p.ruta === "/api/v1/query_range" && BLOQUE_DE.find(([paso, re]) => paso === p.step && re.test(p.q));
     return f ? { ...p, nivel: f[2], bloque: f[3] } : null;
 };
+// Etiquetas de ALERTS que dan la entidad de un evento con las reglas de la sección 3
+const etiquetasEvento = (e) => {
+    const { tipo, id, host } = e.entidad;
+    const base = { alertname: e.alerta, severity: e.severidad };
+    if (tipo === "wan") return { ...base, wan: id, servicio: "heimdall" };
+    if (tipo === "coleccion") return { ...base, coleccion: id, servicio: "fafnir" };
+    if (tipo === "host") return { ...base, servicio: "thor", ...(id === "midgard" ? {} : { host: id }) };
+    return { ...base, servicio: id, ...(host ? { host } : {}) };
+};
+const ventanaEventos = (ahora) => { const hasta = Math.floor(ahora / 60) * 60; return { desde: hasta - 86400, hasta }; };
+// ALERTS y ALERTS_FOR_STATE a partir de los eventos del fixture: un punto por minuto mientras dura cada racha
+function alertasDe(eventos, desde, hasta) {
+    const series = new Map();
+    for (const e of eventos) {
+        const metric = { __name__: "ALERTS", alertstate: "firing", ...etiquetasEvento(e) };
+        const clave = JSON.stringify(etiquetasEvento(e));
+        if (!series.has(clave)) series.set(clave, { metric, values: [], eventos: [] });
+        series.get(clave).eventos.push(e);
+    }
+    const activas = [];
+    for (const s of series.values()) {
+        for (let t = desde; t <= hasta; t += 60) {
+            if (s.eventos.some((e) => e.inicio <= t && (e.fin === null || t < e.fin))) s.values.push([t, "1"]);
+        }
+        for (const e of s.eventos) {
+            if (e.inicio < desde && (e.fin === null || e.fin > desde)) {
+                activas.push({ metric: { __name__: "ALERTS_FOR_STATE", ...etiquetasEvento(e) }, value: [desde, String(e.inicio)] });
+            }
+        }
+    }
+    return { firing: [...series.values()].map(({ metric, values }) => ({ metric, values })).filter((s) => s.values.length), activas };
+}
+// Lo que tiene que salir de esos eventos con la rejilla de un minuto
+const redondearMinuto = (t) => Math.ceil(t / 60) * 60;
+const eventosEsperados = (eventos, desde, hasta) => eventos
+    .filter((e) => (e.fin === null || e.fin > desde) && e.inicio <= hasta && (e.fin === null || redondearMinuto(e.inicio) < e.fin))
+    .map((e) => ({ ...e, inicio: e.inicio < desde ? e.inicio : redondearMinuto(e.inicio),
+        fin: e.fin === null || e.fin > hasta ? null : redondearMinuto(e.fin) }))
+    .sort((x, y) => (x.inicio - y.inicio) || x.alerta.localeCompare(y.alerta));
 // Mimir simulado con la historia de un fixture: cada serie vuelve como matriz de query_range, la de
 // midgard sin `host` y todas con `instance` y `job` de sobra; un null del fixture es un hueco (sin punto).
 function mimirHistoria(fx, { falla = () => false, retraso = 0 } = {}) {
@@ -401,10 +446,17 @@ function mimirHistoria(fx, { falla = () => false, retraso = 0 } = {}) {
             const b = bloqueDe(url);
             if (!b) throw new Error(`consulta desconocida: ${url}`);
             if (falla(b)) throw new Error("connect ECONNREFUSED");
+            if (b.bloque === "eventos" || b.bloque === "activa_desde") {
+                const { firing, activas } = alertasDe(fx.niveles["24h"].eventos || [], b.bloque === "eventos" ? b.start : b.time,
+                    b.bloque === "eventos" ? b.end : b.time + 86400);
+                return b.bloque === "eventos" ? { status: "success", data: { resultType: "matrix", result: firing } }
+                    : { status: "success", data: { resultType: "vector", result: activas } };
+            }
             const datos = fx.niveles[b.nivel].bloques[b.bloque];
             const result = (datos ? datos.series : []).map(({ valores, ...etiquetas }) => {
                 const metric = { ...etiquetas, instance: "thor:9471", job: "thor" };
                 if (metric.host === "midgard") delete metric.host;
+                if (metric.contador) { metric.id = ID_CONTADOR[metric.contador]; delete metric.contador; }
                 return { metric, values: valores.flatMap((v, i) => (v === null ? [] : [[b.start + i * b.step, String(v)]])) };
             });
             return { status: "success", data: { resultType: "matrix", result } };
@@ -422,8 +474,11 @@ async function conReloj(f) {
 const claveSerie = (s) => JSON.stringify({ ...s, valores: undefined });
 const ordenarBloques = (bloques) => Object.fromEntries(Object.entries(bloques).map(([k, v]) =>
     [k, v && { series: [...v.series].sort((x, y) => (claveSerie(x) < claveSerie(y) ? -1 : 1)) }]));
+const niveles = (m, desde = 0) => m.urls.slice(desde).map((u) => bloqueDe(u).nivel).sort();
+const CONSULTAS = { "60m": 2, "24h": 11, "30d": 4 };   // 24h: 9 bloques, ALERTS y ALERTS_FOR_STATE
+const TODAS = 17;
 
-test("historia: con la maqueta, 12 consultas de rango fijas que no dependen del cliente, y los bloques del fixture", async () => {
+test("historia: con la maqueta, 17 consultas fijas que no dependen del cliente, los bloques y los eventos del fixture", async () => {
     const fx = fixtureHistoria("maqueta");
     await conReloj(async (reloj) => {
         reloj.t = fx.generado_en;
@@ -431,15 +486,24 @@ test("historia: con la maqueta, 12 consultas de rango fijas que no dependen del 
         // Lo que mande el cliente no cambia nada: la historia no lee parámetros (ADR-0015, RS01)
         const msg = { req: { headers: {}, query: { start: "0", step: "1", query: "up" }, params: {} }, payload: { query: 'count({__name__=~".+"})' } };
         const { payload: r, headers } = await nodo("hlidskjalf-historia.js", { globales: m }).ejecutar(msg);
-        assert.equal(m.urls.length, 12);
+        assert.equal(m.urls.length, TODAS);
+        const { desde, hasta } = ventanaEventos(fx.generado_en);
         for (const u of m.urls) {
-            const p = parametros(u);
-            assert.ok(u.startsWith("http://mimir:9090/api/v1/query_range?"), u);
-            assert.deepEqual(p.claves, ["end", "query", "start", "step"]);
-            assert.doesNotMatch(p.q, /count\(|^up$/);
-            assert.equal(p.end - p.start, ({ 60: 59, 1800: 47, 86400: 30 })[p.step] * p.step, "exactamente `puntos` evaluaciones");
+            const b = bloqueDe(u);
+            assert.ok(b, `consulta prevista: ${u}`);
+            assert.ok(u.startsWith("http://mimir:9090/api/v1/"), u);
+            assert.doesNotMatch(b.q, /count\(|^up$/);
+            if (b.bloque === "activa_desde") {
+                assert.deepEqual(b.claves, ["query", "time"]);
+                assert.equal(b.time, desde, "el activeAt de lo que ya estaba activo al empezar la ventana");
+            } else if (b.bloque === "eventos") {
+                assert.deepEqual([b.start, b.end, b.step], [desde, hasta, 60], "24 h hasta el último minuto, paso de 60 s");
+            } else {
+                assert.deepEqual(b.claves, ["end", "query", "start", "step"]);
+                assert.equal(b.end - b.start, ({ 60: 59, 1800: 47, 86400: 30 })[b.step] * b.step, "exactamente `puntos` evaluaciones");
+            }
         }
-        assert.equal(new Set(m.urls.map((u) => { const b = bloqueDe(u); return b && `${b.nivel}.${b.bloque}`; })).size, 12, "una consulta por bloque");
+        assert.equal(new Set(m.urls.map((u) => { const b = bloqueDe(u); return `${b.nivel}.${b.bloque}`; })).size, TODAS, "una consulta por bloque");
         assert.deepEqual(validar(esquemaHistoria(), r), []);
         assert.equal(headers["Cache-Control"], "no-store");
         for (const n of ["60m", "24h", "30d"]) {
@@ -447,9 +511,11 @@ test("historia: con la maqueta, 12 consultas de rango fijas que no dependen del 
             assert.equal(r.niveles[n].generado_en, fx.generado_en);
             assert.deepEqual(ordenarBloques(r.niveles[n].bloques), ordenarBloques(fx.niveles[n].bloques), n);
         }
-        // Los eventos llegan con HIG-236: hasta entonces null, y la historia lo dice con `parcial`
-        assert.equal(r.niveles["24h"].eventos, null);
-        assert.deepEqual([r.parcial, r.niveles["60m"].parcial, r.niveles["24h"].parcial, r.niveles["30d"].parcial], [true, false, true, false]);
+        const esperados = eventosEsperados(fx.niveles["24h"].eventos, desde, hasta);
+        assert.equal(esperados.length, fx.niveles["24h"].eventos.length, "todas las rachas del fixture caen en la ventana");
+        assert.deepEqual(r.niveles["24h"].eventos, esperados);
+        assert.ok(r.niveles["24h"].eventos.some((e) => e.inicio < desde), "la racha que ya venía de antes conserva su inicio");
+        assert.deepEqual([r.parcial, r.niveles["60m"].parcial, r.niveles["24h"].parcial, r.niveles["30d"].parcial], [false, false, false, false]);
         assert.equal(r.niveles["30d"].ultimo_parcial, true);
         assert.equal(r.desfase_utc_s, -14400);
         assert.deepEqual(r.niveles["30d"].bloques.servicios_host_ok.series.map((s) => s.host), ["midgard", "nidavellir"],
@@ -471,7 +537,8 @@ test("historia: 60m y 24h acaban en un múltiplo del paso; los días de 30d son 
             reloj.t = ahora;
             const m = mimirHistoria(fx);
             const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: m }).ejecutar({});
-            const pasos = Object.fromEntries(m.urls.map((u) => [parametros(u).step, parametros(u)]));
+            const pasos = Object.fromEntries(m.urls.map(bloqueDe).filter((b) => b.bloque !== "eventos" && b.bloque !== "activa_desde")
+                .map((b) => [b.step, b]));
             assert.equal(pasos[60].end, Math.floor(ahora / 60) * 60);
             assert.equal(pasos[1800].end, Math.floor(ahora / 1800) * 1800);
             assert.equal(r.niveles["60m"].inicio, pasos[60].end - 59 * 60);
@@ -487,29 +554,31 @@ test("historia: 60m y 24h acaban en un múltiplo del paso; los días de 30d son 
 
 test("historia: cada nivel tiene su caché (60 s, 5 min, 1 h) y solo se consulta lo caducado", async () => {
     const fx = fixtureHistoria("maqueta");
+    const veces = (mapa) => Object.entries(mapa).flatMap(([n, k]) => Array(k * CONSULTAS[n]).fill(n)).sort();
     await conReloj(async (reloj) => {
         const T0 = fx.generado_en;
         const m = mimirHistoria(fx);
         const n = nodo("hlidskjalf-historia.js", { globales: m });
-        const pasos = (desde) => m.urls.slice(desde).map((u) => parametros(u).step).sort((a, b) => a - b);
         reloj.t = T0;
         await n.ejecutar({});
-        assert.equal(m.urls.length, 12);
+        assert.equal(m.urls.length, TODAS);
         reloj.t = T0 + 59;
         await n.ejecutar({});
-        assert.equal(m.urls.length, 12, "todo vigente: ninguna consulta");
+        assert.equal(m.urls.length, TODAS, "todo vigente: ninguna consulta");
         reloj.t = T0 + 60;
         let r = (await n.ejecutar({})).payload;
-        assert.deepEqual(pasos(12), [60, 60], "solo el nivel de 60 min");
+        assert.deepEqual(niveles(m, TODAS), veces({ "60m": 1 }), "solo el nivel de 60 min");
         assert.deepEqual([r.niveles["60m"].generado_en, r.niveles["24h"].generado_en, r.niveles["30d"].generado_en], [T0 + 60, T0, T0],
             "generado_en de cada nivel es el de su caché");
         assert.equal(r.generado_en, T0 + 60);
         reloj.t = T0 + 300;
+        const antes = m.urls.length;
         await n.ejecutar({});
-        assert.deepEqual(pasos(14), [60, 60, 1800, 1800, 1800, 1800, 1800, 1800], "60 min y 24 h");
+        assert.deepEqual(niveles(m, antes), veces({ "60m": 1, "24h": 1 }), "60 min y 24 h");
         reloj.t = T0 + 3600;
+        const antes2 = m.urls.length;
         r = (await n.ejecutar({})).payload;
-        assert.equal(m.urls.length, 22 + 12, "a la hora, los tres niveles");
+        assert.deepEqual(niveles(m, antes2), veces({ "60m": 1, "24h": 1, "30d": 1 }), "a la hora, los tres niveles");
         assert.deepEqual(validar(esquemaHistoria(), r), []);
     });
 });
@@ -521,7 +590,7 @@ test("historia: varias peticiones a la vez comparten un solo cálculo, con 4 con
         const m = mimirHistoria(fx, { retraso: 20 });
         const n = nodo("hlidskjalf-historia.js", { globales: m });
         const [a, b, c] = await Promise.all([n.ejecutar({}), n.ejecutar({}), n.ejecutar({})]);
-        assert.equal(m.urls.length, 12, "una sola vez las 12 consultas");
+        assert.equal(m.urls.length, TODAS, "una sola vez todas las consultas");
         assert.equal(m.maximo, 4);
         assert.deepEqual(a.payload, b.payload);
         assert.deepEqual(a.payload, c.payload);
@@ -532,13 +601,14 @@ test("historia: una consulta que falla deja su bloque en null y se reintenta al 
     const fx = fixtureHistoria("maqueta");
     await conReloj(async (reloj) => {
         const T0 = fx.generado_en;
-        const caidos = new Set(["fafnir_en_riesgo_bytes"]);
-        const m = mimirHistoria(fx, { falla: (b) => caidos.has(b.bloque) || caidos.has("*") });
+        const caidos = new Set(["30d.fafnir_en_riesgo_bytes"]);
+        const m = mimirHistoria(fx, { falla: (b) => caidos.has(`${b.nivel}.${b.bloque}`) || caidos.has("*") });
         const n = nodo("hlidskjalf-historia.js", { globales: m });
         reloj.t = T0;
         let r = (await n.ejecutar({})).payload;
         assert.deepEqual(validar(esquemaHistoria(), r), []);
         assert.equal(r.niveles["30d"].bloques.fafnir_en_riesgo_bytes, null, "sin historia, nunca una línea plana");
+        assert.ok(r.niveles["24h"].bloques.fafnir_en_riesgo_bytes.series.length, "la tendencia de 24 h es otra consulta");
         assert.ok(r.niveles["30d"].bloques.wan_up.series.length, "el resto del nivel sí llega");
         assert.equal(r.niveles["30d"].parcial, true);
         assert.equal(n.registro.avisos.length, 1);
@@ -547,7 +617,7 @@ test("historia: una consulta que falla deja su bloque en null y se reintenta al 
         caidos.clear();
         reloj.t = T0 + 60;
         r = (await n.ejecutar({})).payload;
-        assert.equal(m.urls.length, 12 + 2 + 4, "60 min y el nivel de 30 d, otra vez");
+        assert.deepEqual(niveles(m, TODAS), ["30d", "30d", "30d", "30d", "60m", "60m"], "60 min y el nivel de 30 d, otra vez");
         assert.ok(r.niveles["30d"].bloques.fafnir_en_riesgo_bytes.series.length);
         assert.equal(r.niveles["30d"].parcial, false);
         assert.equal(n.registro.avisos.length, 2);
@@ -559,18 +629,20 @@ test("historia: una consulta que falla deja su bloque en null y se reintenta al 
         assert.equal(r.niveles["60m"].generado_en, T0 + 60);
         assert.ok(r.niveles["60m"].bloques.wan_latencia_p95_ms.series.length);
         assert.equal(r.niveles["60m"].parcial, false);
+        const antes = m.urls.length;
         reloj.t = T0 + 121;
         await n.ejecutar({});
-        assert.equal(m.urls.length, 18 + 2 + 2, "y lo reintenta en la petición siguiente");
+        assert.deepEqual(niveles(m, antes), ["60m", "60m"], "y lo reintenta en la petición siguiente");
         assert.equal(n.registro.avisos.length, 3, "un aviso por cambio, no por petición");
     });
     await conReloj(async (reloj) => {
-        // Sin caché previa y sin Mimir: todos los bloques en null, sin inventar nada
+        // Sin caché previa y sin Mimir: todos los bloques y los eventos en null, sin inventar nada
         reloj.t = fx.generado_en;
         const m = mimirHistoria(fx, { falla: () => true });
         const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: m }).ejecutar({});
         assert.deepEqual(validar(esquemaHistoria(), r), []);
         assert.equal(r.parcial, true);
+        assert.equal(r.niveles["24h"].eventos, null);
         for (const nv of Object.values(r.niveles)) {
             assert.equal(nv.parcial, true);
             assert.ok(Object.values(nv.bloques).every((b) => b === null));
@@ -584,6 +656,12 @@ test("historia: huecos y valores no finitos son null, fuera de la rejilla se ign
         const consultarJson = async (url) => {
             const p = parametros(url);
             if (p.step === 86400 && /hogar:up/.test(p.q)) return { status: "success", data: { resultType: "vector", result: [] } };
+            if (/smart_atributo\{id=~/.test(p.q)) {
+                return { status: "success", data: { resultType: "matrix", result: [
+                    { metric: { disco: "sda", id: "197" }, values: [[p.start, "16"]] },
+                    { metric: { disco: "sda", id: "9" }, values: [[p.start, "40000"]] },
+                ] } };
+            }
             if (p.step !== 60 || !/latencia/.test(p.q)) return { status: "success", data: { resultType: "matrix", result: [] } };
             const t = (i) => p.start + i * 60;
             return { status: "success", data: { resultType: "matrix", result: [
@@ -602,7 +680,118 @@ test("historia: huecos y valores no finitos son null, fuera de la rejilla se ign
         assert.equal(v[59], null, "+Inf es null");
         assert.equal(v.filter((x) => x !== null).length, 2, "lo de fuera de la ventana no entra");
         assert.deepEqual(r.niveles["24h"].bloques.servicio_ok, { series: [] }, "sin series no es un fallo");
+        assert.deepEqual(r.niveles["24h"].bloques.smart_contadores.series.map((s) => [s.host, s.disco, s.contador, s.valores[0]]),
+            [["midgard", "sda", "pendientes", 16]], "el contador sale del id; un atributo que no es contador, fuera");
+        assert.deepEqual(r.niveles["24h"].eventos, [], "sin alertas no es un fallo");
         assert.equal(r.niveles["30d"].bloques.hogar_up, null, "una respuesta que no es matriz es un fallo");
+    });
+});
+
+// Mimir que solo da ALERTS (y ALERTS_FOR_STATE); el resto de consultas, sin series.
+function mimirAlertas(firing, activas, { fallaActivas = false, fallaFiring = false } = {}) {
+    return {
+        consultarJson: async (url) => {
+            const b = bloqueDe(url);
+            if (b && b.bloque === "activa_desde") {
+                if (fallaActivas) throw new Error("timeout");
+                return { status: "success", data: { resultType: "vector", result: activas } };
+            }
+            if (b && b.bloque === "eventos") {
+                if (fallaFiring) throw new Error("timeout");
+                return { status: "success", data: { resultType: "matrix", result: firing(b.start, b.end) } };
+            }
+            return { status: "success", data: { resultType: "matrix", result: [] } };
+        },
+    };
+}
+const minutos = (desde, hasta) => { const v = []; for (let t = desde; t <= hasta; t += 60) v.push([t, "1"]); return v; };
+
+test("historia: eventos; una alerta que entra, sale y vuelve son dos rachas, y la que sigue activa no tiene fin (HIG-236)", async () => {
+    const AHORA = 1796585130;
+    const { desde, hasta } = ventanaEventos(AHORA);
+    const wan2 = { alertname: "WanDegradada", alertstate: "firing", severity: "warning", servicio: "heimdall", wan: "wan2" };
+    const hive = { alertname: "HiveSLOPresupuestoAgotado", alertstate: "firing", severity: "warning", servicio: "hive", componente: "hive-api" };
+    const baldr = { alertname: "BaldrConPendientes", alertstate: "firing", severity: "rara", servicio: "baldr", host: "nidavellir" };
+    const firing = (start, end) => [
+        { metric: { __name__: "ALERTS", ...wan2 }, values: [...minutos(start + 600, start + 1200), ...minutos(start + 3000, end)] },
+        { metric: { __name__: "ALERTS", ...hive }, values: minutos(start, end) },
+        { metric: { __name__: "ALERTS", ...baldr }, values: minutos(start, start + 1800) },
+    ];
+    const { alertstate, ...hiveSinEstado } = hive;
+    const activas = [{ metric: { __name__: "ALERTS_FOR_STATE", ...hiveSinEstado }, value: [desde, String(desde - 2 * 86400 + 0.75)] }];
+    await conReloj(async (reloj) => {
+        reloj.t = AHORA;
+        const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: mimirAlertas(firing, activas) }).ejecutar({});
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+        assert.deepEqual(r.niveles["24h"].eventos, [
+            { alerta: "HiveSLOPresupuestoAgotado", severidad: "warning", entidad: { tipo: "servicio", id: "hive", host: null },
+                inicio: desde - 2 * 86400, fin: null },
+            { alerta: "BaldrConPendientes", severidad: "warning", entidad: { tipo: "host", id: "nidavellir", host: null },
+                inicio: desde, fin: desde + 1860 },
+            { alerta: "WanDegradada", severidad: "warning", entidad: { tipo: "wan", id: "wan2", host: null }, inicio: desde + 600, fin: desde + 1260 },
+            { alerta: "WanDegradada", severidad: "warning", entidad: { tipo: "wan", id: "wan2", host: null }, inicio: desde + 3000, fin: null },
+        ], "orden por inicio; ALERTS_FOR_STATE da el inicio de la que ya venía de antes; sin él, el borde; severidad rara → warning");
+        assert.equal(r.niveles["24h"].parcial, false);
+    });
+    await conReloj(async (reloj) => {
+        // Sin ALERTS_FOR_STATE los eventos siguen: solo pierden el inicio anterior a la ventana
+        reloj.t = AHORA;
+        const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: mimirAlertas(firing, activas, { fallaActivas: true }) }).ejecutar({});
+        assert.equal(r.niveles["24h"].eventos[0].inicio, desde);
+        assert.equal(r.niveles["24h"].parcial, false);
+    });
+    await conReloj(async (reloj) => {
+        // Sin ALERTS, eventos null y el nivel parcial; los bloques no dependen de eso
+        reloj.t = AHORA;
+        const n = nodo("hlidskjalf-historia.js", { globales: mimirAlertas(firing, activas, { fallaFiring: true }) });
+        const { payload: r } = await n.ejecutar({});
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+        assert.equal(r.niveles["24h"].eventos, null);
+        assert.equal(r.niveles["24h"].parcial, true);
+        assert.deepEqual(r.niveles["24h"].bloques.wan_up, { series: [] });
+        assert.match(n.registro.avisos[0], /24h eventos: timeout/);
+    });
+});
+
+test("historia: con más de 500 rachas quedan las 500 más recientes (maxItems del esquema)", async () => {
+    const AHORA = 1796585130;
+    const firing = (start) => [{ metric: { alertname: "WanDegradada", severity: "warning", wan: "wan2" },
+        values: Array.from({ length: 700 }, (_, i) => [start + i * 120, "1"]) }];
+    await conReloj(async (reloj) => {
+        reloj.t = AHORA;
+        const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: mimirAlertas(firing, []) }).ejecutar({});
+        const ev = r.niveles["24h"].eventos;
+        assert.equal(ev.length, 500);
+        assert.equal(ev[499].inicio, ventanaEventos(AHORA).desde + 699 * 120, "la última racha");
+        assert.ok(ev.every((e, i) => i === 0 || e.inicio > ev[i - 1].inicio));
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
+    });
+});
+
+test("historia: la entidad de cada evento es la misma que da el resumen v2 a esa alerta (la tablet las empareja)", async () => {
+    const largo = "s".repeat(150);
+    const etiquetas = [
+        { alertname: "WanCaida", severity: "critical", servicio: "heimdall", wan: "wan1" },
+        { alertname: "FafnirColeccionSinCopias", severity: "warning", servicio: "fafnir", coleccion: "personal", instance: "thor:9471" },
+        { alertname: "DiscoEmpeora", severity: "warning", servicio: "thor", disco: "sdb", host: "nidavellir", nombre: "Current_Pending_Sector" },
+        { alertname: "ServicioCaido", severity: "critical", servicio: "thor", tipo: "contenedor", nombre: "yggdrasil-grafana" },
+        { alertname: "ThorSinMetricas", severity: "warning", servicio: "thor" },
+        { alertname: "BaldrConPendientes", severity: "warning", servicio: "baldr", host: "nidavellir" },
+        { alertname: "HiveSLOQuemaRapida", severity: "critical", servicio: largo, host: "nidavellir" },
+        { alertname: "SinServicio", severity: "warning" },
+    ];
+    const alertas = etiquetas.map((labels) => ({ labels, annotations: {}, startsAt: "2026-12-06T10:00:00Z", status: { state: "active", silencedBy: [], inhibitedBy: [] } }));
+    const { payload: resumen } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series: SERIES_V2, alertas }) }).ejecutar({});
+    const delResumen = Object.fromEntries(resumen.incidentes.flatMap((i) => i.alertas.map((a) => [a.nombre, i.entidad])));
+    assert.equal(Object.keys(delResumen).length, etiquetas.length, "todas son incidentes en el resumen");
+    const firing = (start, end) => etiquetas.map((l) => ({ metric: { __name__: "ALERTS", alertstate: "firing", ...l }, values: minutos(end - 600, end) }));
+    await conReloj(async (reloj) => {
+        reloj.t = 1796585130;
+        const { payload: r } = await nodo("hlidskjalf-historia.js", { globales: mimirAlertas(firing, []) }).ejecutar({});
+        const deHistoria = Object.fromEntries(r.niveles["24h"].eventos.map((e) => [e.alerta, e.entidad]));
+        assert.deepEqual(deHistoria, delResumen);
+        assert.equal(deHistoria.HiveSLOQuemaRapida.id.length, 100, "el mismo recorte del id");
+        assert.deepEqual(validar(esquemaHistoria(), r), []);
     });
 });
 
@@ -1248,6 +1437,16 @@ test("contratos: la historia es coherente (puntos, alineación, parcial, eventos
         }
         assert.equal(h.parcial, algunNulo, `${n}: parcial`);
         for (const e of h.niveles["24h"].eventos || []) assert.ok(e.fin === null || e.fin >= e.inicio);
+        // Una serie de ALERTS no tiene dos rachas a la vez (Nornas funde lo seguido). En los fixtures cada
+        // alerta y entidad es una sola serie; en la realidad dos series (hive-api y hive-webhook) pueden
+        // compartir alerta y entidad (HIG-236)
+        const porAlerta = new Map();
+        for (const e of [...(h.niveles["24h"].eventos || [])].sort((x, y) => x.inicio - y.inicio)) {
+            const g = `${e.alerta} ${JSON.stringify(e.entidad)}`;
+            const previa = porAlerta.get(g);
+            assert.ok(!previa || (previa.fin !== null && e.inicio > previa.fin), `${n}: ${g} se solapa en ${e.inicio}`);
+            porAlerta.set(g, e);
+        }
         const kb = Buffer.byteLength(JSON.stringify(h)) / 1024;
         assert.ok(kb <= 50, `${n}: ${kb.toFixed(1)} KB`);
     }
