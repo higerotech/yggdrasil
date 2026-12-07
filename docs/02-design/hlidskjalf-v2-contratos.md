@@ -1,10 +1,10 @@
 # Hlidskjalf V2 — contratos JSON del resumen v2 y de la historia
 
-* **Estado:** review
+* **Estado:** approved
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.0
+* **Versión:** 0.2.1
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
