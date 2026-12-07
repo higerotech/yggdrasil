@@ -13,23 +13,28 @@ tablet (WebView) ──GET /hlidskjalf/──────────▶ Nornas 
 
 | Bloque | Qué enseña | Fuente |
 |---|---|---|
-| WAN | en línea o caída, si está en la ruta del balanceador, latencia p95, pérdida, última medición de bajada y subida frente al SLO, disponibilidad de 30 días. Caída, en vez de latencia y velocidades, desde cuándo (la hora de su `WanCaida`) | `wan:*`, Sleipnir, Thor, Alertmanager |
-| Respaldos | una línea bajo las WAN con la edad de cada respaldo, en ámbar si pasa de 26 h | Thor |
-| Alertas activas | las de Gjallarhorn sin silenciar ni inhibir, de la más grave a la más leve; tres como mucho y una línea que nombra las demás. Tiene prioridad sobre Host | Alertmanager |
-| Host | SMART de cada disco (solo los contadores que no están a cero) y espacio de `/`, del SSD y del NAS; en el título, si los datos de Thor son viejos | Thor |
-| Servicios | contenedores permanentes del Compose; las unidades del host solo con nombre si fallan, las demás en una ficha resumen | Thor (inventario del vigía) |
+| Cabecera | YGGDRASIL / HLIDSKJALF, el estado global (OPERACIÓN NORMAL, DEGRADADA, CRÍTICA o SIN DATOS) con su frase, la frescura, la fecha y la hora. En la transición sale del resumen v1; con el resumen v2 saldrá de `estado_global` (HIG-229) | Resumen |
+| KPI | internet de 30 días, WAN en línea, respaldos al día y servicios operativos, cada uno con el hueco de su tira de historia | Resumen |
+| 01 / Conectividad | una tarjeta por WAN: estado, ruta, latencia p95, pérdida, disponibilidad de 30 días y la última medición de bajada y subida frente al SLO. Caída, en vez de las velocidades, desde cuándo (la hora de su `WanCaida`) | `wan:*`, Sleipnir, Thor, Alertmanager |
+| 02 / Centro de incidentes | las alertas de Gjallarhorn sin silenciar ni inhibir, de la más grave a la más leve: tres en sus huecos y una línea que nombra las demás. Hasta la correlación (HIG-235), cada alerta es un incidente | Alertmanager |
+| 03 / Infraestructura y protección de datos | MIDGARD (SMART de cada disco, solo los contadores que no están a cero, y espacio de cada volumen), NIDAVELLIR (estado, CPU, discos, volúmenes y servicios) y PROTECCIÓN DE DATOS (la edad de cada respaldo, en ámbar si pasa de 26 h). La frescura de Thor va en la etiqueta de estado | Thor |
+| 04 / Ecosistema de servicios | contenedores permanentes del Compose; las unidades del host solo con nombre si fallan, las demás en una ficha resumen | Thor (inventario del vigía) |
 
-La cabecera resume el peor estado. Si la tablet pierde la conexión, la cabecera pasa a rojo y, al
-minuto, los datos se atenúan: nunca enseña en verde algo que no sabe. También avisa de la batería de
+La página es la retícula de la V2, de 1920 × 1200 px de maqueta
+([sistema visual](../docs/02-design/hlidskjalf-v2-sistema-visual.md)): cada bloque tiene posición y tamaño fijos, y
+nada se mueve cuando llegan o faltan datos. Un bloque sin datos enseña su esqueleto atenuado, con «—», nunca en
+verde. Los huecos de historia (tiras y tendencias) se ven vacíos hasta que llegue `/hlidskjalf/historia` (hito 4).
+
+Si la tablet se queda 60 s sin un resumen nuevo, la cabecera pasa a SIN DATOS y los bloques se atenúan: nunca
+enseña en verde algo que no sabe. También avisa de la batería de
 la tablet si no carga, si baja con el cable puesto (el USB de un PC no le da corriente suficiente) o
 si queda por debajo del 20 %. La batería la lee de `navigator.getBattery` y, si el WebView no la da,
 de la app (`window.HlidskjalfBateria.estado()`, ver [Tablet](#tablet)).
 
-Nada se pierde sin avisar. Si Host no cabe en el alto que le dejan las alertas, el navegador lo
-aprieta por pasos: primero junta los discos y volúmenes sanos en una fila «En orden» con su cifra,
-luego deja en ella solo los nombres, después pasa las alertas a una línea sin resumen. Si ni así
-cabe, un pie nombra las filas tapadas con el color de la peor. Las tarjetas de las WAN se aprietan
-igual si la columna izquierda no da para Respaldos.
+Nada se pierde sin avisar. Si MIDGARD, NIDAVELLIR o el ecosistema de servicios no caben en su bloque, el
+navegador los aprieta por pasos: primero junta lo sano en una fila «En orden» con su cifra (en servicios, en una
+ficha), y luego deja en ella solo los nombres. Si ni así cabe, un pie nombra lo tapado con el color del peor. Con
+más de tres incidentes, los tres primeros pasan a dos líneas y los demás se nombran en una.
 
 ## Piezas
 
@@ -140,8 +145,8 @@ servidos por la versión en desarrollo.
 
 Para un cambio de la página (`deploy/nornas/hlidskjalf/`), sin Node-RED ni desplegar. `vista-previa.py`
 sirve la página tal como está en disco, con la CSP del flujo, y un escenario fijo como resumen. La
-página lleva además un medidor: a los 4 s informa de cada fila que queda recortada, tapada o fuera
-de la pantalla. La tablet llega al PC por `adb reverse`.
+página lleva además un medidor: a los 4 s compara cada bloque con la retícula, en px de maqueta, e informa de
+lo que queda recortado, solapado o fuera de la pantalla. La tablet llega al PC por `adb reverse`.
 
 ```sh
 python3 hlidskjalf/vista-previa.py                       # en otra terminal; puerto 8099
@@ -151,7 +156,8 @@ bash hlidskjalf/vista-previa.sh cerrar                   # restaura la URL (la c
 ```
 
 `probar` recarga la tablet con el escenario y guarda la captura en `hlidskjalf/build/vista-previa/`.
-Imprime el alto de cada panel y lo que no se ve entero, y **sale con 1 si se pierde algo**.
+Imprime la caja de cada bloque y lo que no se ve entero, y **sale con 1 si un bloque se sale de la retícula o
+se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no recarga.
 `abrir` copia `files/url`, que lleva el token, a `files/url.orig` con `run-as`, sin imprimirla.
 `cerrar` la devuelve. Sin `cerrar`, la tablet se queda en la vista previa.
 
@@ -171,5 +177,7 @@ ssh jalcala@midgard 'docker exec yggdrasil-node-red sh -c "wget -qO- --header \"
   > hlidskjalf/build/vista-previa/hoy.json
 ```
 
-El medidor también funciona en Chrome de escritorio, pero la ventana sin interfaz da otro alto útil (1264×705
-con `--window-size=1280,800`). El tamaño que cuenta es el de la tablet.
+El medidor también funciona en Chrome de escritorio sin interfaz.
+`--window-size=1296,895 --force-device-scale-factor=1.5` da los 1280×800 px CSS de la tablet; con
+`--window-size=1280,800`, la ventana se queda en 1264×705. El `zoom` reproduce la retícula a cualquier ancho, pero el tamaño que cuenta es el de
+la tablet.

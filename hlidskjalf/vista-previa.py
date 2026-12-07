@@ -4,7 +4,7 @@
 La tablet llega al PC por `adb reverse` (lo monta vista-previa.sh). El servidor arma la página
 igual que deploy/nornas/generar-flujo.py, con CSS y JS en línea y la CSP por hash, a partir de
 deploy/nornas/hlidskjalf/ tal como está en disco, y le añade un medidor. A los 4 s de pintar, el
-medidor informa de qué fila queda recortada, tapada o fuera de la pantalla.
+medidor compara cada bloque con la retícula de la V2 y dice qué queda recortado, solapado o fuera.
 
     GET  /hlidskjalf/          la página, con el medidor
     GET  /hlidskjalf/resumen   el escenario elegido (hlidskjalf/escenarios/*.json, o un JSON propio)
@@ -31,35 +31,56 @@ AQUI = Path(__file__).resolve().parent
 PAGINA = AQUI.parent / "deploy" / "nornas" / "hlidskjalf"
 TRABAJO = AQUI / "build" / "vista-previa"
 
-# Mide en el WebView de la tablet (Chromium 81: ES2017, sin optional chaining)
+# Mide en el WebView de la tablet, en px de maqueta: la posición de cada bloque frente a la retícula
 MEDIDOR = """
 (function () {
-  function rect(e) { var r = e.getBoundingClientRect(); return { t: Math.round(r.top), b: Math.round(r.bottom) }; }
+  // Retícula de docs/02-design/hlidskjalf-v2-sistema-visual.md, en px de maqueta: [x, y, ancho, alto]
+  var RETICULA = {
+    "#cabecera": [0, 0, 1920, 88], "#pastilla": [700, 16, 575, 54],
+    "#kpi-internet": [24, 108, 450, 132], "#kpi-conectividad": [498, 108, 450, 132],
+    "#kpi-proteccion": [972, 108, 450, 132], "#kpi-servicios": [1446, 108, 450, 132],
+    "#wan-1": [24, 296, 1086, 188], "#wan-2": [24, 500, 1086, 188], ".incidentes": [1134, 296, 762, 392],
+    "#host-1": [24, 744, 608, 250], "#host-2": [656, 744, 608, 250], "#proteccion": [1288, 744, 608, 250],
+    "#servicios": [24, 1014, 1872, 162]
+  };
   function texto(e) { return e.textContent.replace(/\\s+/g, " ").trim().slice(0, 60); }
   function medir() {
-    var out = { vw: innerWidth, vh: innerHeight, paneles: [], recortes: [], tapados: [], fuera: [] };
-    Array.prototype.forEach.call(document.querySelectorAll(".panel, .tarjeta"), function (p) {
-      var h = p.querySelector("h3, h2"), nombre = h ? texto(h) : p.className;
-      var pr = p.getBoundingClientRect();
-      out.paneles.push({ panel: nombre, rect: rect(p), alto_contenido: p.scrollHeight, alto_visible: p.clientHeight });
-      Array.prototype.forEach.call(p.querySelectorAll(".fila, li, .servicio, .velocidades, .cifras"), function (f) {
-        var fr = f.getBoundingClientRect();
-        if (fr.bottom > pr.bottom + 1) out.recortes.push({ panel: nombre, elemento: texto(f), px: Math.round(fr.bottom - pr.bottom) });
+    var z = innerWidth / 1920;
+    var caja = function (e) {
+      var r = e.getBoundingClientRect();
+      return { x: Math.round(r.left / z), y: Math.round(r.top / z), w: Math.round(r.width / z), h: Math.round(r.height / z) };
+    };
+    var visible = function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && getComputedStyle(e).visibility !== "hidden"; };
+    var out = { vw: innerWidth, vh: innerHeight, zoom: z, tablero: caja(document.getElementById("tablero")),
+      bloques: [], recortes: [], anchos: [], solapes: [], fuera: [], pies: [] };
+    Object.keys(RETICULA).forEach(function (sel) {
+      var b = document.querySelector(sel), c = caja(b), e = RETICULA[sel];
+      out.bloques.push({ bloque: sel, esperado: e, medido: [c.x, c.y, c.w, c.h] });
+      Array.prototype.forEach.call(b.querySelectorAll(".fila, .incidente, .mas, .servicio, .col, .caida, .pie, .chips, .eventos, .valor, .sub, .hist-bloque"), function (f) {
+        if (!visible(f)) return;
+        var fc = caja(f);
+        var abajo = fc.y + fc.h - (c.y + c.h), derecha = fc.x + fc.w - (c.x + c.w);
+        if (abajo > 1 || derecha > 1) out.recortes.push({ bloque: sel, elemento: texto(f), abajo: abajo, derecha: derecha });
       });
     });
-    Array.prototype.forEach.call(document.querySelectorAll(".hogar, .fila, li, .servicio, .tarjeta header, .velocidades"), function (e) {
+    // Lo que se corta a lo ancho con puntos suspensivos: no es un fallo de la retícula, pero se pierde texto
+    Array.prototype.forEach.call(document.querySelectorAll(".fila > b, .fila > span, .incidente > *, .servicio, .kpi .sub, .kpi .valor, #estado, #contadores, .col .valor, .ocultas"), function (e) {
+      if (visible(e) && e.scrollWidth > e.clientWidth + 1) out.anchos.push({ elemento: texto(e), px: Math.round((e.scrollWidth - e.clientWidth) / z) });
+    });
+    // Hermanos que se pisan dentro de la cabecera y de las tarjetas WAN (todo va en posición absoluta)
+    Array.prototype.forEach.call(document.querySelectorAll("#cabecera, .wan"), function (p) {
+      var hijos = Array.prototype.filter.call(p.children, function (e) { return visible(e) && e.textContent.trim(); });
+      for (var i = 0; i < hijos.length; i++) for (var j = i + 1; j < hijos.length; j++) {
+        var a = hijos[i].getBoundingClientRect(), b = hijos[j].getBoundingClientRect();
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+          out.solapes.push({ en: p.id || p.className, a: texto(hijos[i]), b: texto(hijos[j]) });
+      }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".bloque, .seccion, #cabecera"), function (e) {
       var r = e.getBoundingClientRect();
-      if (r.width === 0) return;
-      var x = r.left + r.width / 2, y = r.top + r.height / 2;
-      if (y > innerHeight || x > innerWidth) { out.fuera.push(texto(e)); return; }
-      var tope = document.elementFromPoint(x, y);
-      if (tope && tope !== e && !e.contains(tope)) out.tapados.push({ elemento: texto(e), por: String(tope.className || tope.tagName) });
+      if (r.bottom > innerHeight + 1 || r.right > innerWidth + 1) out.fuera.push(texto(e));
     });
-    Array.prototype.forEach.call(document.querySelectorAll(".fila > b, .servicio, .alertas li"), function (e) {
-      if (e.scrollWidth > e.clientWidth + 1) out.recortes.push({ panel: "a lo ancho", elemento: texto(e), px: e.scrollWidth - e.clientWidth });
-    });
-    var ocultas = document.getElementById("host-ocultas");
-    out.pie_host = ocultas && !ocultas.hidden ? ocultas.textContent : null;
+    Array.prototype.forEach.call(document.querySelectorAll(".ocultas"), function (e) { if (!e.hidden) out.pies.push(e.textContent); });
     var enviar = function () { fetch("/medida", { method: "POST", body: JSON.stringify(out) }); };
     if (typeof navigator.getBattery !== "function") { out.bateria = null; enviar(); return; }
     navigator.getBattery().then(function (b) { out.bateria = { nivel: b.level, cargando: b.charging }; enviar(); }, enviar);
@@ -144,18 +165,24 @@ def informe():
     lineas = (TRABAJO / "medidas.jsonl").read_text(encoding="utf-8").splitlines()
     m = json.loads(lineas[-1])
     d = m["medida"]
-    print(f"{m['hora']} {Path(m['escenario']).name}  pantalla {d['vw']}x{d['vh']}  batería {d.get('bateria')}")
-    for p in d["paneles"]:
-        sobra = p["alto_contenido"] - p["alto_visible"]
-        print(f"  {p['panel'][:34]:34} {p['rect']['t']:4}-{p['rect']['b']:<4}" + (f"  desborda {sobra} px" if sobra > 1 else ""))
-    if d.get("pie_host"):
-        print("  pie de Host:", d["pie_host"])
-    perdidas = [("recortado", x) for x in d["recortes"]] + [("tapado", x) for x in d["tapados"]] + [("fuera", x) for x in d["fuera"]]
+    print(f"{m['hora']} {Path(m['escenario']).name}  pantalla {d['vw']}x{d['vh']}  zoom {d['zoom']:.4f}  batería {d.get('bateria')}")
+    saltos = []
+    for b in d["bloques"]:
+        dif = max(abs(x - y) for x, y in zip(b["esperado"], b["medido"]))
+        marca = "" if dif <= 1 else f"  SALTO: esperado {b['esperado']}"
+        if marca:
+            saltos.append(b["bloque"])
+        print(f"  {b['bloque']:20} {b['medido']}{marca}")
+    for p in d["pies"]:
+        print("  pie:", p)
+    for x in d["anchos"]:
+        print(f"  cortado a lo ancho ({x['px']} px): {x['elemento']}")
+    perdidas = ([("salto", x) for x in saltos] + [("recortado", x) for x in d["recortes"]] +
+                [("solapado", x) for x in d["solapes"]] + [("fuera", x) for x in d["fuera"]])
     for tipo, x in perdidas:
         print(f"  {tipo}: {x}")
-    print("  nada recortado, tapado ni fuera de la pantalla" if not perdidas else f"  {len(perdidas)} elementos no se ven enteros")
+    print("  retícula exacta; nada recortado, solapado ni fuera de la pantalla" if not perdidas else f"  {len(perdidas)} problemas")
     return 1 if perdidas else 0
-
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--informe"]:

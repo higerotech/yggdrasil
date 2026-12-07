@@ -75,6 +75,20 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   Gate 1 abre la sección de Hlidskjalf V2: solo falta aceptar la ADR-0015.
 - **Gate 1 de Hlidskjalf V2 cerrado** (aprobado por Jeremi el 2026-12-06). La ADR-0015 queda aceptada, y el sistema
   visual y los contratos pasan a `approved`.
+- **Retícula de Hlidskjalf V2 con la cabecera de transición** (HIG-232). La página pasa a la retícula de 1920 × 1200 px
+  de maqueta, con `zoom` en la raíz: cabecera, fila de KPI, 01 / CONECTIVIDAD, 02 / CENTRO DE INCIDENTES, 03 /
+  INFRAESTRUCTURA Y PROTECCIÓN DE DATOS y 04 / ECOSISTEMA DE SERVICIOS.
+  - **Transición:** pinta el resumen v1, así que se puede desplegar antes del hito 4. La cabecera da los cuatro
+    estados de la V2 con los datos de la V1, y pasa a SIN DATOS si Gjallarhorn no responde o si la tablet lleva 60 s
+    sin un resumen nuevo.
+  - **Layout estable:** cada bloque tiene posición y tamaño fijos. Sin datos, esqueleto atenuado con «—», nunca en
+    verde. Los huecos de historia se ven vacíos.
+  - **Escalera de compresión** de la V1 dentro de cada bloque, con el pie que nombra lo tapado.
+  - **Pruebas:** la retícula del CSS frente a la del sistema visual, la cabecera, los KPI y los esqueletos. 56 de 56 en
+    la imagen de Node-RED.
+  - **Vista previa:** el medidor compara cada bloque con la retícula. `probar` carga una URL nueva en cada escenario:
+    con la misma, la tablet no recargaba y el informe atribuía la captura anterior al escenario nuevo.
+  - Seis escenarios probados en la tablet T11620-6, sin saltos ni recortes.
 
 ## [0.5.32] - 2026-12-06
 

@@ -255,11 +255,117 @@ test("tablero: estado general, del peor caso al mejor", () => {
     assert.deepEqual(e({}), { nivel: "ok", texto: "Todo en orden" });
     assert.equal(e({ hogar: { up: 0 } }).texto, "Midgard sin internet");
     assert.equal(e({ fuentes: { mimir: false, gjallarhorn: true } }).texto, "Sin datos de Mimir");
+    assert.deepEqual(e({ fuentes: { mimir: false, gjallarhorn: true }, alertas: [{ severidad: "critical" }] }),
+        { nivel: "critico", texto: "1 alerta crítica" }, "una crítica de Gjallarhorn se sabe aunque Mimir no responda");
     assert.deepEqual(e({ alertas: [{ severidad: "critical" }, { severidad: "warning" }] }), { nivel: "critico", texto: "1 alerta crítica" });
     assert.deepEqual(e({ servicios: [{ ok: 0 }, { ok: 0 }] }), { nivel: "critico", texto: "2 servicios caídos" });
     assert.deepEqual(e({ alertas: [{ severidad: "warning" }] }), { nivel: "aviso", texto: "1 alerta activa" });
     assert.equal(e({ alertas: [{ severidad: "info" }] }).nivel, "ok", "info no cambia el semáforo");
     assert.equal(e({ fuentes: { mimir: true, gjallarhorn: false } }).texto, "Sin datos de Gjallarhorn");
+});
+
+test("tablero: la cabecera de transición da los cuatro estados de la V2 con el resumen v1", () => {
+    const c = (cambios) => tablero.estadoCabecera({ ...base, ...cambios });
+    assert.deepEqual(c({}), { estado: "NORMAL", nivel: "ok", texto: "OPERACIÓN NORMAL", linea: "Todo en orden" });
+    assert.deepEqual(c({ alertas: [{ severidad: "warning" }, { severidad: "info" }] }),
+        { estado: "DEGRADADA", nivel: "aviso", texto: "OPERACIÓN DEGRADADA", linea: "1 alerta activa · 1 aviso" });
+    assert.equal(c({ alertas: [{ severidad: "info" }, { severidad: "info" }] }).linea, "Todo en orden · 2 avisos", "los avisos no cambian el estado");
+    assert.deepEqual(c({ alertas: [{ severidad: "critical" }] }),
+        { estado: "CRITICA", nivel: "critico", texto: "OPERACIÓN CRÍTICA", linea: "1 alerta crítica" });
+    assert.equal(c({ hogar: { up: 0 } }).estado, "CRITICA");
+    // Sin Gjallarhorn no se sabe si hay incidentes: SIN DATOS, nunca NORMAL (contratos, sección 4)
+    assert.deepEqual(c({ fuentes: { mimir: true, gjallarhorn: false } }),
+        { estado: "SIN_DATOS", nivel: "nodato", texto: "SIN DATOS", linea: "Gjallarhorn no responde: no se sabe qué alertas hay" });
+    assert.equal(c({ fuentes: { mimir: false, gjallarhorn: false } }).linea, "Sin datos de Mimir ni de Gjallarhorn");
+    // pero lo que se sabe malo por Mimir pesa más que lo que no se sabe
+    assert.equal(c({ fuentes: { mimir: true, gjallarhorn: false }, servicios: [{ ok: 0 }] }).estado, "CRITICA");
+    assert.equal(c({ fuentes: { mimir: false, gjallarhorn: true } }).estado, "DEGRADADA", "sin Mimir, en ámbar y no en verde");
+
+    // La tablet pone SIN DATOS por su cuenta
+    assert.deepEqual(tablero.estadoSinDatos(75, null),
+        { estado: "SIN_DATOS", nivel: "nodato", texto: "SIN DATOS", linea: "Sin un resumen nuevo desde hace 1 min" });
+    assert.equal(tablero.estadoSinDatos(null, null).linea, "Esperando el primer resumen de midgard");
+    assert.equal(tablero.estadoSinDatos(90, "Token rechazado por Nornas").linea, "Token rechazado por Nornas");
+
+    assert.equal(tablero.fechaCorta(new Date(2026, 11, 6, 15, 25)), "DOM · 06 DIC 2026");
+    assert.equal(tablero.fechaCorta(new Date(2027, 0, 13)), "MIÉ · 13 ENE 2027");
+});
+
+test("tablero: los KPI salen del resumen v1 y, sin datos, en esqueleto y nunca en verde", () => {
+    const r = {
+        ...base, hogar: { up: 1, disponibilidad_30d: 0.9988 },
+        wan: [{ wan: "wan1", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 20 }, { wan: "wan2", up: 1, en_ruta: 1, perdida_pct: 5, latencia_p95_ms: 69 }],
+        host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }] },
+        servicios: [{ tipo: "contenedor", nombre: "a", ok: 1 }, { tipo: "unidad", nombre: "b.service", ok: 1 }],
+        hosts: [{ nombre: "nidavellir", up: 1, thor_hace_s: 10, servicios: [{ tipo: "unidad", nombre: "docker.service", ok: 0 }] },
+            { nombre: "otro", up: 0, servicios: [{ tipo: "unidad", nombre: "x.service", ok: 0 }] }],
+    };
+    const [internet, conectividad, proteccion, servicios] = tablero.vistaKpis(r);
+    assert.equal(internet.nivel, "ok");
+    assert.match(internet.html, /<h3>Internet · 30 días<\/h3><span class="valor">99,88 %<\/span><span class="sub">Disponible</);
+    assert.equal(conectividad.nivel, "aviso");
+    assert.match(conectividad.html, /valor">2 \/ 2<\/span><span class="sub">1 enlace degradado</);
+    assert.equal(proteccion.nivel, "aviso");
+    assert.match(proteccion.html, /valor">1 \/ 2<\/span><span class="sub">1 respaldo atrasado</);
+    assert.equal(servicios.nivel, "critico");
+    assert.match(servicios.html, /valor">2 \/ 3<\/span><span class="sub">1 caído</, "los de un host que no responde no cuentan");
+    for (const k of tablero.vistaKpis(r)) assert.match(k.html, /<div class="hist tira"><\/div>$/, "el hueco de la tira, vacío hasta el hito 4");
+
+    const caida = tablero.vistaKpis({ ...r, hogar: { up: 0, disponibilidad_30d: 0.99 }, wan: [{ wan: "wan1", up: 0 }, { wan: "wan2", up: 1, en_ruta: 1 }] });
+    assert.equal(caida[0].nivel, "critico");
+    assert.match(caida[0].html, /Midgard sin internet ahora/);
+    assert.match(caida[1].html, /valor">1 \/ 2<\/span><span class="sub">1 enlace caído</);
+
+    // Sin Mimir, ningún KPI enseña una cifra: esqueleto con «—»
+    for (const k of tablero.vistaKpis({ ...r, fuentes: { mimir: false, gjallarhorn: true } })) {
+        assert.equal(k.nivel, "nodato");
+        assert.ok(k.vacio);
+        assert.match(k.html, /<span class="valor">—<\/span><span class="sub">Sin datos</);
+    }
+    assert.equal(tablero.vistaKpis({ ...r, hogar: {} })[0].nivel, "nodato", "sin el dato del hogar, gris");
+    assert.equal(tablero.vistaKpis({ ...r, wan: [] })[1].nivel, "nodato");
+});
+
+test("tablero: los bloques de 03 y su esqueleto cuando falta Thor", () => {
+    const sinMimir = { ...base, fuentes: { mimir: false, gjallarhorn: true } };
+    for (const v of [tablero.vistaMidgard(sinMimir), tablero.vistaOtroHost(sinMimir), tablero.vistaProteccion(sinMimir)]) {
+        assert.equal(v.nivel, "nodato");
+        assert.ok(v.vacio);
+        assert.match(v.cabecera, /estado nodato">● SIN DATOS</);
+        assert.match(v.cuerpo(0), /Sin datos de Thor/);
+    }
+    assert.match(tablero.vistaOtroHost({ ...base, hosts: [] }).cabecera, /<h3>NIDAVELLIR<\/h3>/, "el hueco de nidavellir, aunque el resumen no lo traiga");
+
+    const midgard = tablero.vistaMidgard({ ...base, host: { thor_hace_s: 720, discos: [{ disco: "sda", lectura_ok: 1, salud: 1, pendientes: 16, rotacional: 1 }] } });
+    assert.equal(midgard.nivel, "aviso");
+    assert.match(midgard.cabecera, /<h3>MIDGARD<\/h3><span class="estado aviso">● DATOS DE HACE 12 MIN</, "la frescura de Thor, en la etiqueta");
+    assert.match(midgard.cuerpo(0), /fila aviso"><span>HDD sda<\/span><b>16 pendientes/);
+
+    const h = { nombre: "nidavellir", up: 1, thor_hace_s: 20, arranque_hace_s: 7 * 3600, cpu_temperatura_c: 41,
+        servicios: [{ tipo: "contenedor", nombre: "yggdrasil-gna", ok: 1 }] };
+    const otro = tablero.vistaOtroHost({ ...base, hosts: [{ nombre: "zeta", up: 0 }, h] });
+    assert.match(otro.cabecera, /<h3>NIDAVELLIR<\/h3>/, "nidavellir es el titular aunque no venga primero");
+    assert.match(otro.cuerpo(0), /^<div class="fila ok"><span>Estado<\/span><b>encendido 7 h · CPU 41 °C<\/b><\/div>/, "su cabecera es la fila «Estado»");
+    assert.match(otro.cuerpo(0), /fila critico otro-host"><span>Zeta<\/span><b>NO RESPONDE/, "los demás hosts, debajo con su cabecera");
+    assert.equal(otro.nivel, "critico");
+    const mudo = tablero.vistaOtroHost({ ...base, hosts: [{ ...h, up: 0 }] });
+    assert.match(mudo.cabecera, /estado critico">● NO RESPONDE</);
+});
+
+test("tablero: protección de datos, un respaldo por fila con su antigüedad", () => {
+    const filas = tablero.filasRespaldos({
+        respaldo: { hace_h: 5 },
+        respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }, { nombre: "<x>", hace_h: null },
+            { nombre: "hermod", hace_h: 1 }, { nombre: "otro", hace_h: 3 }],
+    });
+    assert.deepEqual(filas.map((f) => [f.nivel, f.nombre, f.valor]), [
+        ["ok", "Yggdrasil", "último correcto hace 5 h"], ["aviso", "Bifröst", "último correcto hace 30 h"],
+        ["aviso", "&lt;x&gt;", "sin constancia"], ["ok", "Hermod", "último correcto hace 1 h"], ["ok", "Otro", "último correcto hace 3 h"]]);
+    // un resumen anterior: solo `respaldo`, que es el de Yggdrasil
+    assert.deepEqual(tablero.filasRespaldos({ respaldo: { hace_h: 5 } }).map((f) => f.nombre), ["Yggdrasil"]);
+    const v = tablero.vistaProteccion({ ...base, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }] } });
+    assert.equal(v.nivel, "ok");
+    assert.match(v.cuerpo(0), /Historial de ejecuciones.*<div class="hist tira"><\/div>/, "el hueco del historial (HIG-234)");
 });
 
 test("tablero: otro host, del que no responde al que está bien", () => {
@@ -331,7 +437,7 @@ test("tablero: niveles de WAN, NAS, disco y respaldo", () => {
     assert.equal(tablero.nivelRespaldo({ hace_h: 5 }), "ok");
 });
 
-test("tablero: el SSD con errores del enlace, y los respaldos en su panel en una sola línea", () => {
+test("tablero: el SSD con errores del enlace, y los respaldos fuera de MIDGARD", () => {
     const html = tablero.vistaHost({
         thor_hace_s: 30,
         discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1 }, { disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, errores_kernel: 5 }],
@@ -341,20 +447,6 @@ test("tablero: el SSD con errores del enlace, y los respaldos en su panel en una
     assert.match(html, /fila critico"><span>SSD sdb<\/span><b>5 errores del enlace en 15 min</);
     assert.match(html, /fila critico"><span>SSD<\/span><b>NO MONTADO/);
     assert.ok(!/Respaldo/.test(html), "los respaldos ya no son una fila de Host");
-
-    const resp = tablero.vistaRespaldos({
-        respaldo: { hace_h: 5 },
-        respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }, { nombre: "<x>", hace_h: null },
-            { nombre: "hermod", hace_h: 1 }, { nombre: "andvari", hace_h: 2 }, { nombre: "otro", hace_h: 3 }],
-    });
-    assert.match(resp, /<span class="ok"><small>Hermod<\/small>1 h<\/span>/);
-    assert.match(resp, /<span class="ok"><small>Andvari<\/small>2 h<\/span>/);
-    assert.match(resp, /<span class="ok"><small>Otro<\/small>3 h<\/span>/, "uno sin nombre propio sale con mayúscula");
-    assert.match(resp, /<span class="ok"><small>Yggdrasil<\/small>5 h<\/span>/);
-    assert.match(resp, /<span class="aviso"><small>Bifröst<\/small>30 h<\/span>/);
-    assert.match(resp, /<span class="aviso"><small>&lt;x&gt;<\/small>sin constancia<\/span>/);
-    // un resumen anterior: solo `respaldo`, que es el de Yggdrasil
-    assert.equal(tablero.vistaRespaldos({ respaldo: { hace_h: 5 } }), '<span class="lista"><span class="ok"><small>Yggdrasil</small>5 h</span></span>');
 });
 
 test("tablero: el detalle del disco solo nombra los contadores que no están a cero", () => {
@@ -395,11 +487,11 @@ test("tablero: la frescura de Thor va en el título de Host", () => {
     assert.ok(!/Thor/.test(tablero.vistaHost({ thor_hace_s: 720, discos: [] }, 0)), "ya no es una fila");
 });
 
-test("tablero: el pie de Host nombra lo que no cabe, con el color del peor", () => {
+test("tablero: el pie de un bloque nombra lo que no cabe, con el color del peor", () => {
     assert.equal(tablero.vistaOcultas([]), null);
-    assert.deepEqual(tablero.vistaOcultas([{ nombre: "En orden", nivel: "ok" }]), { nivel: "ok", texto: "Sin sitio para 1 fila: En orden" });
+    assert.deepEqual(tablero.vistaOcultas([{ nombre: "En orden", nivel: "ok" }]), { nivel: "ok", texto: "Sin sitio para 1 elemento: En orden" });
     assert.deepEqual(tablero.vistaOcultas([{ nombre: "NAS", nivel: "aviso" }, { nombre: "SSD sdb", nivel: "critico" }, { nombre: "En orden", nivel: "ok" }]),
-        { nivel: "critico", texto: "Sin sitio para 3 filas: NAS · SSD sdb · En orden" });
+        { nivel: "critico", texto: "Sin sitio para 3 elementos: NAS · SSD sdb · En orden" });
 });
 
 test("tablero: la batería de la tablet, también cuando dice que carga y no carga", () => {
@@ -427,25 +519,30 @@ test("tablero: la batería que da la app cuando el WebView no tiene getBattery (
 });
 
 test("tablero: el texto del servidor se escapa (una anotación no puede inyectar HTML)", () => {
-    const html = tablero.vistaAlertas([{ nombre: "<img src=x onerror=alert(1)>", severidad: "warning", resumen: "NAS <b>lleno</b>", desde: "2026-10-16T10:00:00Z" }], AHORA, true);
+    const html = tablero.vistaIncidentes([{ nombre: "<img src=x onerror=alert(1)>", severidad: "warning", resumen: "NAS <b>lleno</b>", desde: "2026-10-16T10:00:00Z" }], AHORA, true);
     assert.ok(!html.includes("<img"));
     assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
     assert.ok(html.includes("NAS &lt;b&gt;lleno&lt;/b&gt;"));
-    assert.match(tablero.vistaAlertas([], AHORA, false), /Gjallarhorn no responde/);
+    assert.match(tablero.vistaIncidentes([], AHORA, false), /nota nodato">Gjallarhorn no responde/, "sin Gjallarhorn, gris: no se sabe");
+    assert.match(tablero.vistaIncidentes([], AHORA, true), /nota ok">Sin incidentes activos/);
 });
 
-test("tablero: como mucho tres alertas, y las demás en una línea con su nombre", () => {
-    const alerta = (n) => ({ nombre: `A${n}`, severidad: "warning", resumen: "x", desde: "2026-10-19T10:00:00Z" });
-    const cinco = tablero.vistaAlertas([1, 2, 3, 4, 5].map(alerta), AHORA, true);
-    assert.equal((cinco.match(/<li class="aviso">/g) || []).length, 3);
-    assert.match(cinco, /<b>A3</);
-    assert.ok(!cinco.includes("<b>A4<"));
-    assert.match(cinco, /<li class="mas">y 2 alertas más: <span class="aviso">A4<\/span> · <span class="aviso">A5<\/span><\/li>/);
-    assert.match(tablero.vistaAlertas([1, 2, 3, 4].map(alerta), AHORA, true), /y 1 alerta más: <span class="aviso">A4</);
-    const compactas = tablero.vistaAlertas([1, 2].map(alerta), AHORA, true, true);
-    assert.equal((compactas.match(/<li class="aviso compacta">/g) || []).length, 2, "compactas: una línea por alerta");
-    assert.ok(!compactas.includes("<span>x</span>"), "compactas: sin el resumen");
-    assert.ok(!/class="mas"/.test(tablero.vistaAlertas([1, 2, 3].map(alerta), AHORA, true)));
+test("tablero: tres incidentes en sus huecos; con más, dos líneas cada uno y el resto en una línea", () => {
+    const alerta = (n) => ({ nombre: `A${n}`, severidad: "warning", resumen: `resumen ${n}`, desde: "2026-10-19T10:00:00Z" });
+    const tres = tablero.vistaIncidentes([1, 2, 3].map(alerta), AHORA, true);
+    assert.equal((tres.match(/<div class="incidente aviso">/g) || []).length, 3);
+    assert.match(tres, /<b>resumen 1<\/b><span class="detalle">A1 · \d+ d<\/span><span class="meta-inc">Atención · desde las \d\d\/\d\d \d\d:\d\d<\/span>/);
+    assert.ok(!/class="mas"/.test(tres));
+    const cinco = tablero.vistaIncidentes([1, 2, 3, 4, 5].map(alerta), AHORA, true);
+    assert.equal((cinco.match(/<div class="incidente aviso compacta">/g) || []).length, 3, "compactas: sin la tercera línea");
+    assert.ok(!cinco.includes("meta-inc"));
+    assert.ok(!cinco.includes("<b>resumen 4<"));
+    assert.match(cinco, /<p class="mas">y 2 alertas más: <span class="aviso">A4<\/span> · <span class="aviso">A5<\/span><\/p>$/);
+    assert.match(tablero.vistaIncidentes([1, 2, 3, 4].map(alerta), AHORA, true), /y 1 alerta más: <span class="aviso">A4</);
+    const wan = tablero.vistaIncidentes([{ nombre: "WanCaida", wan: "wan2", severidad: "critical", resumen: "wan2 caída" },
+        { nombre: "Recordatorio", severidad: "info" }], AHORA, true);
+    assert.match(wan, /incidente critico"><b>wan2 caída<\/b><span class="detalle">WanCaida · WAN 02<\/span><span class="meta-inc">Crítica<\/span>/, "sin «desde» no inventa la hora");
+    assert.match(wan, /incidente info"><b>Recordatorio<\/b>/, "una info es un aviso: azul, y sin resumen, el nombre");
 });
 
 test("tablero: las unidades del host en orden se resumen; los contenedores y las caídas, con nombre", () => {
@@ -480,15 +577,29 @@ test("tablero: la tarjeta de una WAN caída dice desde cuándo, no 0 ms ni veloc
     const desde = new Date((AHORA - 6 * 3600 - 60) * 1000).toISOString();
     const alertas = [{ nombre: "WanCaida", wan: "wan2", severidad: "critical", desde }, { nombre: "WanCaida", wan: "wan1", desde: "2026-01-01T00:00:00Z" }];
     const html = tablero.vistaWan({ wan: "wan2", up: 0, en_ruta: 1, latencia_p95_ms: 0, subida_mbps: null }, alertas, AHORA);
-    assert.match(html, /tarjeta wan critico/);
-    assert.match(html, /CAÍDA/);
+    assert.match(html, /^<h3>WAN 02<\/h3><span class="estado">● CAÍDA<\/span>/);
     assert.match(html, /chip critico">en la ruta/);
-    assert.match(html, /<b>—<small> ms<\/small><\/b>/, "latencia «—», no el 0 que da Mimir");
-    assert.match(html, /velocidades caida"><b>Caída hace 6 h<\/b><small class="medido">desde las \d\d:\d\d<\/small>/);
-    assert.ok(!/vel /.test(html), "sin velocidades");
-    assert.match(tablero.vistaWan({ wan: "wan2", up: 0 }, [], AHORA), /<b>Sin servicio<\/b>/, "sin su WanCaida no inventa la hora");
+    assert.match(html, /Latencia p95<\/small><span class="valor">—<\/span>/, "latencia «—», no el 0 que da Mimir");
+    assert.match(html, /<div class="caida"><small>Sin servicio<\/small><b>Caída hace 6 h<\/b><span>desde las \d\d:\d\d<\/span><\/div>/);
+    assert.ok(!/Download|Upload/.test(html), "sin velocidades");
+    assert.match(tablero.vistaWan({ wan: "wan2", up: 0 }, [], AHORA), /<b>Sin servicio<\/b><span>Gjallarhorn no da la hora de inicio/, "sin su WanCaida no inventa la hora");
     // en línea, las velocidades con su SLO como siempre
-    assert.match(tablero.vistaWan({ wan: "wan2", up: 1, en_ruta: 1, subida_mbps: 102, slo_subida_mbps: 400 }, [], AHORA), /vel aviso">↑ 102<small> \/ 400 Mbps/);
+    const bien = tablero.vistaWan({ wan: "wan2", up: 1, en_ruta: 1, subida_mbps: 102, slo_subida_mbps: 400, bajada_mbps: 963.4, slo_bajada_mbps: 800, medicion_hace_s: 5400 }, [], AHORA);
+    assert.match(bien, /Upload<\/small><span class="valor vel aviso">102<small>Mbps<\/small><\/span>/);
+    assert.match(bien, /Download<\/small><span class="valor vel ok">963<small>Mbps<\/small><\/span>/);
+    assert.match(bien, /<div class="pie"><span>Referencia: ↓ 800 · ↑ 400 Mbps<\/span><span>Medido hace 1 h<\/span><\/div>$/);
+    assert.match(tablero.vistaWan({ wan: "wan1", up: 1, en_ruta: 1, bajada_mbps: 900 }, [], AHORA), /valor vel ok">900/, "sin SLO la cifra no se juzga, pero se ve");
+});
+
+test("tablero: las WAN tienen dos huecos fijos; sin datos, esqueleto con su nombre y sus huecos de historia", () => {
+    const vacias = tablero.vistaWans({ ...base, fuentes: { mimir: false, gjallarhorn: true }, wan: [] });
+    assert.deepEqual(vacias.map((w) => [w.nivel, w.vacio]), [["nodato", true], ["nodato", true]]);
+    assert.match(vacias[0].html, /<h3>WAN 01<\/h3><span class="estado">● SIN DATOS<\/span>/);
+    assert.match(vacias[1].html, /<h3>WAN 02<\/h3>/);
+    assert.ok(!/\d<small>/.test(vacias[0].html), "ninguna cifra, solo «—»");
+    assert.equal((vacias[0].html.match(/class="hist /g) || []).length, 5, "los cinco huecos de historia, vacíos");
+    const w = { wan: "wan1", up: 1, en_ruta: 1, perdida_pct: 0, latencia_p95_ms: 20 };
+    assert.deepEqual(tablero.vistaWans({ ...base, wan: [w, { ...w, wan: "wan2", perdida_pct: 5 }] }).map((x) => x.nivel), ["ok", "aviso"]);
 });
 
 test("tablero: la pérdida que provoca Sleipnir al medir no pone la WAN en ámbar", () => {
@@ -504,9 +615,59 @@ test("tablero: la pérdida que provoca Sleipnir al medir no pone la WAN en ámba
     assert.equal(tablero.nivelWan({ ...base, up: 0, sleipnir_midiendo: 1 }), "critico");
     assert.equal(tablero.nivelWan({ ...base, en_ruta: 0, sleipnir_midiendo: 1 }), "aviso");
 
-    assert.match(tablero.vistaWan({ ...base, sleipnir_midiendo: 1 }), /chip medicion">Sleipnir midiendo<\/span><span class="chip ok">en la ruta/);
+    const midiendo = tablero.vistaWan({ ...base, sleipnir_midiendo: 1 });
+    assert.match(midiendo, /chip medicion">Sleipnir midiendo<\/span><span class="chip ok">en la ruta/);
+    assert.match(midiendo, /Packet loss<\/small><span class="valor ok">5,0<small>%/, "la pérdida de la medición no se pinta en ámbar");
     assert.match(tablero.vistaWan({ ...base, sleipnir_midiendo: 0, medicion_hace_s: 90 }), /chip medicion">tras medir la velocidad/);
-    assert.ok(!/chip medicion/.test(tablero.vistaWan({ ...base, sleipnir_midiendo: 0, medicion_hace_s: 3600 })));
+    const despues = tablero.vistaWan({ ...base, sleipnir_midiendo: 0, medicion_hace_s: 3600 });
+    assert.ok(!/chip medicion/.test(despues));
+    assert.match(despues, /Packet loss<\/small><span class="valor aviso">5,0/);
+    assert.match(despues, /Latencia p95<\/small><span class="valor aviso">260/);
+});
+
+// La retícula de docs/02-design/hlidskjalf-v2-sistema-visual.md (sección 5), en px de maqueta
+const RETICULA = {
+    "kpi-internet": [24, 108, 450, 132], "kpi-conectividad": [498, 108, 450, 132], "kpi-proteccion": [972, 108, 450, 132],
+    "kpi-servicios": [1446, 108, 450, 132], "wan-1": [24, 296, 1086, 188], "wan-2": [24, 500, 1086, 188],
+    "host-1": [24, 744, 608, 250], "host-2": [656, 744, 608, 250], "proteccion": [1288, 744, 608, 250], "servicios": [24, 1014, 1872, 162],
+};
+
+test("página: cada bloque tiene en el CSS la posición y el tamaño fijos de la retícula", () => {
+    const css = leer("../hlidskjalf/tablero.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const html = leer("../hlidskjalf/index.html");
+    // selector de una clase → sus declaraciones; las de varias reglas se suman, como en el navegador
+    const reglas = {};
+    for (const [, sels, cuerpo] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        for (const sel of sels.split(",").map((s) => s.trim())) {
+            for (const decl of cuerpo.split(";")) {
+                const [k, v] = decl.split(":").map((x) => x && x.trim());
+                if (k && v) (reglas[sel] ||= {})[k] = v;
+            }
+        }
+    }
+    const caja = (clases) => {
+        const d = {};
+        for (const c of clases) Object.assign(d, reglas[`.${c}`] || {});
+        return ["left", "top", "width", "height"].map((k) => d[k] && Number(d[k].replace("px", "")));
+    };
+    for (const [id, esperado] of Object.entries(RETICULA)) {
+        const m = new RegExp(`id="${id}" class="([^"]+)"`).exec(html);
+        assert.ok(m, `${id} en index.html`);
+        assert.deepEqual(caja(m[1].split(" ")), esperado, id);
+    }
+    assert.deepEqual(caja(["incidentes"]), [1134, 296, 762, 392], "Centro de incidentes");
+    assert.deepEqual(caja(["cabecera"]), [0, 0, 1920, 88], "cabecera");
+    assert.match(reglas.html.zoom, /^calc\(100vw \/ 1920px\)$/, "1 px de maqueta = 1 px físico en la tablet");
+    assert.equal(reglas[".bloque"].overflow, "hidden", "lo que no cabe no empuja a los vecinos");
+    assert.equal(reglas[".bloque"].position, "absolute");
+});
+
+test("página: tablero.js solo pinta en elementos que existen en index.html", () => {
+    const js = leer("../hlidskjalf/tablero.js"), html = leer("../hlidskjalf/index.html");
+    const ids = new Set([...js.matchAll(/\$\("([a-z0-9-]+)"\)/g)].map((m) => m[1]));
+    ["kpi-internet", "kpi-conectividad", "kpi-proteccion", "kpi-servicios", "wan-1", "wan-2", "host-1", "host-2"].forEach((id) => ids.add(id));
+    for (const id of ids) assert.match(html, new RegExp(`id="${id}"`), id);
+    for (const sel of ["titulo-bloque", "cuerpo", "ocultas"]) assert.match(html, new RegExp(`class="[^"]*${sel}`), sel);
 });
 
 // --- Flujo generado ------------------------------------------------------------------------
@@ -557,7 +718,7 @@ test("contratos: el esquema rechaza lo que no admite (el validador no es de ador
     assert.ok(malH((r) => { r.niveles["30d"].bloques.otra = null; }).length);
 });
 
-test("contratos: el resumen v2 sigue sirviendo a la página V1", () => {
+test("contratos: la página de transición pinta también el resumen v2", () => {
     for (const n of RESUMEN_V2) {
         const r = fixture(n);
         const v = tablero.vistaTodo(r);
