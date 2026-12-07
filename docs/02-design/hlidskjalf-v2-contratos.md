@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.5.0
+* **Versión:** 0.6.0
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -157,6 +157,7 @@ Tres niveles con su propia caché (ADR-0015). Cada nivel lleva estos campos:
 | 30d (31 × 1 d) | `hogar_up` | `avg_over_time(hogar:up[1d])` | fracción | — |
 | | `wan_up` | `avg_over_time(wan:up[1d])` | fracción | `wan` |
 | | `fafnir_en_riesgo_bytes` | `max_over_time(fafnir_coleccion_en_riesgo_bytes[1d])` | bytes | `coleccion` |
+| | `fafnir_bajo_politica_bytes` | `max_over_time(fafnir_coleccion_bajo_politica_bytes[1d])`: menos copias sanas de las que pide la colección; el último punto es el valor actual del KPI de protección | bytes | `coleccion` |
 | | `servicios_host_ok` | `min by (host) (avg_over_time(yggdrasil_servicio_ok{tipo="contenedor"}[1d]))` | fracción | `host` |
 | | `respaldo_resultado` | `last_over_time(yggdrasil_respaldo_resultado[1d])` si `yggdrasil_respaldo_ultimo_intento_timestamp_seconds` cae dentro de ese día | 1 (éxito), 0 (fallo) o `null` (sin intento ese día) | `host`, `respaldo` |
 
@@ -302,4 +303,11 @@ classDiagram
 >   hasta que Thor se despliegue. La respuesta cumple el esquema y pesa 31 KB.
 > - **Filtro por día.** Comprobado con `ultimo_exito` como sustituta. Con margen de 86 400 s salen los 31 días; con
 >   3 600 s, ninguno, porque el respaldo corre a las 02:37 UTC y el punto se evalúa al cerrar el día local.
+
+> **2026-12-07 (0.6.0).** FAFNIR bajo política (HIG-238).
+> - **Bloque nuevo.** `fafnir_bajo_politica_bytes` en el nivel de 30 d, con la serie `serie_coleccion` que ya existía.
+>   Es la cifra del KPI de protección: los 201,1 GB de la maqueta son los de «personal», con menos copias de las que
+>   pide la colección. `fafnir_en_riesgo_bytes` es solo lo que está en discos que fallan, y hoy vale 0.
+> - **Consultas.** Pasan a 19. Contra el Mimir real, la nueva da 5 series y lee 219 000 muestras, como la de
+>   `fafnir_en_riesgo_bytes`. El total sube de 2,52 M a 2,74 M, y el nivel de 30 d se recalcula una vez por hora.
 

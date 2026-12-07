@@ -16,6 +16,8 @@
 
     var CADA_MS = 15000;
     var LIMITE_MS = 10000;
+    var CADA_HISTORIA_MS = 60000;
+    var VIEJA_HISTORIA_MS = 15 * 60000;
     var VIEJO_S = 60;
     var CLAVE_TOKEN = "hlidskjalf.token";
 
@@ -326,18 +328,68 @@
     }
 
     // --- Fila de KPI ---------------------------------------------------------------------------
-    function kpi(titulo, nivel, valor, sub) {
+    // Cada tarjeta lleva su tira de 30 d (HIG-238), de /hlidskjalf/historia: un segmento por día local de
+    // midgard, y el último es hoy. Sin historia, o con el bloque caído, los 31 segmentos son huecos grises:
+    // nunca verdes.
+    var DIAS_30D = 31, TIRA_KPI = { ancho: 410, alto: 8 };
+    // Disponibilidad de un día: verde desde el 99,9 % (1,4 min caído) y ámbar desde el 95 % (72 min). Con los
+    // datos de Mimir del 2026-12-07, los días normales salen en verde (los contenedores de nidavellir rondan el
+    // 99,93 %) y el corte de internet de 52 min del 27-nov, en ámbar.
+    var DISP_OK = 0.999, DISP_AVISO = 0.95, segDisponibilidad = segFraccion(DISP_OK, DISP_AVISO);
+    function series30d(h, bloque) {
+        var n = h && h.niveles && h.niveles["30d"], b = n && n.bloques && n.bloques[bloque];
+        return b && Array.isArray(b.series) ? b.series : [];
+    }
+    // Estado de cada día. `grupos` es una lista de listas de series; clasificar recibe, por grupo, los valores
+    // de ese día que son números, y un día sin ningún valor en ningún grupo es nodato.
+    function porDia(grupos, clasificar) {
+        var salida = [];
+        for (var i = 0; i < DIAS_30D; i++) {
+            var dia = grupos.map(function (series) {
+                return series.map(function (s) { return (s.valores || [])[i]; }).filter(finito);
+            });
+            salida.push(dia.some(function (v) { return v.length; }) ? estadoSeg(clasificar.apply(null, dia)) : "nodato");
+        }
+        return salida;
+    }
+    function minimo(v) { return Math.min.apply(null, v); }
+    function maximo(v) { return Math.max.apply(null, v); }
+    function tiraInternet(h) { return porDia([series30d(h, "hogar_up")], function (v) { return segDisponibilidad(minimo(v)); }); }
+    // Verde si todas las WAN estuvieron disponibles; ámbar si alguna falló pero otra aguantó (se perdió la
+    // redundancia, no internet); rojo si ninguna llegó al 95 %.
+    function tiraConectividad(h) {
+        return porDia([series30d(h, "wan_up")], function (v) {
+            return minimo(v) >= DISP_OK ? "ok" : maximo(v) >= DISP_AVISO ? "aviso" : "critico";
+        });
+    }
+    // Ámbar el día que alguna colección tuvo bytes bajo política o en riesgo; rojo si falló el último intento
+    // de algún respaldo ese día (HIG-234).
+    function tiraProteccion(h) {
+        var fafnir = series30d(h, "fafnir_bajo_politica_bytes").concat(series30d(h, "fafnir_en_riesgo_bytes"));
+        return porDia([fafnir, series30d(h, "respaldo_resultado")], function (bytesDia, respaldos) {
+            var e = [];
+            if (bytesDia.length) e.push(bytesDia.some(function (b) { return b > 0; }) ? "aviso" : "ok");
+            if (respaldos.length) e.push(minimo(respaldos) < 1 ? "critico" : "ok");
+            return peor(e);
+        });
+    }
+    // El peor host de cada día: la disponibilidad de su contenedor menos disponible
+    function tiraServicios(h) { return porDia([series30d(h, "servicios_host_ok")], function (v) { return segDisponibilidad(minimo(v)); }); }
+
+    function kpi(titulo, nivel, valor, sub, estados) {
         return { nivel: nivel, vacio: nivel === "nodato",
-            html: "<h3>" + titulo + "</h3><span class=\"valor\">" + valor + "</span><span class=\"sub\">" + sub + "</span><div class=\"hist tira\"></div>" };
+            html: "<h3>" + titulo + "</h3><span class=\"valor\">" + valor + "</span><span class=\"sub\">" + sub + "</span>" +
+                "<div class=\"tira-kpi\">" + tira(estados || porDia([], null), TIRA_KPI) + "</div>" };
     }
+    // Sin el dato actual: «—» y la tira en gris, aunque haya historia
     function sinDatos(titulo) { return kpi(titulo, "nodato", "—", "Sin datos"); }
-    function kpiInternet(r) {
-        var t = "Internet · 30 días", h = r.hogar || {};
-        if (!mimirOk(r) || !hay(h.up)) return sinDatos(t);
-        return h.up === 0 ? kpi(t, "critico", porcentaje(h.disponibilidad_30d, 2), "Midgard sin internet ahora")
-            : kpi(t, "ok", porcentaje(h.disponibilidad_30d, 2), "Disponible");
+    function kpiInternet(r, h) {
+        var t = "Internet · 30 días", hg = r.hogar || {};
+        if (!mimirOk(r) || !hay(hg.up)) return sinDatos(t);
+        return hg.up === 0 ? kpi(t, "critico", porcentaje(hg.disponibilidad_30d, 2), "Midgard sin internet ahora", tiraInternet(h))
+            : kpi(t, "ok", porcentaje(hg.disponibilidad_30d, 2), "Disponible", tiraInternet(h));
     }
-    function kpiConectividad(r) {
+    function kpiConectividad(r, h) {
         var t = "Conectividad", ws = r.wan || [];
         if (!mimirOk(r) || !ws.length) return sinDatos(t);
         var niveles = ws.map(nivelWan);
@@ -346,18 +398,35 @@
         var sub = cuenta("critico") ? plural(cuenta("critico"), "enlace caído", "enlaces caídos")
             : cuenta("aviso") ? plural(cuenta("aviso"), "enlace degradado", "enlaces degradados")
                 : cuenta("nodato") ? plural(cuenta("nodato"), "enlace sin datos", "enlaces sin datos") : "Enlaces en línea";
-        return kpi(t, peor(niveles), arriba + " / " + ws.length, sub);
+        return kpi(t, peor(niveles), arriba + " / " + ws.length, sub, tiraConectividad(h));
     }
     function listaRespaldos(h) {
         // Un resumen anterior a los respaldos por nombre solo trae el de Yggdrasil
         return h.respaldos && h.respaldos.length ? h.respaldos : [{ nombre: "yggdrasil", hace_h: (h.respaldo || {}).hace_h }];
     }
-    function kpiProteccion(r) {
-        var t = "Protección de datos";
-        if (!mimirOk(r)) return sinDatos(t);
-        var niveles = listaRespaldos(r.host || {}).map(nivelRespaldo);
-        var bien = niveles.filter(function (n) { return n === "ok"; }).length, mal = niveles.length - bien;
-        return kpi(t, peor(niveles), bien + " / " + niveles.length, mal ? plural(mal, "respaldo atrasado", "respaldos atrasados") : "Respaldos al día");
+    // FAFNIR hoy: la suma, por colección, de su último punto de 30 d (publica una vez al día). null sin datos.
+    function fafnirHoy(h, bloque) {
+        var total = null;
+        series30d(h, bloque).forEach(function (s) {
+            var v = (s.valores || []).filter(finito);
+            if (v.length) total = (total || 0) + v[v.length - 1];
+        });
+        return total;
+    }
+    // La cifra son los bytes con menos copias sanas de las que pide su colección (los 201,1 GB de la maqueta).
+    // El texto da lo más urgente: respaldos atrasados, después lo que solo está en discos que fallan.
+    function kpiProteccion(r, h) {
+        var t = "Protección de datos", bajo = fafnirHoy(h, "fafnir_bajo_politica_bytes"), riesgo = fafnirHoy(h, "fafnir_en_riesgo_bytes");
+        var respaldos = mimirOk(r) ? listaRespaldos(r.host || {}).map(nivelRespaldo) : [];
+        var conFafnir = bajo !== null || riesgo !== null;
+        if (!conFafnir && !respaldos.length) return sinDatos(t);
+        var atrasados = respaldos.filter(function (n) { return n !== "ok"; }).length;
+        var sub = atrasados ? plural(atrasados, "respaldo atrasado", "respaldos atrasados")
+            : riesgo > 0 ? bytes(riesgo) + " en discos que fallan"
+                : bajo > 0 ? "Redundancia insuficiente"
+                    : conFafnir ? "Redundancia completa" : "Sin datos de FAFNIR";
+        var nivel = peor(respaldos.concat(conFafnir ? [riesgo > 0 || bajo > 0 ? "aviso" : "ok"] : []));
+        return kpi(t, nivel, bytes(bajo), sub, tiraProteccion(h));
     }
     function todosLosServicios(r) {
         var todos = r.servicios || [];
@@ -365,14 +434,15 @@
         (r.hosts || []).forEach(function (h) { if (estadoHost(h).nivel !== "critico") todos = todos.concat(h.servicios || []); });
         return todos;
     }
-    function kpiServicios(r) {
+    function kpiServicios(r, h) {
         var t = "Servicios", todos = todosLosServicios(r);
         if (!mimirOk(r) || !todos.length) return sinDatos(t);
         var caidos = todos.filter(function (s) { return s.ok !== 1; }).length;
         return kpi(t, caidos ? "critico" : "ok", (todos.length - caidos) + " / " + todos.length,
-            caidos ? plural(caidos, "caído", "caídos") : "Operativos");
+            caidos ? plural(caidos, "caído", "caídos") : "Operativos", tiraServicios(h));
     }
-    function vistaKpis(r) { return [kpiInternet(r), kpiConectividad(r), kpiProteccion(r), kpiServicios(r)]; }
+    // `h`: la historia (/hlidskjalf/historia), o null si aún no ha llegado o es vieja
+    function vistaKpis(r, h) { return [kpiInternet(r, h), kpiConectividad(r, h), kpiProteccion(r, h), kpiServicios(r, h)]; }
 
     // --- 01 / Conectividad ---------------------------------------------------------------------
     var ETIQUETA_WAN = { ok: "SALUDABLE", aviso: "DEGRADADA", critico: "CAÍDA", nodato: "SIN DATOS" };
@@ -661,11 +731,11 @@
     }
 
     // Todo el tablero a partir de un resumen: un objeto por bloque de la retícula
-    function vistaTodo(r) {
+    function vistaTodo(r, h) {
         var servicios = r.servicios || [];
         return {
             estado: estadoCabecera(r),
-            kpis: vistaKpis(r),
+            kpis: vistaKpis(r, h),
             wan: vistaWans(r),
             incidentes: vistaIncidentes(r.alertas || [], r.generado, r.fuentes && r.fuentes.gjallarhorn),
             hosts: [vistaMidgard(r), vistaOtroHost(r), vistaProteccion(r)],
@@ -678,6 +748,7 @@
     function iniciar() {
         var $ = function (id) { return document.getElementById(id); };
         var ultimoOk = null, error = null, ultimoEstado = null;
+        var historia = null, historiaOk = null, ultimoResumen = null, pintado = {};
 
         function leerToken() {
             var m = /(?:^#|&)t=([^&]+)/.exec(location.hash);
@@ -718,13 +789,22 @@
             el.className = base + " " + v.nivel + (v.vacio ? " vacio" : "");
         }
 
-        function pintar(r) {
-            var v = vistaTodo(r);
-            ultimoEstado = v.estado;
+        function historiaVigente() { return historiaOk && Date.now() - historiaOk < VIEJA_HISTORIA_MS ? historia : null; }
+        // Solo se toca el DOM si cambia el HTML: el resumen llega cada 15 s y una tira que no cambió no se redibuja
+        function pintarSiCambia(el, html) {
+            if (pintado[el.id] !== html) { el.innerHTML = html; pintado[el.id] = html; }
+        }
+        function pintarKpis(kpis) {
             ["kpi-internet", "kpi-conectividad", "kpi-proteccion", "kpi-servicios"].forEach(function (id, i) {
-                bloque($(id), "bloque kpi k" + (i + 1), v.kpis[i]);
-                $(id).innerHTML = v.kpis[i].html;
+                bloque($(id), "bloque kpi k" + (i + 1), kpis[i]);
+                pintarSiCambia($(id), kpis[i].html);
             });
+        }
+        function pintar(r) {
+            var v = vistaTodo(r, historiaVigente());
+            ultimoResumen = r;
+            ultimoEstado = v.estado;
+            pintarKpis(v.kpis);
             v.wan.forEach(function (w, i) {
                 bloque($("wan-" + (i + 1)), "bloque wan w" + (i + 1), w);
                 $("wan-" + (i + 1)).innerHTML = w.html;
@@ -806,38 +886,56 @@
             setInterval(consultar, BATERIA_CADA_MS);
         }
 
-        function pedir() {
-            if (!token) {
-                error = "Falta el token: abre /hlidskjalf/#t=<HLIDSKJALF_TOKEN>";
-                pintarEstado();
-                return;
-            }
+        // GET con el token y un tiempo máximo. El error sale ya en palabras para la cabecera.
+        function pedirJson(ruta) {
             var ctl = typeof AbortController === "function" ? new AbortController() : null;
             var limite = setTimeout(function () { if (ctl) ctl.abort(); }, LIMITE_MS);
-            fetch("/hlidskjalf/resumen", { headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: ctl ? ctl.signal : undefined })
+            return fetch(ruta, { headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: ctl ? ctl.signal : undefined })
                 .then(function (res) {
                     if (res.status === 401) throw new Error("Token rechazado por Nornas");
                     if (!res.ok) return res.json().then(function (j) { throw new Error(j.error || "HTTP " + res.status); },
                         function () { throw new Error("Nornas respondió HTTP " + res.status); });
                     return res.json();
                 })
+                .then(function (j) { clearTimeout(limite); return j; }, function (e) {
+                    clearTimeout(limite);
+                    throw new Error(e.name === "AbortError" || e instanceof TypeError ? "Sin conexión con midgard" : e.message);
+                });
+        }
+
+        function pedir() {
+            if (!token) {
+                error = "Falta el token: abre /hlidskjalf/#t=<HLIDSKJALF_TOKEN>";
+                pintarEstado();
+                return;
+            }
+            pedirJson("/hlidskjalf/resumen")
                 .then(function (r) { error = null; ultimoOk = Date.now(); pintar(r); })
-                .catch(function (e) {
-                    error = e.name === "AbortError" || e instanceof TypeError ? "Sin conexión con midgard" : e.message;
-                })
-                .then(function () { clearTimeout(limite); pintarEstado(); setTimeout(pedir, CADA_MS); });
+                .catch(function (e) { error = e.message; })
+                .then(function () { pintarEstado(); setTimeout(pedir, CADA_MS); });
+        }
+        // La historia va cada 60 s, aparte del resumen, y sus gráficos solo se repintan cuando llega (HIG-238). Si
+        // falla, se queda la última buena hasta que tenga 15 min; después, las tiras pasan a gris.
+        function pedirHistoria() {
+            if (!token) return;
+            pedirJson("/hlidskjalf/historia")
+                .then(function (h) { historia = h; historiaOk = Date.now(); if (ultimoResumen) pintarKpis(vistaKpis(ultimoResumen, h)); })
+                .catch(function () {})
+                .then(function () { setTimeout(pedirHistoria, CADA_HISTORIA_MS); });
         }
 
         setInterval(pintarEstado, 1000);
         vigilarBateria();
         pedir();
+        pedirHistoria();
     }
 
     var api = {
         esc: esc, numero: numero, porcentaje: porcentaje, bytes: bytes, duracion: duracion, fechaCorta: fechaCorta,
         enMedicion: enMedicion, nivelWan: nivelWan, nivelDisco: nivelDisco, nivelFs: nivelFs, nivelRespaldo: nivelRespaldo,
         estadoGeneral: estadoGeneral, estadoCabecera: estadoCabecera, estadoSinDatos: estadoSinDatos, lineaContadores: lineaContadores, frescuraResumen: frescuraResumen, estadoHost: estadoHost,
-        vistaKpis: vistaKpis, vistaWan: vistaWan, vistaWans: vistaWans, vistaIncidentes: vistaIncidentes,
+        vistaKpis: vistaKpis, tiraInternet: tiraInternet, tiraConectividad: tiraConectividad,
+        tiraProteccion: tiraProteccion, tiraServicios: tiraServicios, fafnirHoy: fafnirHoy, vistaWan: vistaWan, vistaWans: vistaWans, vistaIncidentes: vistaIncidentes,
         vistaHost: vistaHost, vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
         filasRespaldos: filasRespaldos, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
         vistaTodo: vistaTodo, detalleDisco: detalleDisco, vistaOcultas: vistaOcultas,

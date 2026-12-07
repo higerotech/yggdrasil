@@ -255,6 +255,27 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Pruebas:** 7 nuevas, de escala, tramos, segmentación, geometría de la tira, barra de uso y tokens del CSS, con
     huecos, valor único y todo cero. Verificadas con mutaciones: interpolar los huecos, pintar en verde un segmento
     sin dato y quitar el recorte de la barra. Hay 87 de 87.
+- **Fila de KPI con sus tiras de 30 d** (HIG-238, hito 5). Las cuatro tarjetas pintan, debajo de la cifra, un
+  segmento por día local con las primitivas de HIG-237.
+  - **Historia en la tablet.** `tablero.js` pide `/hlidskjalf/historia` cada 60 s, aparte del resumen (15 s) y del
+    reloj (1 s). Si falla, sigue con la última buena hasta que tenga 15 min. Una tarjeta solo se repinta si cambia su
+    HTML, así que una tira igual no se redibuja.
+  - **Umbrales.** Un día con 99,9 % de disponibilidad o más es verde; desde el 95 %, ámbar; por debajo, rojo. Están
+    comprobados con los 30 d reales de Mimir: los días normales salen en verde, y el corte de internet de 52 min del
+    27-nov, en ámbar. En Conectividad, el ámbar es que una WAN falló y la otra aguantó, y el rojo que ninguna llegó
+    al 95 %. En Servicios cuenta el peor host del día.
+  - **Protección de datos** enseña los bytes con menos copias sanas de las que pide su colección (los 201,1 GB de
+    «personal» en Mimir, que es la cifra de la maqueta).
+    - La issue citaba `en_riesgo`, pero eso es solo lo que está en discos que fallan, y hoy vale 0.
+    - El texto da lo más urgente: primero los respaldos atrasados, después lo que está en discos que fallan.
+    - La tira es ámbar el día con bytes bajo política y roja si falló un respaldo.
+    - La historia gana el bloque de 30 d `fafnir_bajo_politica_bytes` (contrato 0.6.0, 19 consultas). FAFNIR
+      publica una vez al día, así que su último punto es el valor actual.
+  - **Sin datos:** «—» y los 31 segmentos en gris, nunca verde.
+  - **La vista previa** sirve también `/hlidskjalf/historia`: la de la maqueta, o la que diga el campo `_historia`
+    del escenario. Con `null` responde 503, para ver las tiras en gris.
+  - **Pruebas:** 3 nuevas y la de los KPI reescrita, verificadas con mutaciones. Hay 90 de 90.
+
 
 ### Cambiado
 
