@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
-        android:label="Hlidskjalf"
+        android:label="HLIDSKJALF"
         android:icon="@drawable/icono"
         android:allowBackup="false"
         android:debuggable="true"

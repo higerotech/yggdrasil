@@ -133,6 +133,20 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **En la tablet T11620-6:** los cuatro estados (normal, degradado y crítico con los fixtures v2, y sin conexión),
     más sin Gjallarhorn, wan2-caída, estrés y extremo. En todos, la retícula queda exacta y no hay nada recortado.
     60 de 60 pruebas.
+- **Título, metadatos y APK 0.2.0 de Hlidskjalf** (HIG-231). Cierra la identidad del hito 3.
+  - **Página:**
+    - el título pasa a «YGGDRASIL | HLIDSKJALF», igual que `application-name`;
+    - `theme-color` es `#141C26`;
+    - el favicon es el de `docs/00-project/identidad/` en línea, como `data:`, que la CSP ya admitía.
+  - **App Android:** la etiqueta pasa a «HLIDSKJALF» y la versión a 0.2.0 (`versionCode` 2), con los iconos
+    adaptativos de HIG-227. Siguen igual el paquete, la actividad, la URL, el token en el fragmento, `instalar.sh` y
+    `Tablero.java`.
+  - **CI:** comprueba con `aapt2 dump badging` que el APK lleva la etiqueta, el icono adaptativo y la versión de
+    `construir.sh`. Una prueba nueva comprueba el título, los metadatos y el favicon del flujo. 61 de 61 pruebas.
+  - **En la tablet T11620-6:**
+    - se instaló con `instalar.sh`, que conserva la URL con el token y no fuerza ninguna parada;
+    - la ficha de Ajustes enseña el icono del isotipo y «HLIDSKJALF»;
+    - el tablero volvió solo, sin `process is bad`.
 
 ## [0.5.32] - 2026-12-06
 

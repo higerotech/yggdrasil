@@ -48,7 +48,9 @@ más de tres incidentes, los tres primeros pasan a dos líneas y los demás se n
   o los ejes. Después hay que regenerar el flujo:
   `bash hlidskjalf/fuente/subconjunto-inter.sh && python3 deploy/nornas/generar-flujo.py`.
 - `deploy/nornas/src/hlidskjalf-*.js`: autorización y resumen (nodos function de Nornas).
-- `hlidskjalf/app/`: la app Android (una actividad con WebView, `minSdk` 25).
+- `hlidskjalf/app/`: la app Android «HLIDSKJALF», versión 0.2.0 (una actividad con WebView, `minSdk` 25),
+  con el icono adaptativo del isotipo. La página se titula «YGGDRASIL | HLIDSKJALF» y lleva el favicon del
+  isotipo en `data:` (HIG-231).
 - `hlidskjalf/construir.sh` y `hlidskjalf/instalar.sh`.
 - `hlidskjalf/vista-previa.py`, `hlidskjalf/vista-previa.sh` y `hlidskjalf/escenarios/`: probar el diseño
   en la tablet real con escenarios fijos (ver abajo).

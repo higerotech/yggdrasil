@@ -145,6 +145,14 @@ jobs:
         run: |
           export PATH="$JAVA_HOME_17_X64/bin:$PATH"
           bash hlidskjalf/construir.sh
+      - name: Etiqueta, versión e icono del APK (HIG-231)
+        run: |
+          b=$("$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging hlidskjalf/build/hlidskjalf.apk)
+          v=$(awk -F'[= ]' '/^VERSION_NAME=/{print $2}' hlidskjalf/construir.sh)
+          echo "$b" | grep -E "^package:|^application:"
+          echo "$b" | grep -q "versionName='$v'" || { echo "el APK no lleva la versión $v de construir.sh"; exit 1; }
+          echo "$b" | grep -q "^application-label:'HLIDSKJALF'" || { echo "la etiqueta no es HLIDSKJALF"; exit 1; }
+          echo "$b" | grep -q "icon='res/drawable-anydpi-v26/icono.xml'" || { echo "falta el icono adaptativo"; exit 1; }
       - name: ShellCheck de los scripts de la tablet
         run: docker run --rm -v "$PWD/hlidskjalf:/mnt:ro" koalaman/shellcheck:v0.10.0 -S warning /mnt/construir.sh /mnt/instalar.sh /mnt/vista-previa.sh /mnt/fuente/subconjunto-inter.sh
       - name: Vista previa (servidor y escenarios)

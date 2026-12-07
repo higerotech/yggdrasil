@@ -741,6 +741,25 @@ test("flujo: la página lleva CSS y JS en línea y la CSP admite exactamente eso
     assert.ok(flujo.some((n) => n.type === "tab" && n.id === "hlidskjalf.tab"));
 });
 
+test("flujo: título YGGDRASIL | HLIDSKJALF, metadatos y favicon del isotipo en data: (HIG-231)", () => {
+    const flujo = JSON.parse(leer("../flows/heimdall-alertas.json"));
+    const html = flujo.find((n) => n.id === "t.pagina").template;
+    const csp = flujo.find((n) => n.id === "t.pagina.res").headers["Content-Security-Policy"];
+    assert.match(html, /<title>YGGDRASIL \| HLIDSKJALF<\/title>/);
+    assert.match(html, /<meta name="application-name" content="YGGDRASIL \| HLIDSKJALF">/);
+    assert.match(html, /<meta name="theme-color" content="#141C26">/, "el token tarjeta");
+    const m = /<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,([^"]+)">/.exec(html);
+    assert.ok(m, "favicon en línea, sin pedir nada a otro origen");
+    const svg = decodeURIComponent(m[1]);
+    // El de docs/00-project/identidad/yggdrasil-favicon.svg: el corte pequeño sobre la tarjeta
+    assert.match(svg, /^<svg xmlns='http:\/\/www\.w3\.org\/2000\/svg' viewBox='0 0 68 68'/);
+    assert.match(svg, /<rect width='68' height='68' rx='14' fill='#141C26'\/>/);
+    assert.match(svg, /stroke='#B4C7D9' stroke-width='6'/);
+    assert.match(svg, /d='M34 9V51M34 28L18 12M34 28L50 12M34 38L9 24M34 38L59 24M34 51L16 62M34 51L52 62'/);
+    assert.ok(!/<script|on\w+=/i.test(svg), "el favicon no lleva código");
+    assert.match(csp, /img-src 'self' data:/, "la CSP ya admite imágenes de data:");
+});
+
 test("flujo: Inter va embebida en el CSS y la CSP solo admite fuentes de data:", () => {
     const flujo = JSON.parse(leer("../flows/heimdall-alertas.json"));
     const pagina = flujo.find((n) => n.id === "t.pagina");
