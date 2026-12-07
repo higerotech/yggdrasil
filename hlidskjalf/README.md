@@ -13,7 +13,7 @@ tablet (WebView) ──GET /hlidskjalf/──────────▶ Nornas 
 
 | Bloque | Qué enseña | Fuente |
 |---|---|---|
-| Cabecera | YGGDRASIL / HLIDSKJALF, el estado global (OPERACIÓN NORMAL, DEGRADADA, CRÍTICA o SIN DATOS) con su frase, la frescura, la fecha y la hora. Con el resumen v2, el estado es `estado_global` y la línea cuenta incidentes, avisos y hallazgos («2 incidentes · 1 hallazgo operacional»); con el v1, en la transición, sale de las alertas. La frescura dice con color y palabra si el resumen es fresco (hasta 30 s), va retrasado (hasta 60 s), es viejo o no hay conexión (en rojo desde el primer fallo). Zonas de ancho fijo (HIG-229) | Resumen |
+| Cabecera | YGGDRASIL / HLIDSKJALF, el estado global (OPERACIÓN NORMAL, DEGRADADA, CRÍTICA o SIN DATOS) con su frase, la frescura, la fecha y la hora. Con el resumen v2, el estado es `estado_global` y la línea cuenta incidentes, avisos y hallazgos («2 incidentes · 1 hallazgo operacional»); con el v1, en la transición, sale de las alertas. La frescura dice con color y palabra si el resumen es fresco (hasta 30 s), va retrasado (hasta 60 s), es viejo o no hay conexión (desde el primer fallo, en gris como SIN DATOS: el rojo es solo para los incidentes críticos). Zonas de ancho fijo (HIG-229) | Resumen |
 | KPI | internet de 30 días, WAN en línea, respaldos al día y servicios operativos, cada uno con el hueco de su tira de historia | Resumen |
 | 01 / Conectividad | una tarjeta por WAN: estado, ruta, latencia p95, pérdida, disponibilidad de 30 días y la última medición de bajada y subida frente al SLO. Caída, en vez de las velocidades, desde cuándo (la hora de su `WanCaida`) | `wan:*`, Sleipnir, Thor, Alertmanager |
 | 02 / Centro de incidentes | las alertas de Gjallarhorn sin silenciar ni inhibir, de la más grave a la más leve: tres en sus huecos y una línea que nombra las demás. Hasta la correlación (HIG-235), cada alerta es un incidente | Alertmanager |
@@ -194,7 +194,7 @@ Windows, uno viejo puede seguir escuchando y el nuevo no arranca.
 | `servicios-sano.json`, `-caido` y `-intermitente` | la matriz de servicios (HIG-243), cada uno con su historia: todo en orden sin un fallo en 24 h; Grafana (Odín) caído desde hace hora y media, con su incidente; y Mosquitto (Ratatosk) en marcha tras caer tres veces en 24 h |
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
-| `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y la frescura en rojo |
+| `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y «Sin conexión», los dos en gris |
 | `tablero.lista` | los ocho escenarios del tablero completo (HIG-244), en orden: `tablero-sano`; la maqueta (`resumen-v2-maqueta.json`); `tablero-wan1-caida`; `tablero-sin-conexion`, que responde 10 s y después corta, y se mide a los 80 s, ya en SIN DATOS; `tablero-thor-viejo`, con midgard sin publicar desde hace 25 min; `incidentes-6`; `tablero-historia-parcial`, con la historia parcial del contrato; y `proteccion-respaldo-fallido`. Los recorre `vista-previa.sh recorrer` |
 
 Las alertas, los incidentes, los avisos y los hallazgos conservan su antigüedad: el servidor desplaza todo `desde` y

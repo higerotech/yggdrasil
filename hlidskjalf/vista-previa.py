@@ -18,7 +18,7 @@ build/vista-previa/escenario y el servidor lo relee en cada petición. Las alert
 los avisos y los hallazgos conservan su antigüedad: todo «desde» y «hasta» se desplaza lo mismo que
 «generado» hasta ahora, y las marcas de la historia, lo mismo que su `generado_en`. Un escenario con
 `"_sin_conexion": true` (escenarios/sin-conexion.json) corta la conexión sin responder, como una
-tablet que pierde la red: la página pinta SIN DATOS y la frescura en rojo. Con `"_corte_s": N`
+tablet que pierde la red: la página pinta SIN DATOS y «Sin conexión», en gris. Con `"_corte_s": N`
 (escenarios/tablero-sin-conexion.json), responde los N primeros segundos desde que se elige el escenario y
 después corta: la página tiene datos, los pierde y al minuto los atenúa. `"_medir_s": N` retrasa la medida a
 N s de cargar la página (4 por defecto), para medir ese estado. Con `"_espera": {"estado": …, "atenuado": …}`,
