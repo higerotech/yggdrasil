@@ -24,14 +24,32 @@ VOLUMENES="mimir-datos odin-datos gjallarhorn-datos nornas-datos ratatosk-datos 
 
 [ "$(id -u)" = 0 ] || { echo "ejecutar como root"; exit 1; }
 
+inicio=$(date -u +%s)
+mkdir -p "$ESTADO"
+
+# Ultimo intento, salga bien o mal (HIG-234): "<inicio> <resultado 1|0> <duracion_s>". Thor lo
+# publica y la historia de Hlidskjalf reconstruye con el la tira de ejecuciones de 30 dias.
+registrar_intento() {
+    local resultado=0 f="$ESTADO/ultimo-intento"
+    [ "$1" = 0 ] && resultado=1
+    { echo "$inicio $resultado $(( $(date -u +%s) - inicio ))" > "$f.tmp" && mv -f "$f.tmp" "$f"; } 2>/dev/null \
+        || echo "AVISO: no pude registrar el intento en $f"
+}
+
 # El trap va antes de crear nada: si el script muere con contenedores congelados, los reanuda.
+# TERM e INT salen por exit con su codigo: systemd manda TERM si se agota TimeoutStartSec, y sin
+# esto el trap corre igual pero con $? = 0, y el intento quedaria registrado como exito.
 pausados=""
 tmp=""
 limpiar() {
+    local rc=$?
     for c in $pausados; do docker unpause "$c" >/dev/null 2>&1 || echo "AVISO: no pude reanudar $c"; done
     if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
+    registrar_intento "$rc"
 }
 trap limpiar EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 fecha=$(date -u +%Y%m%dT%H%MZ)   # UTC explicito: el host va en UTC y la casa no
 nombre="yggdrasil-$fecha.tar.gz"
@@ -42,7 +60,9 @@ mkdir -p "$tmp/r/volumenes" "$tmp/r/host"
 ls "$(dirname "$DESTINO")" >/dev/null
 
 t0=$(date +%s)
-for c in $CONGELAR; do docker pause "$c" >/dev/null; pausados="$pausados $c"; done
+# Se anota ANTES de pausar: un TERM que llegue justo al volver `docker pause` dejaria un contenedor
+# congelado sin anotar. Reanudar uno que no llego a pausarse solo deja un aviso.
+for c in $CONGELAR; do pausados="$pausados $c"; docker pause "$c" >/dev/null; done
 for v in $VOLUMENES; do
     tar -C "/var/lib/docker/volumes/yggdrasil_$v/_data" --numeric-owner -cpf "$tmp/r/volumenes/$v.tar" .
 done
@@ -87,8 +107,7 @@ if [ "${#archivos[@]}" -gt "$RETENER" ]; then
 fi
 for f in "${viejos[@]}"; do rm -f "$f" "$f.sha256"; done
 
-# Marca del ultimo exito, para que una alerta futura detecte un respaldo atrasado.
-mkdir -p "$ESTADO"
+# Marca del ultimo exito: RespaldoAtrasado salta si pasan mas de 30 h sin el.
 date -u +%s > "$ESTADO/ultimo-exito"
 
 echo "respaldo: $nombre ($(du -h "$DESTINO/$nombre" | cut -f1)) verificado; ${#viejos[@]} antiguo(s) borrado(s)"

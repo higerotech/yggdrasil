@@ -155,6 +155,20 @@ groups:
         annotations:
           resumen: "El respaldo {{ $labels.respaldo }} lleva más de 30 h sin completarse"
 
+      # El último intento falló (HIG-234): sigue activa hasta el siguiente intento correcto, normalmente
+      # la noche siguiente. El aviso inmediato por ntfy es el OnFailure del respaldo; esta alerta lo lleva
+      # al tablero como incidente sin esperar las 30 h de RespaldoAtrasado.
+      - alert: RespaldoFallido
+        expr: yggdrasil_respaldo_resultado == 0
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          resumen: "Falló el último intento del respaldo {{ $labels.respaldo }}{{ with $labels.host }} en {{ . }}{{ end }}"
+          descripcion: >-
+            El respaldo salió con error. Revisar `journalctl -u yggdrasil-respaldo` en el host. La copia
+            anterior sigue en el NAS; se reintenta en la próxima ejecución del temporizador.
+
       # --- Túnel PIA (ADR-0009) -------------------------------------------------------------------
       # Con el túnel sin respuesta, pia-tunel.sh retira el desvío y los equipos de PIA_MACS salen directo:
       # siguen teniendo internet, pero por la IP del ISP y con su DNS. 5 min: el servicio reintenta cada 60 s.

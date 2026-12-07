@@ -218,6 +218,37 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
     78 de 78.
 
+- **Historial de respaldos: Thor publica cada intento y la historia gana la tira de 30 d** (HIG-234, hito 4).
+  - **Respaldo:** `yggdrasil-respaldar.sh` deja en `/var/lib/yggdrasil-respaldo/ultimo-intento` el inicio, el
+    resultado (1 o 0) y la duración de cada intento. Lo escribe el `trap` de salida, así que queda también cuando
+    falla o cuando systemd lo para con TERM.
+  - **Thor:** publica `yggdrasil_respaldo_ultimo_intento_timestamp_seconds`, `yggdrasil_respaldo_resultado` y
+    `yggdrasil_respaldo_duracion_seconds` de cada respaldo de `THOR_RESPALDOS`. Lee el `ultimo-intento` que hay junto
+    a su `ultimo-exito`. Si falta o está mal formado, no publica nada.
+  - **Historia:** el bloque `respaldo_resultado` de 30 d, con 1, 0 o `null` por día local. Un día sin intento es
+    `null`, aunque Thor siga publicando el resultado anterior. Hasta el despliegue la consulta da 0 series, así que
+    la tira empieza vacía y la tablet la pinta gris, nunca verde. Contrato 0.5.0, con la serie `serie_respaldo`.
+  - **Alerta `RespaldoFallido`** (warning): el último intento salió con error. Repite el aviso de `OnFailure` por
+    ntfy, pero así también se ve en la tablet. Se apaga con el siguiente intento bueno.
+  - **Contra el Mimir real del 2026-12-07:**
+    - las 18 consultas leen 2,52 M de muestras y evalúan en 250 ms;
+    - la respuesta cumple el esquema y pesa 31 KB.
+  - **Pruebas:**
+    - suite nueva `deploy/cd/tests/prueba-respaldar.sh`, con 26 comprobaciones y docker simulado, que corre en un
+      contenedor ubuntu:24.04 desechable: respaldo correcto con retención, NAS sin montar, fallo con los
+      contenedores congelados, TERM a mitad de la congelación y recuperación;
+    - en Thor, las tres familias y las entradas mal formadas;
+    - en promtool, fallo y recuperación, y fallo en otro host;
+    - en Nornas, la tira de la historia: 79 de 79.
+
+### Corregido
+
+- **El respaldo de Yggdrasil podía dejar un contenedor congelado si systemd lo paraba con TERM** (HIG-234). El
+  contenedor se anotaba como pausado después de `docker pause`. Con una señal a mitad de la pausa, el `trap` reanudaba
+  los anteriores, pero no ese, que quedaba congelado. Ahora se anota antes de pausarlo. Comprobado con el script
+  anterior: en la prueba del TERM, Grafana se quedaba en pausa. TERM e INT salen además con 143 y 130, para que el
+  intento conste como fallo: sin eso, el `trap` ve `$? = 0`.
+
 ## [0.5.32] - 2026-12-06
 
 **El detector de apagones usa el Archer como canario y no da la luz por vuelta cuando se apaga nidavellir;
