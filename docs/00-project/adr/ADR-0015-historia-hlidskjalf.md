@@ -1,10 +1,10 @@
 # ADR-0015: Historia en Hlidskjalf V2 — consultas de rango fijas, caché por niveles y presupuesto de carga en Mimir
 
-* **Estado:** proposed
+* **Estado:** accepted (aceptada por Jeremi el 2026-12-06)
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.1
+* **Versión:** 0.1.2
 * **ID:** ADR-0015
 * **Supersede / Superseded-by:** — (amplía la ADR-0007; implementa RF05, RF06, RF08, RNF04 y RNF06 del [PRD F-002](../../01-requirements/hlidskjalf-v2.md))
 * **Controles OWASP afectados:** A01 (la historia va detrás del mismo token de solo lectura que el resumen), A04 (el

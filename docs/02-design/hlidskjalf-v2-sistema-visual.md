@@ -1,10 +1,10 @@
 # Hlidskjalf V2 — sistema visual: escala, legibilidad, tokens y retícula
 
-* **Estado:** review
+* **Estado:** approved
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.1
+* **Versión:** 0.1.2
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 

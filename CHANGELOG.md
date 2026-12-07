@@ -73,6 +73,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   degrada la cabecera. Contratos 0.2.0, PRD 0.2.2 y glosario 0.2.2.
 - **ADR-0007 2.0.0 aceptada y DREAD de T6, T13 y T14 aceptado** por Jeremi (threat model 0.3.1). El checklist del
   Gate 1 abre la sección de Hlidskjalf V2: solo falta aceptar la ADR-0015.
+- **Gate 1 de Hlidskjalf V2 cerrado** (aprobado por Jeremi el 2026-12-06). La ADR-0015 queda aceptada, y el sistema
+  visual y los contratos pasan a `approved`.
 
 ## [0.5.32] - 2026-12-06
 
