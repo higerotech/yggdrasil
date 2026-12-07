@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 68" width="68" height="68" role="img" aria-labelledby="t">
+  <title id="t">YGGDRASIL</title>
+  <!-- Isotipo YGGDRASIL 1.0.0: el árbol que conecta los mundos dentro de un anillo. Geometría de la
+       maqueta HLIDSKJALF (grupo translate(21 10)), sin cambios. Monocromo: hereda currentColor.
+       Uso: desde 40 px. Por debajo de 32 px, yggdrasil-isotipo-pequeno.svg. -->
+  <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="34" cy="34" r="31" stroke-opacity=".4"/>
+    <path d="M34 9V51M34 28L18 12M34 28L50 12M34 38L9 24M34 38L59 24M34 51L16 62M34 51L52 62M34 48L9 49M34 48L59 49M34 51V65"/>
+  </g>
+</svg>

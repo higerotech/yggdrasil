@@ -39,6 +39,15 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     casi igual que sano). Se ajustan el verde de los segmentos y el hueco sin datos, y todo el texto aprueba el WCAG AA.
 - **PRD de Hlidskjalf V2 0.2.0.** La tablet tiene 207 ppp reales (unas 11″). A 3 m, el estado y la gravedad se leen
   por color; a 1 m, el detalle. Ningún texto baja de 12 px (decisión de Jeremi).
+- **Identidad YGGDRASIL: isotipo y marca** (`docs/00-project/identidad/`, HIG-227, pendiente de la aprobación de
+  Jeremi).
+  - **Isotipo:** árbol de líneas dentro de un anillo, con la geometría de la maqueta sin cambios. Es monocromo, con
+    `currentColor`, y no usa colores de estado.
+  - **Cortes:** el completo desde 40 px y uno pequeño para 16–32 px. Además, la marca horizontal y el favicon.
+  - **Iconos de la app**, vectoriales: adaptativo para Android 8+ y uno para Android 7.1. El manifiesto no cambia,
+    y el icono nuevo llega con el APK 0.2.0 (HIG-231).
+  - La maqueta y la fuente de la marca entran en el repo sin tocar
+    (`docs/02-design/hlidskjalf-v2-maqueta.svg`), y el sistema visual 0.1.1 la enlaza.
 
 ## [0.5.32] - 2026-12-06
 

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 68" width="32" height="32" role="img" aria-labelledby="t">
+  <title id="t">YGGDRASIL</title>
+  <!-- Isotipo YGGDRASIL 1.0.0, corte pequeño (16-32 px): mismo anillo y mismas ramas, trazo de 5,
+       anillo más opaco y sin las dos raíces horizontales ni la raíz central, que a 16 px empastan. -->
+  <g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="34" cy="34" r="31" stroke-opacity=".55"/>
+    <path d="M34 9V51M34 28L18 12M34 28L50 12M34 38L9 24M34 38L59 24M34 51L16 62M34 51L52 62"/>
+  </g>
+</svg>
