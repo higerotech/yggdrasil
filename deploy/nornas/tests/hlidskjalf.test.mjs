@@ -291,6 +291,59 @@ test("tablero: la cabecera de transición da los cuatro estados de la V2 con el 
     assert.equal(tablero.fechaCorta(new Date(2027, 0, 13)), "MIÉ · 13 ENE 2027");
 });
 
+test("tablero: con el resumen v2, la cabecera es estado_global y cuenta incidentes, avisos y hallazgos (HIG-229)", () => {
+    const fixture = (n) => JSON.parse(leer(`fixtures/resumen-v2-${n}.json`));
+    assert.deepEqual(tablero.estadoCabecera(fixture("maqueta")),
+        { estado: "DEGRADADA", nivel: "aviso", texto: "OPERACIÓN DEGRADADA", linea: "2 incidentes · 1 hallazgo operacional" }, "la línea de la maqueta");
+    assert.deepEqual(tablero.estadoCabecera(fixture("critica-silencio-aviso")),
+        { estado: "CRITICA", nivel: "critico", texto: "OPERACIÓN CRÍTICA", linea: "2 incidentes · 2 avisos · 2 hallazgos operacionales" });
+    assert.deepEqual(tablero.estadoCabecera(fixture("sin-gjallarhorn")),
+        { estado: "SIN_DATOS", nivel: "nodato", texto: "SIN DATOS", linea: "Gjallarhorn no responde: no se sabe si hay incidentes" });
+
+    // El estado lo decide el servidor: aunque el v1 que trae dentro diga otra cosa, manda estado_global
+    const m = fixture("maqueta");
+    const normal = { ...m, estado_global: { estado: "NORMAL", motivo: null }, contadores: { incidentes: 0, avisos: 0, hallazgos: 0 } };
+    assert.deepEqual(tablero.estadoCabecera(normal), { estado: "NORMAL", nivel: "ok", texto: "OPERACIÓN NORMAL", linea: "Sin incidentes" });
+    assert.equal(tablero.estadoCabecera({ ...normal, contadores: { incidentes: 0, avisos: 1, hallazgos: 3 } }).linea,
+        "Sin incidentes · 1 aviso · 3 hallazgos operacionales", "avisos y hallazgos no cambian el estado");
+    assert.equal(tablero.lineaContadores({ incidentes: 1, avisos: 0, hallazgos: 0 }), "1 incidente");
+    assert.equal(tablero.lineaContadores({ incidentes: 10, avisos: 2, hallazgos: 1 }), "10 incidentes · 2 avisos · 1 hallazgo operacional");
+    // Un estado desconocido no se pinta como si fuera bueno: vuelve a la cabecera de transición con el v1
+    assert.equal(tablero.estadoCabecera({ ...m, estado_global: { estado: "VERDE" } }).estado, "DEGRADADA");
+    // El motivo es texto del servidor: va por textContent, y aun así no puede ser otra cosa que una cadena
+    assert.equal(typeof tablero.estadoCabecera({ ...m, estado_global: { estado: "SIN_DATOS", motivo: 7 } }).linea, "string");
+});
+
+test("tablero: la frescura del resumen dice con color y con palabra si es fresca, envejece, es vieja o no hay conexión", () => {
+    const f = tablero.frescuraResumen;
+    assert.deepEqual(f(14, null), { estado: "FRESCA", nivel: "ok", texto: "Actualizado hace 14 s" });
+    assert.equal(f(30, null).estado, "FRESCA", "un refresco perdido no alarma");
+    assert.deepEqual(f(42, null), { estado: "ENVEJECIENDO", nivel: "aviso", texto: "Retrasado · hace 42 s" });
+    assert.equal(f(60, null).estado, "ENVEJECIENDO");
+    assert.deepEqual(f(75, null), { estado: "VIEJA", nivel: "nodato", texto: "Datos viejos · hace 1 min" }, "el mismo minuto que SIN DATOS");
+    // Sin conexión, en rojo desde el primer fallo, aunque el último resumen aún sea reciente
+    assert.deepEqual(f(20, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "critico", texto: "Sin conexión · hace 20 s" });
+    assert.deepEqual(f(null, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "critico", texto: "Sin conexión" });
+    assert.equal(f(20, "HTTP 503").texto, "Error de Nornas · hace 20 s");
+    assert.deepEqual(f(null, null), { estado: "SIN_DATOS", nivel: "nodato", texto: "Sin datos todavía" });
+});
+
+test("tablero: las tres zonas de la cabecera tienen ancho fijo y las cifras no bailan", () => {
+    const css = leer("../hlidskjalf/tablero.css");
+    const regla = (sel) => new RegExp(sel.replace(/[.#]/g, "\\$&") + " \\{([^}]*)\\}").exec(css)?.[1] ?? "";
+    assert.match(regla(".pastilla"), /left: 700px; top: 16px; width: 575px; height: 54px/, "zona central fija");
+    assert.match(regla(".contexto"), /left: 1300px; right: 26px/, "zona derecha fija");
+    assert.match(regla(".meta"), /flex: none; width: 220px;[^]*tabular-nums/, "la antigüedad no empuja el resto");
+    assert.match(regla("#reloj"), /flex: none; width: 132px;[^]*tabular-nums/);
+    assert.match(regla("#contadores"), /tabular-nums/, "de 9 a 10 incidentes no se mueve nada");
+    // Con overflow: hidden, una línea justa recorta la tilde de las mayúsculas de Inter («OPERACIÓN CRÍTICA»)
+    const [, cuerpo, linea] = /font-size: (\d+)px; line-height: (\d+)px/.exec(regla("#estado"));
+    assert.ok(linea / cuerpo >= 1.3, `#estado: line-height ${linea}px para ${cuerpo}px`);
+    assert.match(regla(".cabecera"), /border-bottom: 3px solid var\(--c/, "separador con el color del estado");
+    const html = leer("../hlidskjalf/index.html");
+    assert.match(html, /<span id="frescura" class="frescura nodato">/, "la frescura empieza sin datos, nunca en verde");
+});
+
 test("tablero: los KPI salen del resumen v1 y, sin datos, en esqueleto y nunca en verde", () => {
     const r = {
         ...base, hogar: { up: 1, disponibilidad_30d: 0.9988 },

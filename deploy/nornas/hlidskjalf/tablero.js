@@ -151,17 +151,30 @@
         return { nivel: "ok", texto: "Todo en orden" };
     }
 
-    // --- Cabecera de transición ----------------------------------------------------------------
-    // Los cuatro estados de la V2 (PRD, taxonomía) con los datos del resumen v1: el estado sale de
-    // estadoGeneral y su frase va en la línea de contadores. Con resumen v2, HIG-229 pasará a
-    // estado_global y a los contadores de incidentes, avisos y hallazgos.
+    // --- Cabecera global (HIG-229) ---------------------------------------------------------------
+    // Los cuatro estados de la V2 (PRD, taxonomía). Con el resumen v2, el estado es `estado_global`,
+    // que decide el servidor, y la línea cuenta incidentes, avisos y hallazgos (contratos, sección 4).
+    // Con el v1, mientras Nornas no mande el v2 (hito 4), el estado sale de estadoGeneral y la línea
+    // es su frase.
     var ESTADOS = {
         CRITICA: { nivel: "critico", texto: "OPERACIÓN CRÍTICA" },
         DEGRADADA: { nivel: "aviso", texto: "OPERACIÓN DEGRADADA" },
         NORMAL: { nivel: "ok", texto: "OPERACIÓN NORMAL" },
         SIN_DATOS: { nivel: "nodato", texto: "SIN DATOS" }
     };
+    // «2 incidentes · 1 hallazgo operacional». Los incidentes siempre; avisos y hallazgos, solo si los hay
+    function lineaContadores(c) {
+        var partes = [c.incidentes ? plural(c.incidentes, "incidente", "incidentes") : "Sin incidentes"];
+        if (c.avisos) partes.push(plural(c.avisos, "aviso", "avisos"));
+        if (c.hallazgos) partes.push(plural(c.hallazgos, "hallazgo operacional", "hallazgos operacionales"));
+        return partes.join(" · ");
+    }
     function estadoCabecera(r) {
+        var g = r.estado_global;
+        if (g && ESTADOS[g.estado] && r.contadores) {
+            var linea = g.estado === "SIN_DATOS" ? String(g.motivo || "No se sabe si hay incidentes") : lineaContadores(r.contadores);
+            return { estado: g.estado, nivel: ESTADOS[g.estado].nivel, texto: ESTADOS[g.estado].texto, linea: linea };
+        }
         var e = estadoGeneral(r), f = r.fuentes || {};
         var estado = e.nivel === "critico" ? "CRITICA" : !f.gjallarhorn ? "SIN_DATOS" : e.nivel === "aviso" ? "DEGRADADA" : "NORMAL";
         var linea = e.texto;
@@ -174,6 +187,19 @@
     function estadoSinDatos(t, error) {
         return { estado: "SIN_DATOS", nivel: "nodato", texto: ESTADOS.SIN_DATOS.texto,
             linea: error || (hay(t) ? "Sin un resumen nuevo desde hace " + duracion(t) : "Esperando el primer resumen de midgard") };
+    }
+    // Frescura del último resumen, con color y con palabra. Pide cada 15 s: hasta 30 s es fresco (un
+    // refresco perdido no alarma), hasta 60 s envejece y después es viejo, el umbral de SIN DATOS de
+    // la V1. Si la última petición falló, sin conexión en rojo desde ese momento, aunque la cabecera
+    // espere al minuto para pasar a SIN DATOS.
+    var FRESCO_S = 30;
+    function frescuraResumen(t, error) {
+        var hace = hay(t) ? " · hace " + duracion(t) : "";
+        if (error) return { estado: "SIN_CONEXION", nivel: "critico", texto: (/conexión/i.test(error) ? "Sin conexión" : "Error de Nornas") + hace };
+        if (!hay(t)) return { estado: "SIN_DATOS", nivel: "nodato", texto: "Sin datos todavía" };
+        if (t > VIEJO_S) return { estado: "VIEJA", nivel: "nodato", texto: "Datos viejos" + hace };
+        if (t > FRESCO_S) return { estado: "ENVEJECIENDO", nivel: "aviso", texto: "Retrasado" + hace };
+        return { estado: "FRESCA", nivel: "ok", texto: "Actualizado hace " + duracion(t) };
     }
     var DIAS = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
     var MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
@@ -574,7 +600,9 @@
             $("fecha").textContent = fechaCorta(ahora);
             var t = ultimoOk ? (Date.now() - ultimoOk) / 1000 : null;
             var viejo = t !== null && t > VIEJO_S;
-            $("frescura").textContent = t === null ? "Sin datos" : "Actualizado hace " + duracion(t);
+            var fr = frescuraResumen(t, error);
+            $("frescura").className = "frescura " + fr.nivel;
+            $("frescura").textContent = fr.texto;
             document.body.classList.toggle("viejo", viejo);
             if (viejo || (t === null && error)) pintarCabecera(estadoSinDatos(t, error));
             else if (ultimoEstado) pintarCabecera(ultimoEstado);
@@ -701,7 +729,7 @@
     var api = {
         esc: esc, numero: numero, porcentaje: porcentaje, bytes: bytes, duracion: duracion, fechaCorta: fechaCorta,
         enMedicion: enMedicion, nivelWan: nivelWan, nivelDisco: nivelDisco, nivelFs: nivelFs, nivelRespaldo: nivelRespaldo,
-        estadoGeneral: estadoGeneral, estadoCabecera: estadoCabecera, estadoSinDatos: estadoSinDatos, estadoHost: estadoHost,
+        estadoGeneral: estadoGeneral, estadoCabecera: estadoCabecera, estadoSinDatos: estadoSinDatos, lineaContadores: lineaContadores, frescuraResumen: frescuraResumen, estadoHost: estadoHost,
         vistaKpis: vistaKpis, vistaWan: vistaWan, vistaWans: vistaWans, vistaIncidentes: vistaIncidentes,
         vistaHost: vistaHost, vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
         filasRespaldos: filasRespaldos, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
