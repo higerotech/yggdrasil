@@ -15,3 +15,17 @@
 - [x] **Aprobación del owner** (2026-09-05): `architecture.md` y `threat-model.md` en `approved`; `0.2.0` cortada vía `release/0.2.0`
 
 **Gate 1 cerrado el 2026-09-05.** Versión `0.2.0` en CHANGELOG; tag `v0.2.0` en `main`. Siguiente: Gate 2 (Implementation) → `0.3.0`.
+
+## Hlidskjalf V2 (F-002)
+
+Gate 1 de la V2 del tablero (hito «2 · Diseño» en Linear). Abierto el 2026-12-06.
+
+- [x] Sistema visual: escala por `zoom`, tokens validados para daltonismo y WCAG AA, retícula ([sistema visual](../../docs/02-design/hlidskjalf-v2-sistema-visual.md), HIG-226)
+- [x] Identidad: isotipo, cortes, favicon e iconos de la app, aprobados por el owner el 2026-12-06 ([identidad](../../docs/00-project/identidad/README.md), HIG-227)
+- [x] ADR-0007 2.0.0, Observability Wallboard de YGGDRASIL: accepted por el owner el 2026-12-06 (HIG-225)
+- [x] Nombres: qué cambia con la identidad y qué no cambia nunca (`naming.md` 0.6.0)
+- [x] Contratos JSON del resumen v2 y de la historia v1, con esquemas, fixtures y pruebas ([contratos](../../docs/02-design/hlidskjalf-v2-contratos.md), HIG-228)
+- [x] Threat model 0.3.1: T6 ampliada, T13 y T14 nuevas, fila STRIDE del tablero; DREAD aceptado por el owner el 2026-12-06
+- [x] Tipografía: Inter variable embebida, medida (53,2 KB en base64) y probada en el WebView 140 (HIG-222)
+- [ ] ADR-0015, historia con consultas fijas y caché por niveles: **proposed**, pendiente de la aceptación del owner (HIG-224)
+- [ ] **Aprobación del owner** del Gate 1 de la V2

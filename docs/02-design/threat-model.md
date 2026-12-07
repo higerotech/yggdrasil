@@ -4,7 +4,7 @@
 * **Fecha:** 2026-09-01
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.3.0 (revisiones 2026-10-19, 2026-10-21 y 2026-12-06, al pie)
+* **Versión:** 0.3.1 (revisiones 2026-10-19, 2026-10-21 y 2026-12-06, al pie)
 * **Gate:** 1
 * **Alcance:** Servicio Monitor SLA (sondas, TSDB, dashboards, puente MQTT), tablero de pared, métricas del host (Thor), despliegue continuo, respaldo y avisos
 * **Metodología:** STRIDE + DREAD
@@ -149,3 +149,6 @@ ejemplo) suben la explotabilidad de T8.
 > - Nueva fila STRIDE para el tablero, y el DFD dibuja las consultas fijas de Nornas a Mimir.
 > - Las puntuaciones de T6, T13 y T14 son propuestas, pendientes de que Jeremi las confirme.
 > - Se arregla la tabla DREAD, que una línea en blanco partía en dos después de T6.
+
+> **Revisión 2026-12-06 (2) — DREAD de T6, T13 y T14 aceptado.** Jeremi acepta las puntuaciones propuestas:
+> T6 5,0, T13 5,0 y T14 3,4.
