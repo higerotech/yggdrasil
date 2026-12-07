@@ -183,6 +183,7 @@ se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no 
 | `wan2-caida.json` | el resumen real del 2026-10-19, con wan2 caída. Su historia (`historia-wan2-caida.json`) es la de la maqueta con la caída de wan2 desde su `WanCaida` |
 | `wan2-degradada.json` | wan2 con un 5,5 % de pérdida y su `WanDegradada`, como en la maqueta, y wan1 con Sleipnir midiendo |
 | `incidentes-0.json`, `-1`, `-3` y `-6` | resúmenes v2 con 0, 1, 3 y 6 incidentes para el Centro de incidentes. El de 0 lleva el hallazgo de sda, y el de 6, un recordatorio, así que hay 7 filas y una línea nombra las 4 que no caben |
+| `hosts-sano.json`, `hosts-smart.json`, `hosts-sin-datos.json` y `hosts-lleno.json` | las tarjetas MIDGARD y NIDAVELLIR (HIG-241): sanas; con contadores SMART en el HDD de cada host; sin Mimir, en esqueleto; y con el NAS al 98 %, medios al 92 % y el SSD de midgard sin montar. `hosts-lleno` trae su historia (`historia-hosts-lleno.json`), con el NAS subiendo del 95 al 98 % |
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
 | `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y la frescura en rojo |
