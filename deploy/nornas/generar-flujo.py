@@ -4,9 +4,9 @@
 El JSON es el artefacto que se importa; el JavaScript de los nodos function vive en src/ para
 poder revisarlo. Ejecutar tras editar src/: python3 generar-flujo.py
 """
-import base64
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 AQUI = Path(__file__).parent
@@ -36,23 +36,10 @@ INFO_H = (
     "lectura HLIDSKJALF_TOKEN (Bearer); sin él configurado responde 503. Fuentes en deploy/nornas/hlidskjalf/."
 )
 FUENTES = ("autorizar.js", "traducir.js", "ntfy.js", "ntfy-respuesta.js", "hlidskjalf-autorizar.js", "hlidskjalf-resumen.js")
-PAGINA = ("index.html", "tablero.css", "tablero.js")
-
-
-def pagina():
-    """index.html con tablero.css y tablero.js en línea, y la CSP que solo admite esos dos bloques."""
-    d = AQUI / "hlidskjalf"
-    css = (d / "tablero.css").read_text(encoding="utf-8")
-    js = (d / "tablero.js").read_text(encoding="utf-8")
-    html = (d / "index.html").read_text(encoding="utf-8")
-    for marca, contenido in (("/* tablero.css */", css), ("/* tablero.js */", js)):
-        assert html.count(marca) == 1, marca
-        html = html.replace(marca, contenido)
-    h = lambda t: "'sha256-" + base64.b64encode(hashlib.sha256(t.encode("utf-8")).digest()).decode() + "'"
-    csp = (f"default-src 'none'; script-src {h(js)}; style-src {h(css)}; connect-src 'self'; img-src 'self' data:; "
-           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-    return html, csp
-
+# La página la arma hlidskjalf/compilar.py, que también usa la vista previa: CSS, JS e Inter en línea, CSP por hash
+sys.dont_write_bytecode = True   # sin __pycache__ junto a la página
+sys.path.insert(0, str(AQUI / "hlidskjalf"))
+from compilar import FUENTES as PAGINA, pagina  # noqa: E402
 
 HTML, CSP = pagina()
 # Revision del flujo = hash de las fuentes; nornas-init reimporta las pestañas cuando cambia.

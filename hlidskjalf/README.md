@@ -38,9 +38,15 @@ más de tres incidentes, los tres primeros pasan a dos líneas y los demás se n
 
 ## Piezas
 
-- `deploy/nornas/hlidskjalf/`: la página (`index.html`, `tablero.css`, `tablero.js`). La compila en
-  el flujo `deploy/nornas/generar-flujo.py`, con la CSP por hash. Pruebas en
+- `deploy/nornas/hlidskjalf/`: la página (`index.html`, `tablero.css`, `tablero.js`) y la fuente Inter
+  (`inter-latin.woff2`, con su licencia en `LICENCIA-INTER.txt`). `compilar.py` mete el CSS, el JS y la fuente
+  en base64 en el HTML, y calcula la CSP por hash, con `font-src data:` y sin orígenes externos. Lo usan
+  `deploy/nornas/generar-flujo.py`, que la mete en el flujo, y la vista previa. Pruebas en
   `deploy/nornas/tests/hlidskjalf.test.mjs`.
+- `hlidskjalf/fuente/subconjunto-inter.sh`: rehace `inter-latin.woff2` desde el zip oficial de Inter 4.1, en un
+  contenedor con fontTools fijado. El resultado es el mismo byte a byte. Solo hace falta para cambiar los caracteres
+  o los ejes. Después hay que regenerar el flujo:
+  `bash hlidskjalf/fuente/subconjunto-inter.sh && python3 deploy/nornas/generar-flujo.py`.
 - `deploy/nornas/src/hlidskjalf-*.js`: autorización y resumen (nodos function de Nornas).
 - `hlidskjalf/app/`: la app Android (una actividad con WebView, `minSdk` 25).
 - `hlidskjalf/construir.sh` y `hlidskjalf/instalar.sh`.
