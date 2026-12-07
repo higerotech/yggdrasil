@@ -71,6 +71,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - **Los recordatorios de pago son avisos en Hlidskjalf V2** (decisión de Jeremi). Toda alerta con
   `tipo="recordatorio"` es un aviso con `motivo: "recordatorio"`, aunque sea `warning`: no abre incidentes ni
   degrada la cabecera. Contratos 0.2.0, PRD 0.2.2 y glosario 0.2.2.
+- **ADR-0007 2.0.0 aceptada y DREAD de T6, T13 y T14 aceptado** por Jeremi (threat model 0.3.1). El checklist del
+  Gate 1 abre la sección de Hlidskjalf V2: solo falta aceptar la ADR-0015.
 
 ## [0.5.32] - 2026-12-06
 

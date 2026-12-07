@@ -1,6 +1,6 @@
 # ADR-0007: Hlidskjalf, tablero de pared servido por Nornas en una tablet kiosco
 
-* **Estado:** proposed (2.0.0; hasta la 1.2.0, accepted)
+* **Estado:** accepted (2.0.0, aceptada por Jeremi el 2026-12-06)
 * **Fecha:** 2026-10-16 (revisiones: 2026-10-25 y dos del 2026-12-06)
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
@@ -129,6 +129,8 @@ Mantener las dos tablets duplicaba las pruebas de layout.
   de Nornas: Odín exige guardar una credencial de Grafana en la tablet, y esa razón no depende del navegador.
 
 ## Revisión 2026-12-06 (2.0.0): el Observability Wallboard de YGGDRASIL
+
+**Aceptada por Jeremi el 2026-12-06** (HIG-225).
 
 **Contexto.** La 1.x enseña **el estado de midgard ahora mismo**: la cabecera dice «MIDGARD», no hay historia y cada
 alerta es una fila. Hoy el tablero cubre dos nodos (midgard y nidavellir), FAFNIR y los servicios de Hive. La V2
