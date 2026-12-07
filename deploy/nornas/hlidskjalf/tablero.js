@@ -545,27 +545,190 @@
         });
     }
 
-    // --- 02 / Centro de incidentes -------------------------------------------------------------
-    // Tres huecos de 100 px. Con más alertas, las tres primeras pasan a dos líneas y las demás se
-    // nombran en una línea; el resumen ya las trae de la más grave a la menos. Mientras no llegue la
-    // correlación (HIG-235), cada alerta es un incidente.
+    // --- 02 / Centro de incidentes (HIG-240) ---------------------------------------------------
+    // Tres huecos de 734 × 100. Van primero los incidentes del resumen v2, que ya llegan del más grave al
+    // menos y, a igual severidad, del más antiguo; después los hallazgos y al final los avisos. Si no caben,
+    // los tres primeros pasan a dos líneas y una línea nombra el resto con el color del peor: nada se pierde
+    // sin avisar. Sin incidentes, una línea lo dice y ocupa un hueco.
+    // Cada uno: título; entidad y métrica en el color de la severidad; contexto o impacto; y, a la derecha,
+    // la tendencia de 24 h de su entidad (contratos, sección 7). Los hallazgos van sin fondo teñido, un
+    // escalón por debajo de los incidentes, y los avisos en azul.
+    // Con un resumen v1 (los escenarios de la vista previa), cada alerta es un incidente, o un aviso si es info.
     var MAX_INCIDENTES = 3;
     var SEVERIDAD = { critical: "Crítica", warning: "Atención", info: "Aviso" };
-    function vistaIncidentes(lista, ahora, fuenteOk) {
-        if (!fuenteOk) return "<p class=\"nota nodato\">Gjallarhorn no responde: no se sabe qué incidentes hay</p>";
-        if (!lista.length) return "<p class=\"nota ok\">Sin incidentes activos</p>";
-        var compactas = lista.length > MAX_INCIDENTES, resto = lista.length - MAX_INCIDENTES;
-        return lista.slice(0, MAX_INCIDENTES).map(function (a) {
-            var desde = Date.parse(a.desde);
-            var detalle = [esc(a.nombre)].concat(a.wan ? [nombreWan(a.wan)] : []).concat(isNaN(desde) ? [] : [duracion(ahora - desde / 1000)]);
-            return "<div class=\"incidente " + nivelAlerta(a) + (compactas ? " compacta" : "") + "\"><b>" + esc(a.resumen || a.nombre) + "</b>" +
-                "<span class=\"detalle\">" + detalle.join(" · ") + "</span>" +
-                (compactas ? "" : "<span class=\"meta-inc\">" + (SEVERIDAD[a.severidad] || "Atención") +
-                    (isNaN(desde) ? "" : " · desde las " + hora(desde, ahora * 1000)) + "</span>") + "</div>";
-        }).join("") + (resto > 0 ? "<p class=\"mas\">y " + plural(resto, "alerta más", "alertas más") + ": " +
-            lista.slice(MAX_INCIDENTES).map(function (a) {
-                return "<span class=\"" + nivelAlerta(a) + "\">" + esc(a.nombre) + (a.wan ? " " + esc(a.wan) : "") + "</span>";
-            }).join(" · ") + "</p>" : "");
+    var NIVEL_SEVERIDAD = { critical: "critico", warning: "aviso", info: "info" };
+    var TENDENCIA_INC = { ancho: 190, alto: 30 }, EVENTOS_24H = { ancho: 730, alto: 12, radio: 5 };
+    var CONTADORES_SMART = [["reasignados", "reasignado", "reasignados"], ["no_corregidos", "no corregido", "no corregidos"],
+        ["pendientes", "pendiente", "pendientes"], ["incorregibles", "incorregible", "incorregibles"]];
+    function nivelSeveridad(s) { return Object.prototype.hasOwnProperty.call(NIVEL_SEVERIDAD, s) ? NIVEL_SEVERIDAD[s] : "aviso"; }
+    function haceDesde(desde, ahora) { var t = Date.parse(desde); return isNaN(t) ? null : duracion(Math.max(0, ahora - t / 1000)); }
+    function textoContadores(c) {
+        return CONTADORES_SMART.filter(function (k) { return c && c[k[0]] > 0; })
+            .map(function (k) { return plural(c[k[0]], k[1], k[2]); }).join(" · ");
+    }
+    function minusculaInicial(t) { t = String(t); return t.charAt(0).toLowerCase() + t.slice(1); }
+    function diaMes(ms) { var d = new Date(ms); return dos(d.getDate()) + "/" + dos(d.getMonth() + 1); }
+    function wanDe(r, id) { return (r.wan || []).filter(function (w) { return w.wan === id; })[0] || null; }
+    function discosDe(r, host) {
+        if (host === "midgard") return (r.host && r.host.discos) || [];
+        var o = (r.hosts || []).filter(function (x) { return x.nombre === host; })[0];
+        return (o && o.discos) || [];
+    }
+    function ultimoValor(v) {
+        for (var i = (v || []).length - 1; i >= 0; i--) if (finito(v[i])) return v[i];
+        return null;
+    }
+    // Suma por posición de varias series; null donde ninguna tiene dato
+    function sumaSeries(lista) {
+        if (!lista.length) return [];
+        var n = Math.max.apply(null, lista.map(function (v) { return v.length; })), salida = [];
+        for (var i = 0; i < n; i++) {
+            var dia = lista.map(function (v) { return v[i]; }).filter(finito);
+            salida.push(dia.length ? dia.reduce(function (a, b) { return a + b; }, 0) : null);
+        }
+        return salida;
+    }
+    function valoresDe(h, nivel, bloque, encaja) {
+        return seriesNivel(h, nivel, bloque).filter(encaja).map(function (s) { return s.valores || []; });
+    }
+
+    // Segunda línea: la entidad y su métrica, y lo que dura
+    function lineaEntidad(e, r, h, desde, ahora, conDisco) {
+        var p = [];
+        if (e.tipo === "wan") {
+            var w = wanDe(r, e.id);
+            if (w && w.up === 0) p.push("Sin servicio");
+            else if (w && hay(w.perdida_pct) && w.perdida_pct >= 1) p.push("Packet loss " + numero(w.perdida_pct, 1) + " %");
+            else if (w && hay(w.latencia_p95_ms) && w.latencia_p95_ms >= 200) p.push("Latencia p95 " + numero(w.latencia_p95_ms) + " ms");
+            else p.push(nombreWan(e.id));
+        } else if (e.tipo === "coleccion") {
+            var b = ultimoValor(valoresDe(h, "30d", "fafnir_bajo_politica_bytes", function (s) { return s.coleccion === e.id; })[0]);
+            p.push("FAFNIR · " + esc(e.id));
+            if (finito(b) && b > 0) p.push(bytes(b));
+        } else if (e.tipo === "host") {
+            var discos = conDisco ? discosDe(r, e.id).filter(function (d) { return textoContadores(d); }) : [];
+            p.push(discos.length ? discos.map(function (d) { return esc(d.disco) + ": " + textoContadores(d); }).join(" · ")
+                : esc(String(e.id).toUpperCase()));
+        } else {
+            p.push(esc(sinPrefijo(e.id)) + (e.host ? " · " + esc(e.host) : ""));
+        }
+        var t = haceDesde(desde, ahora);
+        if (t) p.push(t);
+        return p.join(" · ");
+    }
+    // Tendencia de 24 h de la entidad: WAN → pérdida; colección → bytes en riesgo; host con disco → la suma de
+    // los contadores SMART de sus discos (o de uno); servicio → su `servicio_ok`, si la historia lo tiene. null:
+    // la entidad no tiene tendencia y no se dibuja nada. Sin historia, la línea de «sin historia».
+    function tendenciaEntidad(e, h, disco, conDisco) {
+        if (e.tipo === "wan") return { v: valoresDe(h, "24h", "wan_perdida_pct", function (s) { return s.wan === e.id; })[0], cero: true, rango: 5 };
+        if (e.tipo === "coleccion") return { v: valoresDe(h, "24h", "fafnir_en_riesgo_bytes", function (s) { return s.coleccion === e.id; })[0], cero: true };
+        if (e.tipo === "host" && conDisco) {
+            return { v: sumaSeries(valoresDe(h, "24h", "smart_contadores", function (s) { return s.host === e.id && (!disco || s.disco === disco); })), cero: true };
+        }
+        if (e.tipo === "servicio") {
+            var s = valoresDe(h, "24h", "servicio_ok", function (x) { return x.nombre === e.id && x.host === (e.host || "midgard"); })[0];
+            return !h ? { v: [], cero: true } : s ? { v: s, cero: true } : null;
+        }
+        return null;
+    }
+
+    function itemIncidente(i, r, h, ahora) {
+        var alertas = i.alertas || [], primera = alertas[0] || {};
+        var conDisco = alertas.some(function (a) { return /^Disco/.test(a.nombre); });
+        var contexto = (i.impactos || []).length
+            ? "Impacto: " + i.impactos.map(function (a) { return esc(minusculaInicial(a.titulo)); }).join(" · ")
+            : primera.resumen && primera.resumen !== i.titulo ? esc(primera.resumen)
+            : (SEVERIDAD[i.severidad] || "Atención") + (isNaN(Date.parse(i.desde)) ? "" : " · desde las " + hora(Date.parse(i.desde), ahora * 1000));
+        if (alertas.length > 1) {
+            contexto += " · +" + plural(alertas.length - 1, "alerta", "alertas") + ": " +
+                alertas.slice(1).map(function (a) { return esc(a.titulo); }).join(", ");
+        }
+        return { clase: "", nivel: nivelSeveridad(i.severidad), titulo: esc(i.titulo), corto: esc(i.titulo),
+            linea: lineaEntidad(i.entidad || {}, r, h, i.desde, ahora, conDisco), contexto: contexto,
+            tendencia: tendenciaEntidad(i.entidad || {}, h, null, conDisco) };
+    }
+    function itemHallazgo(x, h) {
+        var e = x.entidad || {};
+        if (x.origen === "contador" && x.contador) {
+            return { clase: "hallazgo", nivel: "aviso", titulo: esc(x.titulo), corto: esc(x.titulo),
+                linea: textoContadores(x.contador.atributos),
+                contexto: esc(String(e.id).toUpperCase()) + " · Hallazgo SMART: estable en 24 h",
+                tendencia: tendenciaEntidad(e, h, x.contador.disco, true) };
+        }
+        var s = x.silencio || {}, hasta = Date.parse(s.hasta);
+        return { clase: "hallazgo", nivel: "aviso", titulo: esc(x.titulo), corto: esc(x.titulo),
+            linea: "Silenciada" + (isNaN(hasta) ? "" : " hasta el " + diaMes(hasta)),
+            contexto: "Hallazgo · " + (s.comentario ? esc(s.comentario) : "sin comentario"),
+            tendencia: tendenciaEntidad(e, h, null, false) };
+    }
+    function itemAviso(a, ahora) {
+        var al = a.alerta || {}, t = haceDesde(al.desde, ahora);
+        return { clase: "es-aviso", nivel: "info", titulo: esc(al.titulo || al.nombre), corto: esc(al.titulo || al.nombre),
+            linea: (a.motivo === "recordatorio" ? "Recordatorio" : "Aviso") + (t ? " · " + t : ""),
+            contexto: al.resumen && al.resumen !== al.titulo ? esc(al.resumen) : "", tendencia: null };
+    }
+    function itemAlertaV1(a, ahora) {
+        var desde = Date.parse(a.desde), t = haceDesde(a.desde, ahora);
+        return { clase: a.severidad === "info" ? "es-aviso" : "", nivel: nivelAlerta(a), titulo: esc(a.resumen || a.nombre),
+            corto: esc(a.nombre) + (a.wan ? " " + esc(a.wan) : ""),
+            linea: [esc(a.nombre)].concat(a.wan ? [nombreWan(a.wan)] : []).concat(t ? [t] : []).join(" · "),
+            contexto: (SEVERIDAD[a.severidad] || "Atención") + (isNaN(desde) ? "" : " · desde las " + hora(desde, ahora * 1000)),
+            tendencia: null };
+    }
+    function itemsCentro(r, h) {
+        var ahora = r.generado;
+        if (!Array.isArray(r.incidentes)) return (r.alertas || []).map(function (a) { return itemAlertaV1(a, ahora); });
+        return r.incidentes.map(function (i) { return itemIncidente(i, r, h, ahora); })
+            .concat((r.hallazgos || []).map(function (x) { return itemHallazgo(x, h); }))
+            .concat((r.avisos || []).map(function (a) { return itemAviso(a, ahora); }));
+    }
+    function hayIncidentes(r) {
+        return Array.isArray(r.incidentes) ? r.incidentes.length > 0 : (r.alertas || []).some(function (a) { return a.severidad !== "info"; });
+    }
+    // Las horas desde el último incidente salen de los eventos de 24 h: el fin más reciente de una racha
+    // crítica o de atención. Cuenta cualquier alerta de esas severidades, también un recordatorio.
+    function textoSinIncidentes(r, h) {
+        var n = h && h.niveles && h.niveles["24h"], ev = n && n.eventos;
+        if (!Array.isArray(ev)) return "Sin incidentes activos";
+        var fines = ev.filter(function (e) { return e.severidad !== "info" && finito(e.fin); }).map(function (e) { return e.fin; });
+        if (!fines.length) return "Sin incidentes en las últimas 24 h";
+        return "Sin incidentes · " + duracion(Math.max(0, r.generado - Math.max.apply(null, fines))) + " desde el último";
+    }
+    function htmlIncidente(it, compacta) {
+        var t = it.tendencia;
+        return "<div class=\"incidente " + it.nivel + (it.clase ? " " + it.clase : "") + (compacta ? " compacta" : "") + (t ? " con-tendencia" : "") + "\">" +
+            "<b>" + it.titulo + "</b><span class=\"detalle\">" + it.linea + "</span>" +
+            (compacta || !it.contexto ? "" : "<span class=\"meta-inc\">" + it.contexto + "</span>") +
+            (t ? "<div class=\"tendencia\">" + sparkline(t.v, { ancho: TENDENCIA_INC.ancho, alto: TENDENCIA_INC.alto, cero: t.cero, rango: t.rango, nivel: it.nivel }) + "</div>" : "") +
+            "</div>";
+    }
+    // `h`: la historia, o null; sin ella no hay tendencias ni horas desde el último
+    function vistaIncidentes(r, h) {
+        if (!(r.fuentes && r.fuentes.gjallarhorn)) return "<p class=\"nota nodato\">Gjallarhorn no responde: no se sabe qué incidentes hay</p>";
+        var items = itemsCentro(r, h);
+        var cabeza = hayIncidentes(r) ? "" : "<p class=\"nota ok\">" + textoSinIncidentes(r, h) + "</p>";
+        var huecos = MAX_INCIDENTES - (cabeza ? 1 : 0), compactas = items.length > huecos, resto = items.slice(huecos);
+        return cabeza + items.slice(0, huecos).map(function (it) { return htmlIncidente(it, compactas); }).join("") +
+            (resto.length ? "<p class=\"mas " + peor(resto.map(function (x) { return x.nivel; })) + "\"><b>y " + resto.length + " más:</b> " +
+                resto.map(function (x) { return "<span class=\"" + x.nivel + "\">" + x.corto + "</span>"; }).join(" · ") + "</p>" : "");
+    }
+
+    // Línea de eventos de 24 h (RF08): un punto donde empezó cada racha de ALERTS, con el color de su severidad.
+    // Las críticas se pintan las últimas, encima. Una racha que ya venía de antes no empezó en la ventana y no
+    // tiene punto. Sin historia, o con los eventos caídos, la línea de «sin historia».
+    var ORDEN_EVENTO = { info: 0, warning: 1, critical: 2 };
+    function vistaEventos(h) {
+        var n = h && h.niveles && h.niveles["24h"], ev = n && n.eventos, o = EVENTOS_24H;
+        if (!Array.isArray(ev) || !finito(n.generado_en)) return sparkline(null, { ancho: o.ancho, alto: o.alto });
+        var fin = Math.floor(n.generado_en / 60) * 60, inicio = fin - 86400, util = o.ancho - 2 * o.radio;
+        var peso = function (e) { return Object.prototype.hasOwnProperty.call(ORDEN_EVENTO, e.severidad) ? ORDEN_EVENTO[e.severidad] : 1; };
+        var puntos = ev.filter(function (e) { return finito(e.inicio) && e.inicio >= inicio && e.inicio <= fin; })
+            .sort(function (a, b) { return peso(a) - peso(b) || a.inicio - b.inicio; })
+            .map(function (e) {
+                return "<circle class=\"" + nivelSeveridad(e.severidad) + "\" cx=\"" + redondo(o.radio + (e.inicio - inicio) / 86400 * util) +
+                    "\" cy=\"" + o.alto / 2 + "\" r=\"" + o.radio + "\"/>";
+            });
+        return svg("eventos-24h", o.ancho, o.alto, "<rect class=\"pista\" y=\"" + (o.alto / 2 - 2) + "\" width=\"" + o.ancho + "\" height=\"4\" rx=\"2\"/>" + puntos.join(""));
     }
 
     // --- 03 / Infraestructura y protección de datos ----------------------------------------------
@@ -786,7 +949,8 @@
             estado: estadoCabecera(r),
             kpis: vistaKpis(r, h),
             wan: vistaWans(r, h),
-            incidentes: vistaIncidentes(r.alertas || [], r.generado, r.fuentes && r.fuentes.gjallarhorn),
+            incidentes: vistaIncidentes(r, h),
+            eventos: vistaEventos(h),
             hosts: [vistaMidgard(r), vistaOtroHost(r), vistaProteccion(r)],
             servicios: { resumen: mimirOk(r) ? resumenServicios(servicios) : resumenServicios([]),
                 cuerpo: function (d) { return mimirOk(r) ? vistaServicios(servicios, d) : vistaServicios([], d); } }
@@ -855,13 +1019,21 @@
                 pintarSiCambia($("wan-" + (i + 1)), w.html);
             });
         }
+        // Lo que depende de la historia: se repinta también cuando llega una nueva, sin esperar al resumen
+        function pintarHistoria(r, h) {
+            pintarKpis(vistaKpis(r, h));
+            pintarWans(vistaWans(r, h));
+            pintarSiCambia($("incidentes"), vistaIncidentes(r, h));
+            pintarSiCambia($("eventos"), vistaEventos(h));
+        }
         function pintar(r) {
             var v = vistaTodo(r, historiaVigente());
             ultimoResumen = r;
             ultimoEstado = v.estado;
             pintarKpis(v.kpis);
             pintarWans(v.wan);
-            $("incidentes").innerHTML = v.incidentes;
+            pintarSiCambia($("incidentes"), v.incidentes);
+            pintarSiCambia($("eventos"), v.eventos);
             ["host-1", "host-2", "proteccion"].forEach(function (id, i) {
                 var el = $(id), h = v.hosts[i];
                 bloque(el, "bloque host h" + (i + 1) + (id === "proteccion" ? "" : " ajusta"), h);
@@ -971,7 +1143,7 @@
         function pedirHistoria() {
             if (!token) return;
             pedirJson("/hlidskjalf/historia")
-                .then(function (h) { historia = h; historiaOk = Date.now(); if (ultimoResumen) { pintarKpis(vistaKpis(ultimoResumen, h)); pintarWans(vistaWans(ultimoResumen, h)); } })
+                .then(function (h) { historia = h; historiaOk = Date.now(); if (ultimoResumen) pintarHistoria(ultimoResumen, h); })
                 .catch(function () {})
                 .then(function () { setTimeout(pedirHistoria, CADA_HISTORIA_MS); });
         }
@@ -987,7 +1159,7 @@
         enMedicion: enMedicion, nivelWan: nivelWan, nivelDisco: nivelDisco, nivelFs: nivelFs, nivelRespaldo: nivelRespaldo,
         estadoGeneral: estadoGeneral, estadoCabecera: estadoCabecera, estadoSinDatos: estadoSinDatos, lineaContadores: lineaContadores, frescuraResumen: frescuraResumen, estadoHost: estadoHost,
         vistaKpis: vistaKpis, tiraInternet: tiraInternet, tiraConectividad: tiraConectividad,
-        tiraProteccion: tiraProteccion, tiraServicios: tiraServicios, fafnirHoy: fafnirHoy, vistaWan: vistaWan, vistaWans: vistaWans, tiraWan24h: tiraWan24h, latenciaWan: latenciaWan, vistaIncidentes: vistaIncidentes,
+        tiraProteccion: tiraProteccion, tiraServicios: tiraServicios, fafnirHoy: fafnirHoy, vistaWan: vistaWan, vistaWans: vistaWans, tiraWan24h: tiraWan24h, latenciaWan: latenciaWan, vistaIncidentes: vistaIncidentes, vistaEventos: vistaEventos,
         vistaHost: vistaHost, vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
         filasRespaldos: filasRespaldos, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
         vistaTodo: vistaTodo, detalleDisco: detalleDisco, vistaOcultas: vistaOcultas,

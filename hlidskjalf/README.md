@@ -182,12 +182,14 @@ se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no 
 | `deploy/nornas/tests/fixtures/resumen-v2-*.json` | los resúmenes v2 del contrato: degradado (la maqueta), crítico con silencio y avisos, y sin Gjallarhorn |
 | `wan2-caida.json` | el resumen real del 2026-10-19, con wan2 caída. Su historia (`historia-wan2-caida.json`) es la de la maqueta con la caída de wan2 desde su `WanCaida` |
 | `wan2-degradada.json` | wan2 con un 5,5 % de pérdida y su `WanDegradada`, como en la maqueta, y wan1 con Sleipnir midiendo |
+| `incidentes-0.json`, `-1`, `-3` y `-6` | resúmenes v2 con 0, 1, 3 y 6 incidentes para el Centro de incidentes. El de 0 lleva el hallazgo de sda, y el de 6, un recordatorio, así que hay 7 filas y una línea nombra las 4 que no caben |
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
 | `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y la frescura en rojo |
 
-Las alertas conservan su antigüedad: el servidor desplaza su `desde` lo mismo que `generado` hasta
-la hora actual. Para un escenario con datos de hoy, el resumen de midgard se guarda en `build/`, con el
+Las alertas, los incidentes, los avisos y los hallazgos conservan su antigüedad: el servidor desplaza todo `desde` y
+`hasta` lo mismo que `generado` hasta la hora actual, y las marcas de la historia (los eventos de 24 h), lo mismo que
+su `generado_en`. Para un escenario con datos de hoy, el resumen de midgard se guarda en `build/`, con el
 token dentro del contenedor:
 
 ```sh
