@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 334 68" width="334" height="68" color="#B4C7D9" role="img" aria-labelledby="t">
+  <title id="t">YGGDRASIL · Everything is connected</title>
+  <!-- Marca horizontal YGGDRASIL 1.0.0: isotipo + YGGDRASIL + lema, con las proporciones de la
+       cabecera de la maqueta (separación de 16, líneas base a 30 y 54 del borde superior del
+       isotipo). textLength fija el ancho de las dos líneas sea cual sea la fuente disponible.
+       En el tablero la marca es texto HTML con Inter; este fichero es la referencia. -->
+  <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="34" cy="34" r="31" stroke-opacity=".4"/>
+    <path d="M34 9V51M34 28L18 12M34 28L50 12M34 38L9 24M34 38L59 24M34 51L16 62M34 51L52 62M34 48L9 49M34 48L59 49M34 51V65"/>
+  </g>
+  <g font-family="Inter, 'Inter Variable', sans-serif">
+    <text x="84" y="30" font-size="34" font-weight="700" fill="#EDF2F9" textLength="248">YGGDRASIL</text>
+    <text x="86" y="54" font-size="14" font-weight="400" fill="#94A3B8" textLength="246">EVERYTHING IS CONNECTED</text>
+  </g>
+</svg>

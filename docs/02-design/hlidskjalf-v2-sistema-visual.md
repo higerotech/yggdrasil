@@ -4,11 +4,11 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.0
+* **Versión:** 0.1.1
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
-Convierte la maqueta `HLIDSKJALF.svg` (1920 × 1200, 2026-12-06, fuera del repo) en reglas que `tablero.css` pueda
+Convierte la maqueta [`hlidskjalf-v2-maqueta.svg`](hlidskjalf-v2-maqueta.svg) (1920 × 1200, 2026-12-06) en reglas que `tablero.css` pueda
 aplicar. Todas las medidas de este documento son **px de maqueta**.
 
 ## 1. Escala: se maqueta en px de la maqueta y se aplica `zoom` a la raíz
@@ -193,7 +193,7 @@ y=1200 └───────────────────────�
   reproduce la tablet gracias al `zoom`.
 
 ## Pendiente (fuera de este documento)
-- Isotipo final y sus variantes (HIG-227).
+- Isotipo final y sus variantes: [`docs/00-project/identidad/`](../00-project/identidad/README.md) (HIG-227).
 - Contratos JSON (HIG-228).
 - Implementación de la retícula (HIG-232) y de la fuente (HIG-230).
 - HIG-231 ya no necesita tocar el viewport en `Tablero.java` (sección 1).

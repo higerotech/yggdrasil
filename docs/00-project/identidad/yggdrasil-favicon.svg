@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 68" width="32" height="32">
+  <!-- Favicon YGGDRASIL 1.0.0: el corte pequeño, reducido al 84 % sobre la tarjeta. Colores fijos
+       (tokens tarjeta e isotipo) porque un favicon no hereda currentColor. Va en línea como data:
+       (la CSP de Nornas admite img-src data:). -->
+  <rect width="68" height="68" rx="14" fill="#141C26"/>
+  <g transform="translate(34 34) scale(.84) translate(-34 -34)" fill="none" stroke="#B4C7D9" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="34" cy="34" r="31" stroke-opacity=".55"/>
+    <path d="M34 9V51M34 28L18 12M34 28L50 12M34 38L9 24M34 38L59 24M34 51L16 62M34 51L52 62"/>
+  </g>
+</svg>
