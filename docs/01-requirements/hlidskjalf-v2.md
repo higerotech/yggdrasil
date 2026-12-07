@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 01-requirements
-* **Versión:** 0.2.1 (revisiones 2026-12-06, al pie)
+* **Versión:** 0.2.2 (revisiones 2026-12-06, al pie)
 * **Gate:** 0 (V2)
 * **Feature/Épica ID:** F-002 (Linear: proyecto YGGDRASIL, hito «1 · Requisitos y decisiones», HIG-223)
 * **Nivel ASVS objetivo:** L1
@@ -158,7 +158,7 @@ en el contexto acotado «Observabilidad de la pared».
 | Término | Regla |
 |---|---|
 | **Incidente** | Una o más alertas `firing`, sin silenciar ni inhibir, de la **misma entidad**: una WAN, un host, un servicio o una colección de FAFNIR. Su severidad es la mayor de sus alertas. Una alerta `info` de la misma entidad entra en el incidente como impacto («no apta para llamadas») y no cuenta aparte como aviso |
-| **Aviso** | Una alerta `severity=info` que no pertenece a ningún incidente. Se ve, pero **no cambia el estado global** |
+| **Aviso** | Una alerta `severity=info` que no pertenece a ningún incidente, o un **recordatorio** (`tipo="recordatorio"`, como los de pago) de cualquier severidad. Se ve, pero **no cambia el estado global** |
 | **Hallazgo operacional** | (a) Una alerta **silenciada** en Gjallarhorn, con el comentario y el fin del silencio. (b) Un contador de Thor **distinto de cero y estable**: sin subir en 24 h, la misma ventana que `DiscoEmpeora`. Si empeora, salta la alerta y pasa a incidente. No cambia el estado global |
 | **Frescura** | Antigüedad del último resumen recibido y de los datos de cada fuente (Thor, Sleipnir). Los umbrales de la V1 se mantienen |
 
@@ -462,3 +462,7 @@ quadrantChart
 > **Revisión 2026-12-06 (0.2.1).** Las maquetas entran en el repo (HIG-227) y RNF02 recoge la escala que fijó el
 > sistema visual: `zoom` en la raíz. La identidad YGGDRASIL / HLIDSKJALF queda en la ADR-0007 2.0.0 y en `naming.md`
 > 0.6.0 (HIG-225).
+
+> **Revisión 2026-12-06 (0.2.2).** Los recordatorios (`tipo="recordatorio"`, hoy los de pago de Servitel y NetUno) son
+> avisos aunque sean `warning`: no degradan la cabecera. Decisión de Jeremi; contrato en
+> [hlidskjalf-v2-contratos.md](../02-design/hlidskjalf-v2-contratos.md) 0.2.0.

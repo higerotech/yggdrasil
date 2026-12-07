@@ -4,7 +4,7 @@
 * **Fecha:** 2026-09-01
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 00-project
-* **Versión:** 0.2.1 (revisiones 2026-12-06, al pie)
+* **Versión:** 0.2.2 (revisiones 2026-12-06, al pie)
 * **Contextos acotados:** Observabilidad SLA, Domótica/Eventos, Observabilidad de la pared
 
 | Término | Definición | Contexto acotado (Bounded Context) |
@@ -23,7 +23,7 @@
 | Tópico de estado | Tópicos MQTT retained `midgard/wan/<id>/estado`, `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado` que reflejan el estado de cada enlace y del hogar | Domótica/Eventos |
 | YGGDRASIL / HLIDSKJALF | **YGGDRASIL** es el proyecto entero; **HLIDSKJALF**, su interfaz de observabilidad (el tablero de pared, «Observability Wallboard»); **MIDGARD** y **NIDAVELLIR** son nodos de infraestructura, no la identidad del proyecto. Es identidad de la interfaz: los identificadores internos no cambian ([naming.md](naming.md#identidad-visual-hlidskjalf-v2)) | Observabilidad de la pared |
 | Incidente | Una o más alertas `firing`, sin silenciar ni inhibir, de la misma entidad (una WAN, un host, un servicio o una colección de FAFNIR). Su severidad es la mayor de sus alertas. Una alerta `info` de la misma entidad entra como impacto y no cuenta aparte | Observabilidad de la pared |
-| Aviso | Alerta `severity=info` que no pertenece a ningún incidente. Se ve en el tablero, pero no cambia el estado global | Observabilidad de la pared |
+| Aviso | Alerta `severity=info` que no pertenece a ningún incidente, o un recordatorio (`tipo="recordatorio"`) de cualquier severidad. Se ve en el tablero, pero no cambia el estado global | Observabilidad de la pared |
 | Hallazgo operacional | Condición aceptada o estable que pide revisión pero no empeora: una alerta silenciada en Gjallarhorn (con su comentario) o un contador de Thor distinto de cero que no ha subido en 24 h. Si empeora, salta la alerta y pasa a incidente. No cambia el estado global | Observabilidad de la pared |
 | Estado global | OPERACIÓN CRÍTICA (algún incidente `critical`), DEGRADADA (algún incidente `warning`), NORMAL (sin incidentes) o SIN DATOS (el último resumen tiene más de 60 s) | Observabilidad de la pared |
 | Frescura | Antigüedad del último resumen que recibió el tablero y de los datos de cada fuente (Thor, Sleipnir). El tablero la enseña siempre: nunca pinta en verde lo que no sabe | Observabilidad de la pared |
@@ -62,3 +62,5 @@
 
 > **Revisión 2026-12-06 (0.2.1).** YGGDRASIL / HLIDSKJALF enlaza la tabla de `naming.md` con lo que cambia y lo que
 > no cambia nunca por la identidad visual (ADR-0007 2.0.0, HIG-225).
+
+> **Revisión 2026-12-06 (0.2.2).** Aviso incluye los recordatorios de cualquier severidad (decisión de Jeremi, HIG-228).

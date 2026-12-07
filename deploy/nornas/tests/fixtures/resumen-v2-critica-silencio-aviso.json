@@ -62,6 +62,13 @@
       "desde": "2026-12-06T19:17:00.000Z"
     },
     {
+      "nombre": "RecordatorioPagoServitel",
+      "severidad": "warning",
+      "wan": null,
+      "resumen": "Vence el pago de Servitel en 3 días",
+      "desde": "2026-12-05T13:25:00.000Z"
+    },
+    {
       "nombre": "BragiTranscodeConWanDegradada",
       "severidad": "info",
       "wan": null,
@@ -353,7 +360,7 @@
   },
   "contadores": {
     "incidentes": 2,
-    "avisos": 1,
+    "avisos": 2,
     "hallazgos": 2
   },
   "incidentes": [
@@ -412,9 +419,25 @@
     {
       "entidad": {
         "tipo": "servicio",
+        "id": "heimdall",
+        "host": null
+      },
+      "motivo": "recordatorio",
+      "alerta": {
+        "nombre": "RecordatorioPagoServitel",
+        "severidad": "warning",
+        "titulo": "Pago de Servitel",
+        "resumen": "Vence el pago de Servitel en 3 días",
+        "desde": "2026-12-05T13:25:00.000Z"
+      }
+    },
+    {
+      "entidad": {
+        "tipo": "servicio",
         "id": "bragi",
         "host": "nidavellir"
       },
+      "motivo": "info",
       "alerta": {
         "nombre": "BragiTranscodeConWanDegradada",
         "severidad": "info",

@@ -160,8 +160,13 @@
       }
     },
     "aviso": {
-      "type": "object", "additionalProperties": false, "required": ["entidad", "alerta"],
-      "properties": { "entidad": { "$ref": "#/$defs/entidad" }, "alerta": { "$ref": "#/$defs/alerta" } }
+      "description": "Una alerta info sin incidente en su entidad, o un recordatorio (tipo=\"recordatorio\") de cualquier severidad. Nunca cambia el estado global.",
+      "type": "object", "additionalProperties": false, "required": ["entidad", "motivo", "alerta"],
+      "properties": {
+        "entidad": { "$ref": "#/$defs/entidad" },
+        "motivo": { "enum": ["info", "recordatorio"] },
+        "alerta": { "$ref": "#/$defs/alerta" }
+      }
     },
     "hallazgo": {
       "type": "object", "additionalProperties": false, "required": ["origen", "entidad", "titulo", "desde", "silencio", "contador"],

@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.0
+* **Versión:** 0.2.0
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -44,7 +44,8 @@ Los fixtures son el contrato con datos: la implementación (hito 4) tiene que pr
 ## 3. Correlación: la entidad de cada alerta
 
 Un incidente agrupa las alertas activas de **la misma entidad** (taxonomía de HIG-221). La entidad se deduce de las
-etiquetas de la alerta, en este orden; gana la primera regla que encaja:
+etiquetas de la alerta, en este orden; gana la primera regla que encaja. Antes de agruparlas, toda alerta con
+`tipo="recordatorio"` sale aparte como **aviso**, sea cual sea su severidad (sección 5): nunca abre un incidente.
 
 | # | Si la alerta tiene… | Entidad | Ejemplos reales (Mimir, 2026-12-06) |
 |---|---|---|---|
@@ -88,8 +89,12 @@ etiquetas de la alerta, en este orden; gana la primera regla que encaja:
 
 ## 5. Avisos y hallazgos
 
-- **Aviso:** una alerta `info` activa, sin silenciar ni inhibir, de una entidad **sin** incidente. Lleva su entidad y
-  la alerta.
+- **Aviso**, con `motivo`:
+  - `info`: una alerta `info` activa, sin silenciar ni inhibir, de una entidad **sin** incidente;
+  - `recordatorio`: una alerta con `tipo="recordatorio"` (`RecordatorioPagoNetUno`, `RecordatorioPagoServitel`), de
+    cualquier severidad. Avisa de algo que hay que hacer, no de algo que falle, así que no degrada la cabecera
+    (decisión de Jeremi del 2026-12-06).
+  - Lleva su entidad, el motivo y la alerta.
 - **Hallazgo por silencio:**
   - una alerta activa y **silenciada** en Gjallarhorn. Se pide con `silenced=true` y se cruza con
     `/api/v2/silences` por `status.silencedBy`;
@@ -221,14 +226,17 @@ classDiagram
 ```
 *Eje estructura · fase 02 · evidencia Gate 1 (contrato del resumen v2; los campos de la V1 se omiten).*
 
-## 9. Pendiente de decisión
+## 9. Decisiones
 
-- **Los recordatorios de pago** (`RecordatorioPagoNetUno` y `RecordatorioPagoServitel`) son `warning`, con
-  `tipo="recordatorio"`. Con la regla de la sección 3 serían un incidente del servicio heimdall y pondrían la
-  cabecera en DEGRADADA durante días, aunque ninguna parte del sistema está degradada.
-- **Recomendación:** tratar como **aviso** toda alerta con `tipo="recordatorio"`, sea cual sea su severidad. Es una
-  excepción a la taxonomía de HIG-221, y la decide Jeremi.
+- **Recordatorios de pago como avisos** (Jeremi, 2026-12-06). `RecordatorioPagoNetUno` y `RecordatorioPagoServitel`
+  son `warning`. Con la regla de la sección 3 serían un incidente del servicio heimdall y pondrían la cabecera en
+  DEGRADADA durante días, sin que nada esté degradado. Toda alerta con `tipo="recordatorio"` es un aviso con
+  `motivo: "recordatorio"`. El PRD (0.2.2) y el glosario (0.2.2) recogen la excepción.
 
 ## Revisiones
 
 > **2026-12-06 (0.1.0).** Primera versión (HIG-228).
+
+> **2026-12-06 (0.2.0).** Los recordatorios son avisos (decisión de Jeremi). El aviso gana el campo obligatorio
+> `motivo` (`info` o `recordatorio`). Cambia el contrato, pero la versión del resumen sigue en 2 porque aún no está
+> implementada.

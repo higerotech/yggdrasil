@@ -68,6 +68,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Threat model 0.3.0:** T6 amplía su alcance a 30 d de historia y entran T13 (historia en bucle para cargar
     Mimir) y T14 (datos viejos o parciales vistos como sanos). Puntuaciones pendientes de confirmar.
 - **La identidad YGGDRASIL queda aprobada** (HIG-227).
+- **Los recordatorios de pago son avisos en Hlidskjalf V2** (decisión de Jeremi). Toda alerta con
+  `tipo="recordatorio"` es un aviso con `motivo: "recordatorio"`, aunque sea `warning`: no abre incidentes ni
+  degrada la cabecera. Contratos 0.2.0, PRD 0.2.2 y glosario 0.2.2.
 
 ## [0.5.32] - 2026-12-06
 
