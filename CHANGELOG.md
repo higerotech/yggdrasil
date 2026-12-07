@@ -397,6 +397,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Cambiado
 
+- **La desconexión se pinta en gris, no en rojo** (decisión de Jeremi del 2026-12-07, al cerrar HIG-244). La
+  frescura «Sin conexión» (y «Error de Nornas») salía en rojo desde el primer fallo, mientras la pastilla esperaba
+  al minuto para pasar a SIN DATOS, que es gris. Ahora las dos son grises: perder la conexión es no saber, no un
+  incidente, y el rojo queda para los incidentes críticos. «Retrasado» sigue en ámbar. La prueba de la frescura
+  comprueba además que nunca es roja, con y sin error.
 - **La tira de Conectividad es verde desde el 99,5 %, no desde el 99,9 %** (decisión de Jeremi del 2026-12-07,
   provisional por 30 días). Con los 30 d reales, los microcortes de 3 a 7 min de una WAN pintaban 7 días ámbar de 31;
   con el 99,5 % (7,2 min caída) salen 2: el día que wan1 se cayó 16 h y el día con wan2 al 97,8 %. Las otras tres
