@@ -733,9 +733,6 @@
     }
 
     // --- 03 / Infraestructura y protección de datos ----------------------------------------------
-    function fila(nivel, nombre, valor) {
-        return "<div class=\"fila " + nivel + "\"><span>" + nombre + "</span><b>" + valor + "</b></div>";
-    }
     // Lo que SMART dice de un disco cuando no está sano, sin la temperatura: solo los contadores que no
     // están a cero (regla de la V1). Vacío si el disco está bien.
     function estadoSmart(d) {
@@ -889,52 +886,70 @@
             cuerpo: function () { return cuerpoOtroHost(mudo ? { nombre: titular.nombre, fs: fsMudo } : titular, h, mudo, otros); } };
     }
 
-    // Densidad de un bloque de filas (hoy, PROTECCIÓN DE DATOS). El navegador empieza en 0 y sube mientras el
-    // bloque desborde:
-    //   0  todas las filas completas, en su orden de siempre
-    //   1  primero lo que no está en orden; lo sano, junto en «En orden» con su cifra
-    //   2  como 1, pero «En orden» solo los nombra
-    // Así lo que se queda sin sitio es siempre lo que está bien, nunca un aviso. Las tarjetas de host tienen
-    // un sitio fijo para cada cosa y no cambian de densidad.
-    var DENSIDADES = 3;
-    function bloqueHost(filas, d) {
-        if (d === 0) return filas.map(function (f) { return fila(f.nivel, f.nombre, f.valor); }).join("");
-        var sanas = filas.filter(function (f) { return f.nivel === "ok"; });
-        var html = filas.filter(function (f) { return f.nivel !== "ok"; }).map(function (f) { return fila(f.nivel, f.nombre, f.valor); }).join("");
-        if (sanas.length) {
-            html += fila("ok agrupada", "En orden", "<span class=\"lista\">" + sanas.map(function (f) {
-                return d === 2 ? "<span class=\"ok\">" + f.nombre + "</span>"
-                    : "<span class=\"ok\"><small>" + f.nombre + "</small>" + f.corto + "</span>";
-            }).join("") + "</span>");
-        }
-        return html;
-    }
     var ETIQUETA_BLOQUE = { ok: "SALUDABLE", aviso: "ATENCIÓN", critico: "CRÍTICO", nodato: "SIN DATOS", info: "SALUDABLE" };
     function tituloBloque(titulo, nivel, etiqueta) {
         return "<h3>" + titulo + "</h3><span class=\"estado " + nivel + "\">● " + esc(etiqueta || ETIQUETA_BLOQUE[nivel]) + "</span>";
     }
-    function vacio(titulo, texto) {
-        return { nivel: "nodato", vacio: true, cabecera: tituloBloque(titulo, "nodato"),
-            cuerpo: function () { return "<p class=\"nota nodato\">" + texto + "</p>"; } };
+
+    // PROTECCIÓN DE DATOS (HIG-242), 566 × 183 de cuerpo, como en la maqueta:
+    // - FAFNIR: los bytes con menos copias sanas de las que pide su colección hoy (la cifra del KPI) y su línea
+    //   de 30 d. Lo que solo está en discos que fallan va en la etiqueta: es lo más urgente. Todo es ámbar, como
+    //   sus alertas, que son warning; la maqueta pintaba la cifra en rojo.
+    // - El respaldo de Yggdrasil: su antigüedad, en ámbar desde 26 h (V1), y su historial de ejecuciones de 30 d,
+    //   el resultado del último intento de cada día (HIG-234). Un día sin intento es gris, nunca verde.
+    // - Los demás respaldos (los de nidavellir), en una línea con su antigüedad. Su historial llega con HIG-249.
+    // Sin Mimir, la parte de los respaldos sale en esqueleto; FAFNIR solo depende de la historia.
+    var SPARK_FAFNIR = { ancho: 290, alto: 34 }, TIRA_RESPALDO = { ancho: 396, alto: 20 };
+    var RESPALDO_PRINCIPAL = "yggdrasil";
+    // Los respaldos que se esperan (inventario de Mimir del 2026-12-07), para el esqueleto
+    var ESQUELETO_RESPALDOS = ["bifrost", "hermod", "andvari", "morocota"];
+    function nombreRespaldo(nombre) {
+        var n = String(nombre || "");
+        return RESPALDOS[n] || esc(n.charAt(0).toUpperCase() + n.slice(1));
     }
-    // PROTECCIÓN DE DATOS: un respaldo por fila, y el hueco del historial de ejecuciones (HIG-234)
-    function filasRespaldos(h) {
-        return listaRespaldos(h).map(function (rsp) {
-            var propio = String(rsp.nombre || "");
-            return { nivel: nivelRespaldo(rsp), nombre: RESPALDOS[propio] || esc(propio.charAt(0).toUpperCase() + propio.slice(1)),
-                valor: hay(rsp.hace_h) ? "último correcto hace " + duracion(rsp.hace_h * 3600) : "sin constancia",
-                corto: hay(rsp.hace_h) ? duracion(rsp.hace_h * 3600) : "sin constancia" };
-        });
+    function estadoFafnir(bajo, riesgo) {
+        if (bajo === null && riesgo === null) return { nivel: "nodato", texto: "FAFNIR" };
+        if (riesgo > 0) return { nivel: "aviso", texto: "FAFNIR · " + bytes(riesgo) + " en discos que fallan" };
+        if (bajo > 0) return { nivel: "aviso", texto: "FAFNIR · Redundancia insuficiente" };
+        return { nivel: "ok", texto: "FAFNIR · Redundancia completa" };
     }
-    function vistaProteccion(r) {
-        if (!mimirOk(r)) return vacio("PROTECCIÓN DE DATOS", "Sin datos de Thor");
-        var filas = filasRespaldos(r.host || {});
-        var nivel = peor(filas.map(function (f) { return f.nivel; }));
-        return { nivel: nivel, vacio: false, cabecera: tituloBloque("PROTECCIÓN DE DATOS", nivel),
-            cuerpo: function (d) {
-                return bloqueHost(filas, d) + "<div class=\"hist-bloque\"><div class=\"eje\"><span>Historial de ejecuciones</span><span>30 días</span></div>" +
-                    "<div class=\"hist tira\"></div></div>";
-            } };
+    // El historial de un respaldo: un segmento por día, rojo si el último intento del día falló
+    function tiraRespaldo(h, nombre) {
+        var s = series30d(h, "respaldo_resultado").filter(function (x) { return x.respaldo === nombre; });
+        return porDia([s], function (v) { return minimo(v) < 1 ? "critico" : "ok"; });
+    }
+    function htmlFafnir(h) {
+        var bajo = fafnirHoy(h, "fafnir_bajo_politica_bytes"), riesgo = fafnirHoy(h, "fafnir_en_riesgo_bytes");
+        var e = estadoFafnir(bajo, riesgo);
+        var dias = sumaSeries(series30d(h, "fafnir_bajo_politica_bytes").map(function (s) { return s.valores || []; }));
+        return { nivel: e.nivel, html: "<div class=\"fafnir " + e.nivel + "\"><small>" + e.texto + "</small><div class=\"lectura\">" +
+            "<span class=\"valor\">" + bytes(bajo) + "</span><div class=\"grafico\">" +
+            conEje(sparkline(e.nivel === "nodato" ? [] : dias, { ancho: SPARK_FAFNIR.ancho, alto: SPARK_FAFNIR.alto, cero: true, nivel: e.nivel }),
+                "30 días", "Hoy") + "</div></div></div>" };
+    }
+    // `respaldos`: la lista del resumen, o null sin Mimir (esqueleto)
+    function htmlRespaldos(respaldos, h) {
+        var principal = (respaldos || []).filter(function (x) { return x.nombre === RESPALDO_PRINCIPAL; })[0] || null;
+        var n = respaldos ? nivelRespaldo(principal) : "nodato";
+        var estados = respaldos ? tiraRespaldo(h, RESPALDO_PRINCIPAL) : porDia([], null);
+        var otros = respaldos ? respaldos.filter(function (x) { return x !== principal; })
+            : ESQUELETO_RESPALDOS.map(function (nombre) { return { nombre: nombre }; });
+        return "<div class=\"respaldo " + n + "\"><small>Último respaldo · " + nombreRespaldo(RESPALDO_PRINCIPAL) + "</small><div class=\"lectura\">" +
+            "<span class=\"valor\">" + (principal && hay(principal.hace_h) ? duracion(principal.hace_h * 3600) : "—") + "</span>" +
+            "<div class=\"grafico\">" + conEje(tira(estados, TIRA_RESPALDO), "Historial de ejecuciones · 30 días", "Hoy") + "</div></div></div>" +
+            (otros.length ? "<p class=\"otros-respaldos\">" + otros.map(function (x) {
+                var nx = respaldos ? nivelRespaldo(x) : "nodato";
+                return "<span class=\"" + nx + "\">" + nombreRespaldo(x.nombre) + " <b>" +
+                    (respaldos && hay(x.hace_h) ? duracion(x.hace_h * 3600) : "—") + "</b></span>";
+            }).join("") + "</p>" : "");
+    }
+    function vistaProteccion(r, h) {
+        var respaldos = mimirOk(r) ? listaRespaldos(r.host || {}) : null;
+        var fafnir = htmlFafnir(h);
+        var niveles = (respaldos || []).map(nivelRespaldo).concat(fafnir.nivel === "nodato" ? [] : [fafnir.nivel]);
+        var nivel = niveles.length ? peor(niveles) : "nodato";
+        return { nivel: nivel, vacio: !niveles.length, cabecera: tituloBloque("PROTECCIÓN DE DATOS", nivel),
+            cuerpo: function () { return fafnir.html + htmlRespaldos(respaldos, h); } };
     }
 
     // --- 04 / Ecosistema de servicios ----------------------------------------------------------
@@ -1012,7 +1027,7 @@
             wan: vistaWans(r, h),
             incidentes: vistaIncidentes(r, h),
             eventos: vistaEventos(h),
-            hosts: [vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r)],
+            hosts: [vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r, h)],
             servicios: { resumen: mimirOk(r) ? resumenServicios(servicios) : resumenServicios([]),
                 cuerpo: function (d) { return mimirOk(r) ? vistaServicios(servicios, d) : vistaServicios([], d); } }
         };
@@ -1086,14 +1101,14 @@
             pintarWans(vistaWans(r, h));
             pintarSiCambia($("incidentes"), vistaIncidentes(r, h));
             pintarSiCambia($("eventos"), vistaEventos(h));
-            pintarHosts([vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r)]);
+            pintarHosts([vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r, h)]);
         }
         function pintarHosts(hosts) {
             ["host-1", "host-2", "proteccion"].forEach(function (id, i) {
                 var el = $(id), b = hosts[i];
                 bloque(el, "bloque host h" + (i + 1) + (id === "proteccion" ? "" : " ajusta"), b);
                 el.querySelector(".titulo-bloque").innerHTML = b.cabecera;
-                ajustar(el, b.cuerpo, DENSIDADES);
+                ajustar(el, b.cuerpo, 1);
             });
         }
         function pintar(r) {
@@ -1125,7 +1140,7 @@
             pie.textContent = "·";
             pie.hidden = false;
             var limite = pie.getBoundingClientRect().top + 1;
-            var tapadas = Array.prototype.filter.call(caja.querySelectorAll(".fila, .servicio, .vol, .pie-discos"), function (f) {
+            var tapadas = Array.prototype.filter.call(caja.querySelectorAll(".servicio, .vol, .pie-discos, .otros-respaldos"), function (f) {
                 return f.getBoundingClientRect().bottom > limite;
             }).map(function (f) {
                 // La primera tapada empieza por encima del pie y asomaría cortada: se oculta sin mover
@@ -1226,9 +1241,9 @@
         vistaKpis: vistaKpis, tiraInternet: tiraInternet, tiraConectividad: tiraConectividad,
         tiraProteccion: tiraProteccion, tiraServicios: tiraServicios, fafnirHoy: fafnirHoy, vistaWan: vistaWan, vistaWans: vistaWans, tiraWan24h: tiraWan24h, latenciaWan: latenciaWan, vistaIncidentes: vistaIncidentes, vistaEventos: vistaEventos,
         vistaMidgard: vistaMidgard, vistaOtroHost: vistaOtroHost, vistaProteccion: vistaProteccion,
-        filasRespaldos: filasRespaldos, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
+        tiraRespaldo: tiraRespaldo, frescuraHost: frescuraHost, vistaServicios: vistaServicios, resumenServicios: resumenServicios,
         vistaTodo: vistaTodo, estadoSmart: estadoSmart, vistaOcultas: vistaOcultas,
-        vistaBateria: vistaBateria, leerBateriaAndroid: leerBateriaAndroid, DENSIDADES: DENSIDADES,
+        vistaBateria: vistaBateria, leerBateriaAndroid: leerBateriaAndroid,
         escala: escala, tramos: tramos, sparkline: sparkline, segmentos: segmentos, segBinario: segBinario,
         segFraccion: segFraccion, geometriaTira: geometriaTira, tira: tira, anchoUsado: anchoUsado, barraUso: barraUso
     };

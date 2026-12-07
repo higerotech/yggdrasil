@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-07
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.12
+* **Versión:** 0.1.13
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -194,6 +194,7 @@ y=1200 └───────────────────────�
   a una línea sin resumen y, al final, un pie que nombra lo tapado con el color del peor.
   - En el Centro de incidentes: tres incidentes y una línea con el resto.
   - En la matriz de servicios: las unidades del host solo con nombre si fallan.
+  - Las tres tarjetas de 03 no la necesitan: tienen un sitio fijo para cada cosa (HIG-241 y HIG-242).
 - **La vista previa** (`vista-previa.py` y su medidor) mide en px de maqueta. El escritorio con cualquier ventana
   reproduce la tablet gracias al `zoom`.
 
@@ -279,5 +280,19 @@ de 24 h.
   el sitio de la línea.
 - **Sin datos**, el esqueleto enseña con «—» los discos y los volúmenes del inventario de Mimir del 2026-12-07. Un
   host que no responde enseña sus volúmenes con «—» y ningún dato viejo.
-- **Las tarjetas de host no cambian de densidad**: cada cosa tiene su sitio. La escalera de compresión queda para
-  PROTECCIÓN DE DATOS.
+- **Las tarjetas de host no cambian de densidad**: cada cosa tiene su sitio.
+
+PROTECCIÓN DE DATOS (HIG-242), con un cuerpo de 566 × 183. La cifra de FAFNIR y los historiales salen de la historia
+de 30 d; las antigüedades, del resumen.
+
+| Parte | Qué lleva | Tamaño |
+|---|---|---|
+| FAFNIR | etiqueta con el estado («Redundancia insuficiente», «N GB en discos que fallan» o «Redundancia completa»), los bytes bajo política de hoy (36 px) y su línea de 30 d, con el eje desde 0 | 80 px de alto; la línea, 290 × 34 |
+| Último respaldo · Yggdrasil | antigüedad (32 px) e historial de ejecuciones: un segmento por día con el resultado de su último intento | 74 px de alto; la tira, 396 × 20 con 31 segmentos |
+| Otros respaldos | nombre y antigüedad de cada uno, en su color si no está al día | una línea de 18 px |
+
+- **FAFNIR va en ámbar**, como sus alertas (warning), aunque la maqueta pintara la cifra en rojo.
+- **El respaldo, en ámbar desde 26 h**, el umbral de la V1. El día en que falló el último intento es rojo; un día sin
+  intento, gris.
+- **Sin datos**, el esqueleto enseña con «—» los respaldos del inventario de Mimir del 2026-12-07. Sin Mimir, los
+  respaldos salen en esqueleto aunque haya historia: sin el dato actual, tampoco el historial.

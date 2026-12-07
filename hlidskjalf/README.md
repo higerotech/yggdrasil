@@ -31,9 +31,9 @@ la tablet si no carga, si baja con el cable puesto (el USB de un PC no le da cor
 si queda por debajo del 20 %. La batería la lee de `navigator.getBattery` y, si el WebView no la da,
 de la app (`window.HlidskjalfBateria.estado()`, ver [Tablet](#tablet)).
 
-Nada se pierde sin avisar. Si MIDGARD, NIDAVELLIR o el ecosistema de servicios no caben en su bloque, el
-navegador los aprieta por pasos: primero junta lo sano en una fila «En orden» con su cifra (en servicios, en una
-ficha), y luego deja en ella solo los nombres. Si ni así cabe, un pie nombra lo tapado con el color del peor. Con
+Nada se pierde sin avisar. MIDGARD, NIDAVELLIR y PROTECCIÓN DE DATOS tienen un sitio fijo para cada cosa. Si el
+ecosistema de servicios no cabe en su bloque, el navegador lo aprieta por pasos: primero junta lo sano en una
+ficha y luego deja en ella solo los nombres. Si ni así cabe, un pie nombra lo tapado con el color del peor. Con
 más de tres incidentes, los tres primeros pasan a dos líneas y los demás se nombran en una.
 
 ## Piezas
@@ -184,6 +184,7 @@ se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no 
 | `wan2-degradada.json` | wan2 con un 5,5 % de pérdida y su `WanDegradada`, como en la maqueta, y wan1 con Sleipnir midiendo |
 | `incidentes-0.json`, `-1`, `-3` y `-6` | resúmenes v2 con 0, 1, 3 y 6 incidentes para el Centro de incidentes. El de 0 lleva el hallazgo de sda, y el de 6, un recordatorio, así que hay 7 filas y una línea nombra las 4 que no caben |
 | `hosts-sano.json`, `hosts-smart.json`, `hosts-sin-datos.json` y `hosts-lleno.json` | las tarjetas MIDGARD y NIDAVELLIR (HIG-241): sanas; con contadores SMART en el HDD de cada host; sin Mimir, en esqueleto; y con el NAS al 98 %, medios al 92 % y el SSD de midgard sin montar. `hosts-lleno` trae su historia (`historia-hosts-lleno.json`), con el NAS subiendo del 95 al 98 % |
+| `proteccion-sana.json`, `-insuficiente`, `-respaldo-viejo` y `-respaldo-fallido` | PROTECCIÓN DE DATOS (HIG-242), cada uno con su historia: FAFNIR a cero y los respaldos al día; «personal» con 201,1 GB bajo política, como en Mimir; Yggdrasil sin intentos dos noches (40 h) y Bifröst con 31 h; y el intento de hoy fallido, con otro hace 10 días |
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
 | `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y la frescura en rojo |

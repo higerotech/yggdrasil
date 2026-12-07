@@ -1161,20 +1161,91 @@ test("tablero: lo que dice SMART de un disco solo nombra los contadores que no e
     assert.equal(tablero.estadoSmart({ lectura_ok: 0, salud: 0 }), "sin lectura SMART");
 });
 
-test("tablero: protección de datos, un respaldo por fila con su antigüedad", () => {
-    const filas = tablero.filasRespaldos({
-        respaldo: { hace_h: 5 },
-        respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }, { nombre: "<x>", hace_h: null },
-            { nombre: "hermod", hace_h: 1 }, { nombre: "otro", hace_h: 3 }],
+test("tablero: PROTECCIÓN DE DATOS, FAFNIR con su línea de 30 d y el respaldo de Yggdrasil con su historial (HIG-242)", () => {
+    const h = fixtureHistoria("maqueta");
+    const r = { ...base, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }, { nombre: "<x>", hace_h: null },
+        { nombre: "morocota", hace_h: 12 }] } };
+    const v = tablero.vistaProteccion(r, h);
+    assert.equal(v.nivel, "aviso");
+    assert.equal(v.vacio, false);
+    assert.match(v.cabecera, /<h3>PROTECCIÓN DE DATOS<\/h3><span class="estado aviso">● ATENCIÓN</);
+    const html = v.cuerpo(0);
+    // FAFNIR: hoy, fotos (201,1 GB) y medios (215,9 GB) bajo política; medios, además, solo en discos que fallan
+    const porDia = h.niveles["30d"].bloques.fafnir_bajo_politica_bytes.series.map((s) => s.valores)
+        .reduce((suma, v) => suma.map((x, i) => (v[i] === null ? x : (x ?? 0) + v[i])), Array(31).fill(null));
+    const linea = tablero.sparkline(porDia, { ancho: 290, alto: 34, cero: true, nivel: "aviso" });
+    assert.ok(html.startsWith(`<div class="fafnir aviso"><small>FAFNIR · 215,9 GB en discos que fallan</small><div class="lectura">` +
+        `<span class="valor">417,0 GB</span><div class="grafico"><div class="hist">${linea}</div><div class="eje"><span>30 días</span><span>Hoy</span></div>`));
+    // Yggdrasil: su antigüedad y el resultado del último intento de cada día
+    assert.deepEqual(tablero.tiraRespaldo(h, "yggdrasil"), [...Array(24).fill("nodato"), "ok", "critico", "ok", "ok", "ok", "ok", "nodato"]);
+    const tira = tablero.tira(tablero.tiraRespaldo(h, "yggdrasil"), { ancho: 396, alto: 20 });
+    assert.ok(html.includes(`<div class="respaldo ok"><small>Último respaldo · Yggdrasil</small><div class="lectura"><span class="valor">5 h</span>` +
+        `<div class="grafico"><div class="hist">${tira}</div><div class="eje"><span>Historial de ejecuciones · 30 días</span><span>Hoy</span></div>`));
+    // Los demás, en una línea con su antigüedad y su color; el nombre se escapa
+    assert.ok(html.endsWith("<p class=\"otros-respaldos\"><span class=\"aviso\">Bifröst <b>30 h</b></span><span class=\"aviso\">&lt;x&gt; <b>—</b></span>" +
+        "<span class=\"ok\">Morocota <b>12 h</b></span></p>"));
+    assert.ok(!/fila|Historial de ejecuciones<\/span><span>30 días/.test(html), "ni filas ni el hueco de antes");
+
+    // Un resumen anterior, solo con `respaldo`: el de Yggdrasil, sin línea de otros
+    const viejo = tablero.vistaProteccion({ ...base, host: { respaldo: { hace_h: 5 } } }, h).cuerpo(0);
+    assert.match(viejo, /respaldo ok"><small>Último respaldo · Yggdrasil<\/small><div class="lectura"><span class="valor">5 h</);
+    assert.ok(!/otros-respaldos/.test(viejo));
+    // Sin el de Yggdrasil en el resumen: «—» en ámbar, como «sin constancia» en la V1
+    for (const respaldos of [[{ nombre: "bifrost", hace_h: 3 }], [{ nombre: "yggdrasil", hace_h: null }]]) {
+        assert.match(tablero.vistaProteccion({ ...base, host: { respaldos } }, h).cuerpo(0),
+            /respaldo aviso"><small>Último respaldo · Yggdrasil<\/small><div class="lectura"><span class="valor">—</, "y nunca «0 s»");
+    }
+});
+
+test("tablero: PROTECCIÓN DE DATOS en todos sus estados, y sin datos en esqueleto y nunca en verde (HIG-242)", () => {
+    const bloques = (bajo, riesgo, resultado) => historia30d({
+        fafnir_bajo_politica_bytes: { series: [{ coleccion: "personal", valores: Array(31).fill(bajo) }, { coleccion: "series", valores: Array(31).fill(0) }] },
+        fafnir_en_riesgo_bytes: { series: [{ coleccion: "personal", valores: Array(31).fill(riesgo) }] },
+        respaldo_resultado: { series: [{ host: "midgard", respaldo: "yggdrasil", valores: resultado }] },
     });
-    assert.deepEqual(filas.map((f) => [f.nivel, f.nombre, f.valor]), [
-        ["ok", "Yggdrasil", "último correcto hace 5 h"], ["aviso", "Bifröst", "último correcto hace 30 h"],
-        ["aviso", "&lt;x&gt;", "sin constancia"], ["ok", "Hermod", "último correcto hace 1 h"], ["ok", "Otro", "último correcto hace 3 h"]]);
-    // un resumen anterior: solo `respaldo`, que es el de Yggdrasil
-    assert.deepEqual(tablero.filasRespaldos({ respaldo: { hace_h: 5 } }).map((f) => f.nombre), ["Yggdrasil"]);
-    const v = tablero.vistaProteccion({ ...base, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }] } });
-    assert.equal(v.nivel, "ok");
-    assert.match(v.cuerpo(0), /Historial de ejecuciones.*<div class="hist tira"><\/div>/, "el hueco del historial (HIG-234)");
+    const alDia = { ...base, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 11 }, { nombre: "bifrost", hace_h: 12 }] } };
+    const sana = tablero.vistaProteccion(alDia, bloques(0, 0, Array(31).fill(1)));
+    assert.equal(sana.nivel, "ok");
+    assert.match(sana.cuerpo(0), /^<div class="fafnir ok"><small>FAFNIR · Redundancia completa<\/small><div class="lectura"><span class="valor">0,0 GB</);
+    assert.match(sana.cuerpo(0), /<svg class="spark ok"/);
+    const insuficiente = tablero.vistaProteccion(alDia, bloques(201087685650, 0, Array(31).fill(1)));
+    assert.equal(insuficiente.nivel, "aviso", "como sus alertas, que son warning; nunca rojo");
+    assert.match(insuficiente.cuerpo(0), /^<div class="fafnir aviso"><small>FAFNIR · Redundancia insuficiente<\/small><div class="lectura"><span class="valor">201,1 GB</);
+    const viejo = tablero.vistaProteccion({ ...alDia, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 26 }] } }, bloques(0, 0, [...Array(29).fill(1), null, null]));
+    assert.equal(viejo.nivel, "aviso", "26 h: el umbral de la V1");
+    assert.match(viejo.cuerpo(0), /respaldo aviso"><small>Último respaldo · Yggdrasil<\/small><div class="lectura"><span class="valor">26 h</);
+    assert.deepEqual(segs(viejo.cuerpo(0)).slice(29), ["nodato", "nodato"], "las noches sin intento, en gris");
+    const fallido = tablero.vistaProteccion(alDia, bloques(0, 0, [...Array(30).fill(1), 0]));
+    assert.deepEqual(segs(fallido.cuerpo(0)).slice(29), ["ok", "critico"], "el intento de hoy falló");
+    // El historial es solo el de Yggdrasil: un fallo de otro respaldo no lo pinta
+    const otro = historia30d({ respaldo_resultado: { series: [{ host: "nidavellir", respaldo: "bifrost", valores: Array(31).fill(0) }] } });
+    assert.deepEqual(tablero.tiraRespaldo(otro, "yggdrasil"), Array(31).fill("nodato"));
+    for (const h of [null, undefined, { niveles: {} }, historia30d({ respaldo_resultado: null })]) {
+        assert.deepEqual(tablero.tiraRespaldo(h, "yggdrasil"), Array(31).fill("nodato"));
+    }
+    // Sin FAFNIR en la historia: «—», la línea de «sin historia», y el nivel es el de los respaldos
+    const sinFafnir = tablero.vistaProteccion(alDia, null);
+    assert.equal(sinFafnir.nivel, "ok");
+    assert.match(sinFafnir.cuerpo(0), /^<div class="fafnir nodato"><small>FAFNIR<\/small><div class="lectura"><span class="valor">—<\/span><div class="grafico"><div class="hist"><svg class="spark vacio"/);
+
+    // Sin Mimir ni historia: esqueleto con los respaldos que se esperan (inventario del 2026-12-07)
+    const sinMimir = { ...alDia, fuentes: { mimir: false, gjallarhorn: true } };
+    const esq = tablero.vistaProteccion(sinMimir, null);
+    assert.equal(esq.nivel, "nodato");
+    assert.ok(esq.vacio);
+    assert.match(esq.cabecera, /estado nodato">● SIN DATOS</);
+    const eh = esq.cuerpo(0);
+    assert.ok(!verde(eh), "nada en verde");
+    assert.ok(!/\d+ h|GB/.test(eh), "ninguna cifra");
+    assert.deepEqual(segs(eh), Array(31).fill("nodato"));
+    assert.deepEqual([...eh.matchAll(/<span class="nodato">([^<]+) <b>—<\/b>/g)].map((x) => x[1]), ["Bifröst", "Hermod", "Andvari", "Morocota"]);
+    // Sin Mimir pero con historia: FAFNIR se ve; los respaldos, en esqueleto, sin su historial
+    const media = tablero.vistaProteccion(sinMimir, bloques(201087685650, 0, Array(31).fill(1)));
+    assert.equal(media.nivel, "aviso");
+    assert.equal(media.vacio, false);
+    assert.match(media.cuerpo(0), /valor">201,1 GB</);
+    assert.match(media.cuerpo(0), /respaldo nodato"><small>Último respaldo · Yggdrasil<\/small><div class="lectura"><span class="valor">—</);
+    assert.deepEqual(segs(media.cuerpo(0)), Array(31).fill("nodato"), "sin el dato actual, tampoco el historial");
 });
 
 test("tablero: otro host, del que no responde al que está bien", () => {
@@ -1248,26 +1319,26 @@ test("tablero: un host que no responde enseña la forma de su tarjeta, sin datos
         .matchAll(/vol nodato"><span>([^<]+)</g)].map((x) => x[1]), ["Raíz", "Medios"]);
 });
 
-test("tablero: PROTECCIÓN se aprieta empezando por lo que está bien; las tarjetas de host no cambian con la densidad", () => {
-    const p = tablero.vistaProteccion({ ...base, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 5 }, { nombre: "bifrost", hace_h: 30 }] } });
-    const nombres = (html) => [...html.matchAll(/fila (\w+)(?: agrupada)?"><span>([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
-    assert.deepEqual(nombres(p.cuerpo(0)), ["ok:Yggdrasil", "aviso:Bifröst"], "densidad 0: todas, en su orden");
-    assert.deepEqual(nombres(p.cuerpo(1)), ["aviso:Bifröst", "ok:En orden"], "densidad 1: los avisos primero");
-    assert.match(p.cuerpo(1), /<span class="ok"><small>Yggdrasil<\/small>5 h<\/span>/);
-    assert.match(p.cuerpo(2), /En orden<\/span><b><span class="lista"><span class="ok">Yggdrasil<\/span><\/span>/, "densidad 2: solo nombres");
-    for (let d = 0; d < tablero.DENSIDADES; d++) assert.match(p.cuerpo(d), /fila aviso"><span>Bifröst<\/span><b>último correcto hace 30 h/);
-
+test("tablero: las tres tarjetas de 03 tienen un sitio fijo para cada cosa, y el CSS mide lo que dibuja el tablero", () => {
     const r = { ...base, host: { thor_hace_s: 30, discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1, temperatura_c: 33 }],
-        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 84 }] },
+        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 84 }], respaldos: [{ nombre: "yggdrasil", hace_h: 5 }] },
     hosts: [{ nombre: "nidavellir", up: 1, thor_hace_s: 20, cpu_temperatura_c: 41, fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }] }] };
-    for (const v of [tablero.vistaMidgard(r, H24), tablero.vistaOtroHost(r, H24)]) {
-        for (let d = 1; d < tablero.DENSIDADES; d++) assert.equal(v.cuerpo(d), v.cuerpo(0), "un sitio fijo para cada cosa");
+    for (const v of [tablero.vistaMidgard(r, H24), tablero.vistaOtroHost(r, H24), tablero.vistaProteccion(r, H24)]) {
+        for (const d of [1, 2]) assert.equal(v.cuerpo(d), v.cuerpo(0), "sin escalera de densidades");
     }
-    // Las columnas de un volumen en el CSS son las de la barra y la línea que dibuja el tablero
+    assert.equal(tablero.DENSIDADES, undefined, "la escalera de filas ya no existe");
     const css = leer("../hlidskjalf/tablero.css");
+    assert.ok(!/^\.fila\b/m.test(css), "sin las reglas de las filas");
     assert.match(css, /\.vol \{ display: grid; grid-template-columns: 56px 270px 96px 102px;/);
-    const vol = tablero.vistaMidgard(r, H24).cuerpo(0);
-    assert.match(vol, /<svg class="uso ok" width="270"[^]*<svg class="spark ok" width="102" height="22"/);
+    assert.match(tablero.vistaMidgard(r, H24).cuerpo(0), /<svg class="uso ok" width="270"[^]*<svg class="spark ok" width="102" height="22"/);
+    assert.match(css, /\.fafnir \.grafico \{ width: 290px; \}/);
+    assert.match(css, /\.respaldo \.grafico \{ width: 396px; \}/);
+    const p = tablero.vistaProteccion(r, H24).cuerpo(0);
+    assert.match(p, /<svg class="spark aviso" width="290" height="34"/);
+    assert.match(p, /<svg class="tira" width="396" height="20"/);
+    assert.match(leer("../hlidskjalf/tablero.js"), /ajustar\(el, b\.cuerpo, 1\);/, "las tres se pintan sin subir de densidad");
+    assert.deepEqual(tablero.vistaTodo(r, H24).hosts.map((v) => v.cuerpo(0)),
+        [tablero.vistaMidgard(r, H24), tablero.vistaOtroHost(r, H24), tablero.vistaProteccion(r, H24)].map((v) => v.cuerpo(0)), "con la historia");
 });
 
 test("tablero: la frescura de Thor va en la etiqueta de MIDGARD, no en una fila", () => {
@@ -1280,7 +1351,7 @@ test("tablero: la frescura de Thor va en la etiqueta de MIDGARD, no en una fila"
     assert.match(v.cabecera, /<h3>MIDGARD<\/h3><span class="estado aviso">● DATOS DE HACE 12 MIN</);
     assert.ok(!/Thor|hace/.test(v.cuerpo(0)), "ya no es una fila");
     // Las tarjetas de host se repintan cuando llega la historia, no solo con el resumen
-    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHistoria\(r, h\) \{[^}]*pintarHosts\(\[vistaMidgard\(r, h\), vistaOtroHost\(r, h\)/);
+    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHistoria\(r, h\) \{[^}]*pintarHosts\(\[vistaMidgard\(r, h\), vistaOtroHost\(r, h\), vistaProteccion\(r, h\)\]/);
 });
 
 test("tablero: niveles de WAN, NAS, disco y respaldo", () => {
