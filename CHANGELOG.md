@@ -393,10 +393,40 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     mismo sitio, y NIDAVELLIR en esqueleto no tiene pie (HIG-241). Verificadas con trece mutaciones; seis solo las
     cazan estas pruebas. Hay 106 de 106.
   - **El CI monta la raíz del repositorio** para las pruebas de Nornas: los escenarios viven fuera de `deploy/nornas`.
+- **Rendimiento de la V2 medido en la T11620-6, y dentro del presupuesto** (HIG-245; el RNF03 del PRD). La medida
+  sale de un soak de 6 h con la V2 en la vista previa. Las cifras y el método están en la sección Rendimiento del
+  README de Hlidskjalf.
+  - **Render del refresco:** resumen con mediana 39,8 ms y máximo 47,4 ms; historia con mediana 25,5 ms y máximo
+    40,8 ms. 0 frames perdidos en 11 trazas de 75 s.
+  - **CPU del renderer en reposo:** 2,7 % de un núcleo.
+  - **Memoria del proceso entre 1 h y 6 h:** renderer +0,6 %, app −1,7 %.
+  - **Heap de JS:** sube un 30,6 %, pero casi todo es código que V8 compila con las horas (475 kB, visto con dos
+    instantáneas). Los datos suben un 2,2 % y la caché de gráficos ocupa 14 kB. Jeremi aceptó el presupuesto con esa
+    lectura: el ±10 % está para cazar fugas.
+  - **`rendimiento.mjs`** mide por adb y CDP la memoria, la CPU, el heap, el render de cada refresco (envolviendo el
+    `fetch`, sin trazar) y los frames, sin leer la URL, que lleva el token. Con `informe` saca la tabla y la
+    comparación de 1 h y 6 h; con `recargar` recarga la página por CDP.
+  - **Aguanta a la tablet que se va:** cada muestra vuelve a conectar y rehace el `adb reverse`, todo lo de CDP tiene
+    plazo, e `INICIO` y `N0` continúan una prueba cortada.
+  - **Dos escenarios para medir:** `rendimiento-peor.json` (`_rotar`: todo el tablero cambia cada 15 s) y
+    `rendimiento-real.json` (`_variar`: la maqueta con lo que se mueve en producción).
+  - **Pruebas:** 2 nuevas, una de la caché de gráficos y otra del DOM remendado nodo a nodo. Hay 108 de 108.
 
 
 ### Cambiado
 
+- **El tablero pinta cada refresco en menos de 50 ms en la T11620-6** (HIG-245). La primera medida llegaba a 99 ms
+  con el resumen y a 87 ms con la historia. Ahora queda en 28–46 ms con lo que cambia en producción y en 33–39 ms
+  con la historia. El peor caso, todo el tablero cambiando, puede llegar a 52 ms, y Nornas nunca lo produce.
+  - `remendar()` cambia el DOM nodo a nodo desde una plantilla, en vez de reescribirlo con `innerHTML`: lo que no
+    cambia no se vuelve a crear ni a pintar.
+  - `ajustar()` escribe todos los cuerpos y mira el desborde una sola vez: un layout forzado, no cuatro.
+  - Las sparklines y las tiras se recuerdan por sus argumentos (hasta 400), y hay un `Intl.NumberFormat` por número
+    de decimales.
+- **El README de Hlidskjalf ya no dice que `RECARGAR` recarga el tablero.** El soak de HIG-245 mostró que ni esa
+  acción, ni el botón de inicio, ni la recarga de 6 h recargan la página cuando la URL no cambia: Chromium lo trata
+  como una navegación dentro del mismo documento. Hasta el arreglo (HIG-253), se recarga por CDP con
+  `rendimiento.mjs recargar`. La memoria no necesita la recarga, pero los despliegues sí.
 - **Los README cuentan el producto de hoy.** El de la raíz seguía en la plataforma demo con Heimdall como primer
   servicio y un párrafo de versiones que acababa en la `0.5.22`. Ahora abre con qué vigila Yggdrasil en los dos
   hosts, cómo y dónde se ve. El estado va en listas y tablas: la `0.5.32`, el Gate 4 abierto, la V2 de Hlidskjalf

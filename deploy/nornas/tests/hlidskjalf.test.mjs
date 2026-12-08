@@ -1340,7 +1340,7 @@ test("tablero: las tres tarjetas de 03 tienen un sitio fijo para cada cosa, y el
     const p = tablero.vistaProteccion(r, H24).cuerpo(0);
     assert.match(p, /<svg class="spark aviso" width="290" height="34"/);
     assert.match(p, /<svg class="tira" width="396" height="20"/);
-    assert.match(leer("../hlidskjalf/tablero.js"), /ajustar\(el, b\.cuerpo, 1\);/, "las tres se pintan sin subir de densidad");
+    assert.match(leer("../hlidskjalf/tablero.js"), /return \[el, b\.cuerpo\(0\)\];/, "las tres se pintan sin subir de densidad");
     assert.deepEqual(tablero.vistaTodo(r, H24).hosts.map((v) => v.cuerpo(0)),
         [tablero.vistaMidgard(r, H24), tablero.vistaOtroHost(r, H24), tablero.vistaProteccion(r, H24)].map((v) => v.cuerpo(0)), "con la historia");
 });
@@ -1621,8 +1621,8 @@ test("tablero: si no caben 12 fichas, los que fallan primero y una ficha junta e
     // Con Mimir, el bloque usa la historia, y vistaTodo y el repintado con la historia también
     assert.equal(tablero.vistaTodo({ ...base, servicios: CONTENEDORES }, fixtureHistoria("maqueta")).servicios.cuerpo(0),
         tablero.vistaServicios(CONTENEDORES, fixtureHistoria("maqueta")));
-    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHistoria\(r, h\) \{[^}]*pintarServicios\(vistaBloqueServicios\(r, h\)\);/);
-    assert.match(leer("../hlidskjalf/tablero.js"), /ajustar\(\$\("servicios"\), s\.cuerpo, 1\);/, "una sola densidad: la matriz es fija");
+    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHistoria\(r, h\) \{[^}]*\.concat\(\[pintarServicios\(vistaBloqueServicios\(r, h\)\)\]\)\);/);
+    assert.match(leer("../hlidskjalf/tablero.js"), /return \[\$\("servicios"\), s\.cuerpo\(0\)\];/, "una sola densidad: la matriz es fija");
     // La retícula de la matriz: 6 columnas de 51 px de alto y la tira de 270 px cabe en la ficha
     const css = leer("../hlidskjalf/tablero.css");
     assert.match(css, /\.fichas \{[^}]*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\); grid-auto-rows: 51px; gap: 6px 12px;/);
@@ -2200,6 +2200,45 @@ test("gráficos: con `unir`, la línea cruza los huecos entre mediciones y cada 
     assert.equal(etiquetas(suelta, "polyline"), 0, "sin `unir`, un hueco corta: dos puntos sueltos");
     assert.equal(etiquetas(suelta, "circle"), 2);
     assert.equal(etiquetas(sparkline(v, { ancho: 100, alto: 30, cero: true, unir: true }), "circle"), 0, "sin `puntos`, solo la línea");
+});
+
+test("gráficos: sparkline y tira se recuerdan por lo que valen sus argumentos, no por quiénes son (HIG-245)", () => {
+    const { sparkline, tira } = tablero;
+    const o = { ancho: 300, alto: 30 }, v = [10, 12, 11, 13];
+    const primera = sparkline(v, o);
+    assert.equal(sparkline(v.slice(), { ...o }), primera, "otra copia de los mismos datos dibuja lo mismo");
+    v[3] = 30;
+    assert.notEqual(sparkline(v, o), primera, "la misma serie, cambiada, se vuelve a dibujar");
+    assert.equal(sparkline([10, 12, 11, 13], o), primera);
+    // La clave es JSON: NaN, Infinity y undefined pasan a null. Tienen que dibujarse igual que un hueco
+    assert.equal(sparkline([1, NaN, 3, Infinity, undefined], o), sparkline([1, null, 3, null, null], o));
+    assert.notEqual(tira(["ok", "critico"], { ancho: 100, alto: 8 }), tira(["ok", "ok"], { ancho: 100, alto: 8 }));
+    // Pasado el tope de 400, el recuerdo se vacía y vuelve a empezar: sigue dibujando lo mismo
+    for (let i = 0; i < 450; i++) sparkline([i, i + 1], o);
+    assert.equal(sparkline([10, 12, 11, 13], o), primera);
+    const fuente = leer("../hlidskjalf/tablero.js");
+    assert.match(fuente, /var RECUERDO = \{\}, RECORDADOS = 0, MAX_RECORDADOS = 400;/);
+    assert.match(fuente, /var sparkline = recordado\("sparkline", /);
+    assert.match(fuente, /var tira = recordado\("tira", /);
+});
+
+test("tablero: el DOM se remienda nodo a nodo y no se reescribe con innerHTML; el desborde se mira una vez (HIG-245)", () => {
+    const fuente = leer("../hlidskjalf/tablero.js");
+    // El único innerHTML que se asigna es el de la plantilla de remendar(): el documento no se reescribe entero
+    const codigo = fuente.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+    assert.deepEqual([...codigo.matchAll(/(\w+)\.innerHTML = /g)].map((m) => m[1]), ["t"]);
+    assert.match(fuente, /if \(pintado\[clave\] !== html\) \{ remendar\(el, html\); pintado\[clave\] = html; \}/);
+    assert.match(fuente, /remendar\(el\.querySelector\("\.cuerpo"\), x\[1\]\);/);
+    // ajustar(): primero escribe los cuerpos que cambian y después lee el desborde de todos (un layout forzado)
+    const ajustar = fuente.slice(fuente.indexOf("function ajustar(lista) {"), fuente.indexOf("function nombrarTapadas(el) {"));
+    assert.ok(ajustar.indexOf("remendar(") < ajustar.indexOf("scrollHeight"), "escribe antes de leer");
+    assert.equal((ajustar.match(/scrollHeight/g) || []).length, 1);
+    assert.match(fuente, /ajustar\(pintarHosts\(v\.hosts\)\.concat\(\[pintarServicios\(v\.servicios\)\]\)\);/);
+    // igualar() deja los atributos iguales: el style que pone el pie al ocultar un elemento se quita al remendar
+    assert.match(fuente, /if \(!y\.hasAttribute\(n\)\) x\.removeAttribute\(n\);/);
+    // Un formateador de números por cantidad de decimales, no uno por llamada
+    assert.match(fuente, /var f = FORMATOS\[d\] \|\| \(FORMATOS\[d\] = new Intl\.NumberFormat\(/);
+    assert.equal((fuente.match(/new Intl\.NumberFormat/g) || []).length, 1);
 });
 
 test("gráficos: cada segmento es ok, aviso, critico o nodato; un hueco nunca sale verde", () => {

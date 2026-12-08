@@ -152,11 +152,17 @@ ssh jalcala@midgard \
 - Para actualizar solo el APK y conservar la URL: `bash hlidskjalf/instalar.sh </dev/null`.
 - **Salir del kiosco**: cinco toques seguidos en la esquina superior izquierda abren los Ajustes.
   Desde ahí, *Aplicaciones → Pantalla de inicio* devuelve el lanzador de siempre.
-- **Recargar el tablero** (por ejemplo, tras un despliegue, para no esperar la recarga de 6 h):
+- **Recargar el tablero** (por ejemplo, tras un despliegue): hoy **solo por CDP**.
 
   ```sh
-  adb shell am start -a com.higerotech.hlidskjalf.RECARGAR -n com.higerotech.hlidskjalf/.Tablero
+  ANDROID_SERIAL=<tablet> node hlidskjalf/rendimiento.mjs recargar
   ```
+
+  Ni la acción `RECARGAR`, ni el botón de inicio, ni la recarga de 6 h de la app recargan la página mientras la URL
+  no cambie: `cargar()` hace `loadUrl` con la misma URL, y como solo difiere el fragmento `#t=`, Chromium lo trata
+  como una navegación dentro del mismo documento. Se vio en el soak de HIG-245 (la página seguía viva tras
+  `RECARGAR`), y el arreglo es HIG-253. Hasta entonces, un despliegue de Nornas no llega a la tablet sin esta orden.
+  Una URL nueva (`instalar.sh`, `vista-previa.sh`) sí carga.
 
   **Nunca con `am start -S` ni `am force-stop`.** En Android 16, parar a la fuerza la app que hace de
   pantalla de inicio y relanzarla deja el renderer del WebView rechazado y el tablero en negro. Se
@@ -235,6 +241,8 @@ Windows, uno viejo puede seguir escuchando y el nuevo no arranca.
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
 | `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y «Sin conexión», los dos en gris |
 | `tablero.lista` | los ocho escenarios del tablero completo (HIG-244), en orden: `tablero-sano`; la maqueta (`resumen-v2-maqueta.json`); `tablero-wan1-caida`; `tablero-sin-conexion`, que responde 10 s y después corta, y se mide a los 80 s, ya en SIN DATOS; `tablero-thor-viejo`, con midgard sin publicar desde hace 25 min; `incidentes-6`; `tablero-historia-parcial`, con la historia parcial del contrato; y `proteccion-respaldo-fallido`. Los recorre `vista-previa.sh recorrer` |
+| `rendimiento-peor.json` | para medir ([Rendimiento](#rendimiento)): con `_rotar`, cada resumen es el escenario siguiente de `tablero.lista` (sin los que cortan la conexión), así que todo el tablero cambia cada 15 s. Nornas nunca hace eso |
+| `rendimiento-real.json` | para medir: la maqueta con `_variar`, que mueve en cada resumen lo que se mueve en producción (latencias, edad de Thor, temperatura de la CPU, espacio libre y los tiempos que crecen). Es el escenario del soak |
 
 Las alertas, los incidentes, los avisos y los hallazgos conservan su antigüedad: el servidor desplaza todo `desde` y
 `hasta` lo mismo que `generado` hasta la hora actual, y las marcas de la historia (los eventos de 24 h), lo mismo que
@@ -250,3 +258,76 @@ El medidor también funciona en Chrome de escritorio sin interfaz.
 `--window-size=1296,895 --force-device-scale-factor=1.5` da los 1280×800 px CSS de la tablet; con
 `--window-size=1280,800`, la ventana se queda en 1264×705. El `zoom` reproduce la retícula a cualquier ancho, pero el tamaño que cuenta es el de
 la tablet.
+
+## Rendimiento
+
+El presupuesto es el RNF03 del [PRD](../docs/01-requirements/hlidskjalf-v2.md): render de un refresco < 50 ms, heap
+estable (±10 %) entre 1 h y 6 h y CPU del renderer en reposo < 5 %. Se midió en la T11620-6 con la V2 en la vista
+previa (HIG-245, soak de 6 h del 2026-12-07 con `rendimiento-real.json`):
+
+| Medida | Resultado | Presupuesto |
+|---|---|---|
+| Render del resumen (cada 15 s), de que llega hasta que el hilo queda libre | mediana 39,8 ms, máx 47,4 ms (54 refrescos trazados) | < 50 ms ✅ |
+| Render de la historia (cada 60 s) | mediana 25,5 ms, máx 40,8 ms (11 refrescos) | < 50 ms ✅ |
+| CPU del renderer en reposo, media de intervalos de 5 min | 2,7 % de un núcleo (máx 2,9 %) | < 5 % ✅ |
+| Frames perdidos | 0 en 11 trazas de 75 s (unos 4.100 frames) | — |
+| Memoria del proceso (PSS) entre 1 h y 6 h | renderer +0,6 %, app −1,7 % | — |
+| Heap de JS tras GC entre 1 h y 6 h | 1.376 → 1.797 kB (+30,6 %); sin el código compilado, +2,2 % | ±10 % ✅ (ver abajo) |
+| `process is bad` en el logcat | 0 | — |
+
+Como referencia, la V1 en producción, medida igual durante 12 min el 2026-12-08:
+
+| Medida | V1 (producción) | V2 (soak) |
+|---|---|---|
+| Render del resumen, mediana (máx) | 55,9 ms (60,8 ms) | 39,8 ms (47,4 ms) |
+| CPU del renderer en reposo | 2,9 % | 2,7 % |
+| PSS del renderer | 95 MB | 108 MB |
+| Heap de JS tras GC | 0,8 MB | 1,4–1,8 MB |
+| Frames perdidos | 0 en 3 trazas | 0 en 11 trazas |
+
+La V2 pinta más deprisa que la V1, aunque enseña más: historia, tendencias y doce fichas. Gasta la misma CPU y
+unos 13 MB más de memoria del proceso.
+
+**El heap crece por código compilado, no por datos.** Una instantánea del heap a las 6 h, comparada con la de una
+página recién cargada, da 475 kB más de código (V8 optimiza las funciones del tablero con las horas, por eso sube a
+escalones y se queda plano entre ellos) y un 2,2 % más en todo lo demás: objetos, arrays, cadenas y DOM. La caché de
+gráficos (`RECUERDO`) ocupa unos 14 kB. Jeremi aceptó el presupuesto con esa lectura (2026-12-07): el ±10 % está para
+cazar fugas, y no la hay.
+
+**Qué bajó el render.** La primera medida pasaba de 50 ms, y estos cambios de `tablero.js` lo dejaron dentro:
+
+| Refresco | Antes | Después |
+|---|---|---|
+| Resumen, todo el tablero cambiando (`rendimiento-peor`) | 42–99 ms | 37–52 ms |
+| Resumen, solo lo que cambia en producción (`rendimiento-real`) | 34–64 ms | 28–46 ms |
+| Historia | 63–87 ms | 33–39 ms |
+
+- `remendar()` cambia el DOM nodo a nodo desde una plantilla, en vez de reescribirlo con `innerHTML`.
+- `ajustar()` escribe todos los cuerpos y mira el desborde una sola vez: un layout forzado, no cuatro.
+- Las sparklines y las tiras se recuerdan por sus argumentos, y hay un `Intl.NumberFormat` por número de decimales.
+
+El peor caso todavía puede llegar a 52 ms, pero Nornas nunca cambia todo el tablero de un resumen al siguiente.
+
+**La recarga de 6 h no hace falta para la memoria.** Aun así, hace falta para que lleguen los despliegues, y hoy no
+recarga (ver [Instalar](#instalar), HIG-253).
+
+**Cómo se mide.** `rendimiento.mjs` saca por adb la PSS y la CPU de la app y del renderer, y por CDP el heap tras una
+recolección, los nodos y el render de cada refresco. Para el render envuelve el `fetch` de la página, sin trazar, y
+cada 30 min graba 75 s de traza para las tareas y los frames. No lee la URL, que lleva el token:
+
+```sh
+python3 hlidskjalf/vista-previa.py &                                  # puerto 8099
+bash hlidskjalf/vista-previa.sh probar hlidskjalf/escenarios/rendimiento-real.json
+ANDROID_SERIAL=<nombre mDNS> REVERSO=8099 node hlidskjalf/rendimiento.mjs muestrear 365 5 6
+node hlidskjalf/rendimiento.mjs informe                               # tabla, 1 h frente a 6 h, CPU, render y frames
+```
+
+- **`ANDROID_SERIAL` con el nombre mDNS** que da `adb devices` (`adb-<serie>-<id>._adb-tls-connect._tcp`), no
+  ip:puerto: la depuración inalámbrica cambia de puerto en cada activación.
+- **Android la apaga en cada cambio de red Wi-Fi.** Un salto de banda cuenta como cambio de red. El 2026-12-07,
+  Smart Connect del punto de acceso llevaba la tablet de 2,4 a 5 GHz y de vuelta cada pocas horas, y cortó el soak
+  dos veces. Desde entonces cada banda tiene su nombre y la tablet está en la de 2,4 GHz.
+- **Para reactivarla, mejor el mosaico de ajustes rápidos.** Abrir Ajustes encima del tablero lo pausa: la CPU baja
+  al 0,1 % y esas muestras no valen. Después, el botón de inicio vuelve al tablero.
+- **Cada muestra rehace el `adb reverse`**, y una tablet perdida deja la muestra con su error sin parar la prueba.
+  `INICIO` y `N0` continúan una prueba cortada.

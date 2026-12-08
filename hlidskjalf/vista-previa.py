@@ -25,6 +25,12 @@ N s de cargar la página (4 por defecto), para medir ese estado. Con `"_espera":
 el informe falla si la cabecera no llega a ese estado (lo que mide: el texto de la pastilla, la frescura y si la
 página está atenuada).
 
+Para medir el rendimiento (HIG-245, rendimiento.mjs): con `"_rotar"` (una lista de rutas relativas a la raíz, o la
+ruta de un fichero como tablero.lista), cada resumen es el escenario siguiente de la lista, sin los que cortan la
+conexión (escenarios/rendimiento-peor.json: todo el tablero cambia cada 15 s). Con `"_variar": true`, cada resumen
+mueve lo que en producción se mueve entre dos resúmenes: latencias, edad de Thor, temperatura de CPU, espacio libre
+y los tiempos que crecen (escenarios/rendimiento-real.json, sobre la maqueta).
+
 Cada respuesta lleva `X-Vista-Previa`, el SHA-256 de este fichero: vista-previa.sh se niega a probar contra un
 servidor que no sea este (en Windows, un vista-previa.py viejo puede seguir escuchando en el puerto, 2026-12-07).
 
@@ -34,7 +40,9 @@ servidor que no sea este (en Windows, un vista-previa.py viejo puede seguir escu
 import hashlib
 import json
 import os
+import random
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -159,12 +167,66 @@ def cortado(r):
     return isinstance(corte, (int, float)) and time.time() - (TRABAJO / "escenario").stat().st_mtime > corte
 
 
-def escenario():
-    r = escenario_crudo()
+TURNO = {"i": -1}
+TURNO_CERROJO = threading.Lock()
+
+
+def de_turno(r, ruta, avanzar):
+    """Con `"_rotar"`, el escenario de turno y su ruta; el turno avanza con cada resumen. `_rotar` es una lista de
+    rutas relativas a la raíz del repositorio, o la ruta (relativa al escenario) de un fichero con una por línea,
+    como tablero.lista. Los que cortan la conexión no entran: la rotación es para medir el tablero pintando sin
+    parar (HIG-245). Sin `_rotar`, el mismo escenario."""
+    if not r.get("_rotar"):
+        return r, ruta
+    raiz = AQUI.parent
+    lista = r["_rotar"] if isinstance(r["_rotar"], list) else (ruta.parent / r["_rotar"]).read_text(encoding="utf-8").splitlines()
+    rutas = [raiz / x.strip() for x in lista if x.strip() and not x.strip().startswith("#")]
+    leidos = [(json.loads(p.read_text(encoding="utf-8")), p) for p in rutas]
+    leidos = [(e, p) for e, p in leidos if not e.get("_sin_conexion") and "_corte_s" not in e]
+    with TURNO_CERROJO:
+        if avanzar or TURNO["i"] < 0:
+            TURNO["i"] += 1
+        return leidos[TURNO["i"] % len(leidos)]
+
+
+INICIO = time.time()
+
+
+def variar(r):
+    """Lo que en producción cambia de un resumen al siguiente (HIG-245): la latencia de cada WAN, la edad de las
+    métricas de Thor, la temperatura de CPU y el espacio libre de cada host, y el tiempo desde la última medición
+    y desde el arranque, que crecen. Así el tablero repinta lo que repintaría con datos reales."""
+    pasado = int(time.time() - INICIO)
+    for w in r.get("wan") or []:
+        if isinstance(w.get("latencia_p95_ms"), (int, float)):
+            w["latencia_p95_ms"] = max(1, w["latencia_p95_ms"] + random.randint(-4, 4))
+        if isinstance(w.get("medicion_hace_s"), (int, float)):
+            w["medicion_hace_s"] += pasado % 3600
+    for h in [r.get("host") or {}] + list(r.get("hosts") or []):
+        if isinstance(h.get("thor_hace_s"), (int, float)):
+            h["thor_hace_s"] = random.randint(5, 59)
+        for k in ("arranque_hace_s",):
+            if isinstance(h.get(k), (int, float)):
+                h[k] += pasado
+        if isinstance(h.get("cpu_temperatura_c"), (int, float)):
+            h["cpu_temperatura_c"] += random.randint(-1, 1)
+        for f in h.get("fs") or []:
+            if isinstance(f.get("libre_bytes"), (int, float)):
+                f["libre_bytes"] -= random.randint(0, 2 * 10**9)
+
+
+def escenario(avanzar=False):
+    """El escenario que se sirve ahora, con sus fechas al día, y su ruta (para resolver su `_historia`). Con
+    `"_variar": true`, además cambian las cifras que cambian en producción (variar)."""
+    ruta = Path((TRABAJO / "escenario").read_text(encoding="utf-8").strip())
+    elegido = json.loads(ruta.read_text(encoding="utf-8"))
+    r, ruta = de_turno(elegido, ruta, avanzar)
+    if elegido.get("_variar"):
+        variar(r)
     ahora = int(time.time())
     desplazar_fechas(r, ahora - int(r.get("generado") or ahora))
     r["generado"] = ahora
-    return r
+    return r, ruta
 
 
 def historia_al_dia(h):
@@ -188,14 +250,13 @@ def historia_al_dia(h):
 HISTORIA_MAQUETA = AQUI.parent / "deploy" / "nornas" / "tests" / "fixtures" / "historia-v1-maqueta.json"
 
 
-def historia(r):
-    """La historia del escenario `r`, o None si el escenario la quiere caída (`_historia` a null)."""
+def historia(r, ruta):
+    """La historia del escenario `r` (leído de `ruta`), o None si el escenario la quiere caída (`_historia` a null)."""
     if "_historia" not in r:
         return historia_al_dia(json.loads(HISTORIA_MAQUETA.read_text(encoding="utf-8")))
     if r["_historia"] is None:
         return None
-    base = Path((TRABAJO / "escenario").read_text(encoding="utf-8").strip()).parent
-    return historia_al_dia(json.loads((base / r["_historia"]).read_text(encoding="utf-8")))
+    return historia_al_dia(json.loads((ruta.parent / r["_historia"]).read_text(encoding="utf-8")))
 
 
 class Servidor(ThreadingHTTPServer):
@@ -224,17 +285,17 @@ class Manejador(BaseHTTPRequestHandler):
                 html, csp = pagina()
                 self.responder(200, html, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
             elif ruta == "/hlidskjalf/resumen":
-                r = escenario()
+                r, _ = escenario(avanzar=True)
                 if cortado(r):
                     self.close_connection = True   # sin respuesta: el fetch de la página falla con TypeError
                     return
                 self.responder(200, json.dumps(r, ensure_ascii=False), "application/json")
             elif ruta == "/hlidskjalf/historia":
-                r = escenario()
+                r, ruta_r = escenario()
                 if cortado(r):
                     self.close_connection = True
                     return
-                h = historia(r)
+                h = historia(r, ruta_r)
                 if h is None:
                     self.responder(503, json.dumps({"error": "historia caída (escenario)"}), "application/json")
                 else:
