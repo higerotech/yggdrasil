@@ -18,7 +18,13 @@
 // La URL de la página lleva el token: de /json solo se usan el tipo y el webSocketDebuggerUrl, y de la URL solo se
 // mira si es la de la vista previa (puerto 8099). Nada de eso se imprime ni se guarda.
 //
-// Variables: ADB (ruta de adb), ANDROID_SERIAL (la tablet), PUERTO_CDP (9223 por defecto).
+// Variables: ADB (ruta de adb), ANDROID_SERIAL (la tablet; con ip:puerto, cada muestra vuelve a conectar),
+// REVERSO (el puerto de la vista previa, 8099: cada muestra rehace su `adb reverse`) y PUERTO_CDP (9223).
+// Mejor que ip:puerto, el nombre mDNS que da `adb devices` (adb-<serie>-<id>._adb-tls-connect._tcp): el puerto de la
+// depuración inalámbrica cambia cada vez que se reactiva, y el servidor de adb vuelve a conectar por ese nombre solo
+// (el 2026-12-07 cambió a los 190 min y la prueba con ip:puerto se quedó sin tablet).
+// INICIO (ms desde epoch) y N0 continúan una prueba cortada: los minutos siguen contando desde el inicio original y
+// la numeración de las muestras sigue, así que no se pisan las trazas.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -69,6 +75,14 @@ async function elegirRenderer() {
     }
     return mejor;
 }
+// La depuración inalámbrica se apaga sola a veces (el 2026-12-07, a los 10 min de prueba) y con ella el
+// `adb reverse` de la vista previa: la tablet se queda sin datos. Cada muestra vuelve a conectar y, con REVERSO
+// (el puerto de la vista previa), rehace el túnel. Si no se puede, la muestra lleva el error y la prueba sigue.
+function asegurarAdb() {
+    const serie = process.env.ANDROID_SERIAL || "";
+    if (serie.includes(":")) { try { adb("connect", serie); } catch { /* sigue apagada */ } }
+    if (process.env.REVERSO) adb("reverse", `tcp:${process.env.REVERSO}`, `tcp:${process.env.REVERSO}`);
+}
 function procesosMalos() {
     return Number(sh("logcat -d -b main,system | grep -c 'process is bad' || true").trim() || 0);
 }
@@ -76,15 +90,23 @@ function procesosMalos() {
 // --- CDP ------------------------------------------------------------------------------------------------------
 export async function conectar(app) {
     adb("forward", `tcp:${PUERTO_CDP}`, `localabstract:webview_devtools_remote_${app}`);
-    const lista = await (await fetch(`http://127.0.0.1:${PUERTO_CDP}/json`)).json();
+    // Con la tablet perdida, un WebSocket que ni abre ni falla deja el bucle de eventos vacío y node sale a mitad
+    // de prueba («unsettled top-level await», el 2026-12-07 a los 206 min). Todo lo de CDP tiene plazo y el cierre
+    // rechaza lo pendiente: la muestra lleva el error y la prueba sigue.
+    const lista = await (await fetch(`http://127.0.0.1:${PUERTO_CDP}/json`, { signal: AbortSignal.timeout(10000) })).json();
     const pagina = lista.find((t) => t.type === "page");
     if (!pagina) throw new Error("el WebView no tiene página");
     let vista = false;
     try { vista = new URL(pagina.url).port === "8099"; } catch { vista = false; }
     const ws = new WebSocket(pagina.webSocketDebuggerUrl);
-    await new Promise((ok, mal) => { ws.onopen = ok; ws.onerror = () => mal(new Error("CDP no abre")); });
+    await new Promise((ok, mal) => {
+        const plazo = setTimeout(() => { ws.close(); mal(new Error("CDP no abre en 10 s")); }, 10000);
+        ws.onopen = () => { clearTimeout(plazo); ok(); };
+        ws.onerror = () => { clearTimeout(plazo); mal(new Error("CDP no abre")); };
+    });
     let id = 0;
     const pendientes = new Map(), oyentes = new Map();
+    ws.onclose = () => { for (const { mal } of pendientes.values()) mal(new Error("CDP cerrado")); pendientes.clear(); };
     ws.onmessage = (m) => {
         const d = JSON.parse(m.data);
         if (d.id && pendientes.has(d.id)) {
@@ -97,7 +119,8 @@ export async function conectar(app) {
         vista,
         enviar: (method, params = {}) => new Promise((ok, mal) => {
             const n = ++id;
-            pendientes.set(n, { ok, mal });
+            const plazo = setTimeout(() => { pendientes.delete(n); mal(new Error(`CDP ${method}: sin respuesta en 60 s`)); }, 60000);
+            pendientes.set(n, { ok: (v) => { clearTimeout(plazo); ok(v); }, mal: (e) => { clearTimeout(plazo); mal(e); } });
             ws.send(JSON.stringify({ id: n, method, params }));
         }),
         al: (method, fn) => oyentes.set(method, fn),
@@ -153,7 +176,10 @@ async function heap(cdp) {
 async function trazar(cdp, segundos) {
     const eventos = [];
     cdp.al("Tracing.dataCollected", (p) => { for (const e of p.value) eventos.push(e); });
-    const fin = new Promise((ok) => cdp.al("Tracing.tracingComplete", ok));
+    const fin = new Promise((ok, mal) => {
+        const plazo = setTimeout(() => mal(new Error("la traza no se cierra 60 s después de lo previsto")), (segundos + 60) * 1000);
+        cdp.al("Tracing.tracingComplete", () => { clearTimeout(plazo); ok(); });
+    });
     await cdp.enviar("Tracing.start", {
         transferMode: "ReportEvents",
         traceConfig: {
@@ -234,13 +260,16 @@ export function analizarTraza(eventos) {
 // --- muestrear ------------------------------------------------------------------------------------------------
 async function muestrear(minutos, cadaMin, trazaCada) {
     mkdirSync(TRABAJO, { recursive: true });
-    const inicio = Date.now();
+    // INICIO (ms desde epoch) y N0 continúan una prueba cortada: los minutos se cuentan desde el inicio original
+    // y la numeración sigue, para no pisar las trazas ni partir la comparación de 1 h y 6 h
+    const inicio = Number(process.env.INICIO) || Date.now();
     let app = pidApp(), renderer = await elegirRenderer();
     let previo = null;   // {t, app, renderer} en ticks, para la CPU del intervalo
-    for (let n = 0; ; n++) {
+    for (let n = Number(process.env.N0) || 0; ; n++) {
         const t = Date.now();
         const m = { n, hora: new Date(t).toISOString(), min: Math.round((t - inicio) / 6000) / 10 };
         try {
+            asegurarAdb();
             const appAhora = pidApp();
             if (appAhora !== app || !renderers().includes(renderer)) {
                 m.cambio = `app ${app}→${appAhora}, renderer ${renderer}→?`;

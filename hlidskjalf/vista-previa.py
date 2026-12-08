@@ -25,6 +25,12 @@ N s de cargar la página (4 por defecto), para medir ese estado. Con `"_espera":
 el informe falla si la cabecera no llega a ese estado (lo que mide: el texto de la pastilla, la frescura y si la
 página está atenuada).
 
+Para medir el rendimiento (HIG-245, rendimiento.mjs): con `"_rotar"` (una lista de rutas relativas a la raíz, o la
+ruta de un fichero como tablero.lista), cada resumen es el escenario siguiente de la lista, sin los que cortan la
+conexión (escenarios/rendimiento-peor.json: todo el tablero cambia cada 15 s). Con `"_variar": true`, cada resumen
+mueve lo que en producción se mueve entre dos resúmenes: latencias, edad de Thor, temperatura de CPU, espacio libre
+y los tiempos que crecen (escenarios/rendimiento-real.json, sobre la maqueta).
+
 Cada respuesta lleva `X-Vista-Previa`, el SHA-256 de este fichero: vista-previa.sh se niega a probar contra un
 servidor que no sea este (en Windows, un vista-previa.py viejo puede seguir escuchando en el puerto, 2026-12-07).
 
