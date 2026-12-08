@@ -10,8 +10,8 @@
 # no va a ninguna tienda. Reinstalar exige la misma clave: compilar siempre en la misma máquina.
 set -euo pipefail
 
-VERSION_NAME=0.2.0   # HIG-231: etiqueta HLIDSKJALF e icono con el isotipo
-VERSION_CODE=2
+VERSION_NAME=0.2.1   # HIG-253: RECARGAR, inicio y la recarga de 6 h recargan de verdad
+VERSION_CODE=3
 AQUI=$(cd "$(dirname "$0")" && pwd)
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 [ -n "$SDK" ] || { echo "construir: falta ANDROID_HOME"; exit 1; }

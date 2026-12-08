@@ -28,8 +28,9 @@ import java.nio.charset.StandardCharsets;
  *
  * La página se refresca sola (pide el resumen cada 15 s y avisa si pierde la conexión); esta
  * actividad solo cubre lo que la página no puede: la primera carga sin red, la navegación fuera
- * del tablero y una recarga completa cada 6 h para que el WebView no acumule memoria en una
- * tablet de 1 GB.
+ * del tablero y una recarga completa cada 6 h, para que un despliegue de Nornas llegue a la tablet
+ * aunque nadie toque RECARGAR. La memoria no la necesita: en 6 h de soak (HIG-245) los procesos no
+ * crecieron.
  *
  * La URL vive en files/url (la escribe instalar.sh con run-as); lleva el token en el fragmento.
  * Salida del kiosco: cinco toques seguidos en la esquina superior izquierda abren los Ajustes.
@@ -40,6 +41,7 @@ public class Tablero extends Activity {
     private static final String URL_DEFECTO = "http://192.0.2.10:1880/hlidskjalf/";
     private static final long REINTENTO_MS = 30_000;
     private static final long RECARGA_MS = 6 * 3600_000L;
+    private static final String EN_BLANCO = "about:blank";
     private static final int ESQUINA_PX = 120;
     private static final int TOQUES_SALIDA = 5;
     private static final long VENTANA_TOQUES_MS = 4_000;
@@ -47,6 +49,7 @@ public class Tablero extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView web;
     private String url;
+    private String pendiente;   // URL que se carga cuando termine about:blank (ver cargar())
     private int toques;
     private long primerToque;
 
@@ -80,17 +83,37 @@ public class Tablero extends Activity {
         cargar();
     }
 
+    /**
+     * Carga o recarga el tablero (HIG-253). Un loadUrl() a la página que ya se ve solo cambia el
+     * fragmento (la página quita #t= de la barra de direcciones) y Chromium lo trata como una
+     * navegación dentro del mismo documento: no pide nada al servidor, así que ni RECARGAR, ni el
+     * botón de inicio, ni la recarga de 6 h traían un despliegue nuevo de Nornas, ni el token nuevo
+     * de instalar.sh. WebView.reload() tampoco sirve: en el WebView 140 de la T11620-6 no inicia
+     * ninguna navegación (2026-12-08, sin eventos de Page ni de Network por CDP).
+     * Por eso, si la página que se ve es la del tablero (se compara con ella, no con files/url), se
+     * pasa por about:blank y, cuando termina, loadUrl(): dos cargas completas que no dependen del
+     * JavaScript de la página. Con otra página, o con la de reintento, basta loadUrl().
+     */
     private void cargar() {
         handler.removeCallbacks(cargar);
         url = leerUrl();
-        Log.i(TAG, "cargando el tablero de " + sinFragmento(url));
-        web.loadUrl(url);
+        String vista = web.getUrl();
+        if (vista != null && sinFragmento(vista).equals(sinFragmento(url))) {
+            Log.i(TAG, "recargando el tablero de " + sinFragmento(url) + " desde about:blank");
+            pendiente = url;
+            web.loadUrl(EN_BLANCO);
+        } else {
+            Log.i(TAG, "cargando el tablero de " + sinFragmento(url));
+            pendiente = null;
+            web.loadUrl(url);
+        }
         handler.postDelayed(cargar, RECARGA_MS);
     }
 
     private void reintentar(String motivo) {
         Log.w(TAG, "sin tablero: " + motivo);
         handler.removeCallbacks(cargar);
+        pendiente = null;
         // Colores en rgb(): en contenido cargado como datos, «#» puede cortar el documento.
         String html = "<html style=\"background:rgb(13,17,23)\"><body style=\"margin:0;background:rgb(13,17,23);"
                 + "color:rgb(230,237,243);font:24px sans-serif;"
@@ -134,6 +157,17 @@ public class Tablero extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
             return !mismoOrigen(req.getUrl().toString());   // kiosco: no se sale del tablero
+        }
+
+        @Override
+        public void onPageFinished(WebView v, String cargadaYa) {
+            // Segundo paso de la recarga. Si about:blank no llegara a terminar, el siguiente
+            // cargar() ve otra página y hace loadUrl(), así que nunca se queda en blanco más de 6 h.
+            if (pendiente != null && EN_BLANCO.equals(cargadaYa)) {
+                String u = pendiente;
+                pendiente = null;
+                v.loadUrl(u);
+            }
         }
 
         @Override
