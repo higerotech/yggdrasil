@@ -461,6 +461,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Corregido
 
+- **PROTECCIÓN DE DATOS salía en verde sin datos de FAFNIR** (HIG-252). La tarjeta decía «● SALUDABLE» y el KPI iba en
+  verde con «Sin datos de FAFNIR», mientras el Centro de incidentes enseñaba la redundancia insuficiente de FAFNIR.
+  FAFNIR no contaba para el estado si no tenía datos. Ahora cuenta como `nodato`: con los respaldos al día, la
+  tarjeta y el KPI van en gris (SIN DATOS). Si un respaldo pide ámbar o rojo, manda lo peor, y con datos de FAFNIR
+  nada cambia (decisión de Jeremi del 2026-12-07). Comprobado en la tablet con el escenario 7, `tablero-historia-parcial`.
 - **La app de la tablet no recargaba el tablero** (HIG-253, APK 0.2.1, `versionCode` 3). Ni `RECARGAR`, ni el botón de
   inicio, ni atrás, ni la recarga de 6 h: un `loadUrl` a la página que ya se ve solo cambia el fragmento `#t=`, y
   Chromium lo trata como una navegación dentro del mismo documento. Un despliegue de Nornas no llegaba a la tablet, ni

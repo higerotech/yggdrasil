@@ -58,9 +58,9 @@ producción. La cabecera de batería («Tablet sin cargar») es la de la tablet 
 |---|---|
 | ![OPERACIÓN NORMAL: las dos WAN en línea, sin incidentes y todos los servicios operativos](capturas/v2-sano.webp) | ![OPERACIÓN DEGRADADA: wan2 con pérdida, FAFNIR con redundancia insuficiente y el hallazgo SMART de sda](capturas/v2-degradada.webp) |
 
-| wan1 caída (`tablero-wan1-caida`) |
-|---|
-| ![OPERACIÓN CRÍTICA: WAN 01 caída desde hace 2 h, en rojo, y un incidente en el centro](capturas/v2-wan1-caida.webp) |
+| wan1 caída (`tablero-wan1-caida`) | Sin datos de FAFNIR (`tablero-historia-parcial`) |
+|---|---|
+| ![OPERACIÓN CRÍTICA: WAN 01 caída desde hace 2 h, en rojo, y un incidente en el centro](capturas/v2-wan1-caida.webp) | ![PROTECCIÓN DE DATOS en gris, SIN DATOS, porque la historia no trae FAFNIR; el KPI también en gris](capturas/v2-sin-fafnir.webp) |
 
 ### Historia
 

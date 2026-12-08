@@ -1022,10 +1022,15 @@ test("tablero: protección de datos; la cifra es lo que está bajo política en 
     k = kpi(resumenKpi, fafnir(0));
     assert.equal(k.nivel, "aviso");
     assert.match(k.html, /sub">1 respaldo atrasado</);
-    // Sin FAFNIR en la historia, con respaldos al día: no se inventa una cifra
+    // Sin FAFNIR en la historia, con respaldos al día: no se inventa una cifra, y gris, nunca verde (HIG-252)
     k = kpi(sinRespaldos, null);
-    assert.equal(k.nivel, "ok");
+    assert.equal(k.nivel, "nodato");
     assert.match(k.html, /valor">—<\/span><span class="sub">Sin datos de FAFNIR</);
+    // Con la historia parcial (FAFNIR de 30 d en null), igual
+    k = kpi(sinRespaldos, historia30d({ fafnir_bajo_politica_bytes: null, fafnir_en_riesgo_bytes: null }));
+    assert.equal(k.nivel, "nodato");
+    // Un respaldo atrasado sigue mandando sobre el gris
+    assert.equal(kpi(resumenKpi, null).nivel, "aviso");
     assert.equal(tablero.fafnirHoy(fafnir(5), "fafnir_bajo_politica_bytes"), 5, "último punto de cada colección: 5 + 0");
     assert.equal(tablero.fafnirHoy(historia30d({ fafnir_bajo_politica_bytes: { series: [{ coleccion: "x", valores: dias([29, 7], [2, null]) }] } }),
         "fafnir_bajo_politica_bytes"), 7, "si hoy aún no hay punto, el último que haya");
@@ -1227,9 +1232,17 @@ test("tablero: PROTECCIÓN DE DATOS en todos sus estados, y sin datos en esquele
     for (const h of [null, undefined, { niveles: {} }, historia30d({ respaldo_resultado: null })]) {
         assert.deepEqual(tablero.tiraRespaldo(h, "yggdrasil"), Array(31).fill("nodato"));
     }
-    // Sin FAFNIR en la historia: «—», la línea de «sin historia», y el nivel es el de los respaldos
+    // Sin FAFNIR en la historia: «—», la línea de «sin historia», y gris aunque los respaldos estén al día (HIG-252)
     const sinFafnir = tablero.vistaProteccion(alDia, null);
-    assert.equal(sinFafnir.nivel, "ok");
+    assert.equal(sinFafnir.nivel, "nodato");
+    assert.equal(sinFafnir.vacio, false, "los respaldos sí tienen datos");
+    assert.match(sinFafnir.cabecera, /estado nodato">● SIN DATOS</);
+    assert.doesNotMatch(sinFafnir.cabecera, /SALUDABLE/);
+    const parcial = tablero.vistaProteccion(alDia, historia30d({ fafnir_bajo_politica_bytes: null, fafnir_en_riesgo_bytes: null,
+        respaldo_resultado: { series: [{ host: "midgard", respaldo: "yggdrasil", valores: Array(31).fill(1) }] } }));
+    assert.equal(parcial.nivel, "nodato", "historia parcial: FAFNIR en null");
+    // Si los respaldos piden ámbar o rojo, manda lo peor
+    assert.equal(tablero.vistaProteccion({ ...alDia, host: { respaldos: [{ nombre: "yggdrasil", hace_h: 26 }] } }, null).nivel, "aviso");
     assert.match(sinFafnir.cuerpo(0), /^<div class="fafnir nodato"><small>FAFNIR<\/small><div class="lectura"><span class="valor">—<\/span><div class="grafico"><div class="hist"><svg class="spark vacio"/);
 
     // Sin Mimir ni historia: esqueleto con los respaldos que se esperan (inventario del 2026-12-07)

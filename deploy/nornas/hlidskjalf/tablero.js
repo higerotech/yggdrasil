@@ -449,7 +449,9 @@
             : riesgo > 0 ? bytes(riesgo) + " en discos que fallan"
                 : bajo > 0 ? "Redundancia insuficiente"
                     : conFafnir ? "Redundancia completa" : "Sin datos de FAFNIR";
-        var nivel = peor(respaldos.concat(conFafnir ? [riesgo > 0 || bajo > 0 ? "aviso" : "ok"] : []));
+        // Sin FAFNIR, gris aunque los respaldos estén al día: un hueco nunca sale verde (HIG-252). peor() pone
+        // nodato por encima de ok y por debajo de aviso y critico, así que un respaldo atrasado sigue mandando.
+        var nivel = peor(respaldos.concat([!conFafnir ? "nodato" : riesgo > 0 || bajo > 0 ? "aviso" : "ok"]));
         return kpi(t, nivel, bytes(bajo), sub, tiraProteccion(h));
     }
     function todosLosServicios(r) {
@@ -921,7 +923,8 @@
     // - El respaldo de Yggdrasil: su antigüedad, en ámbar desde 26 h (V1), y su historial de ejecuciones de 30 d,
     //   el resultado del último intento de cada día (HIG-234). Un día sin intento es gris, nunca verde.
     // - Los demás respaldos (los de nidavellir), en una línea con su antigüedad. Su historial llega con HIG-249.
-    // Sin Mimir, la parte de los respaldos sale en esqueleto; FAFNIR solo depende de la historia.
+    // Sin Mimir, la parte de los respaldos sale en esqueleto; FAFNIR solo depende de la historia. Sin datos de
+    // FAFNIR, el bloque nunca sale verde (HIG-252, decisión de Jeremi del 2026-12-07).
     var SPARK_FAFNIR = { ancho: 290, alto: 34 }, TIRA_RESPALDO = { ancho: 396, alto: 20 };
     var RESPALDO_PRINCIPAL = "yggdrasil";
     // Los respaldos que se esperan (inventario de Mimir del 2026-12-07), para el esqueleto
@@ -969,9 +972,11 @@
     function vistaProteccion(r, h) {
         var respaldos = mimirOk(r) ? listaRespaldos(r.host || {}) : null;
         var fafnir = htmlFafnir(h);
-        var niveles = (respaldos || []).map(nivelRespaldo).concat(fafnir.nivel === "nodato" ? [] : [fafnir.nivel]);
-        var nivel = niveles.length ? peor(niveles) : "nodato";
-        return { nivel: nivel, vacio: !niveles.length, cabecera: tituloBloque("PROTECCIÓN DE DATOS", nivel),
+        // FAFNIR cuenta también sin datos (HIG-252): con los respaldos al día, el bloque queda en gris, SIN DATOS,
+        // en vez de SALUDABLE. Un respaldo atrasado o fallido sigue mandando (peor()).
+        var nivel = peor((respaldos || []).map(nivelRespaldo).concat([fafnir.nivel]));
+        var vacio = !(respaldos && respaldos.length) && fafnir.nivel === "nodato";
+        return { nivel: nivel, vacio: vacio, cabecera: tituloBloque("PROTECCIÓN DE DATOS", nivel),
             cuerpo: function () { return fafnir.html + htmlRespaldos(respaldos, h); } };
     }
 
