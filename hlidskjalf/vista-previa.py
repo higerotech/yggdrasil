@@ -4,7 +4,8 @@
 La tablet llega al PC por `adb reverse` (lo monta vista-previa.sh). El servidor arma la página
 igual que deploy/nornas/generar-flujo.py, con CSS y JS en línea y la CSP por hash, a partir de
 deploy/nornas/hlidskjalf/ tal como está en disco, y le añade un medidor. A los 4 s de pintar, el
-medidor compara cada bloque con la retícula de la V2 y dice qué queda recortado, solapado o fuera.
+medidor compara cada bloque con la retícula de la V2 y dice qué queda recortado, solapado o fuera, y
+qué texto no llega al contraste WCAG AA (HIG-246; el esqueleto atenuado es una excepción decidida).
 
     GET  /hlidskjalf/          la página, con el medidor
     GET  /hlidskjalf/resumen   el escenario elegido (hlidskjalf/escenarios/*.json, o un JSON propio)
@@ -107,6 +108,47 @@ MEDIDOR = """
       if (r.bottom > innerHeight + 1 || r.right > innerWidth + 1) out.fuera.push(texto(e));
     });
     Array.prototype.forEach.call(document.querySelectorAll(".ocultas"), function (e) { if (!e.hidden) out.pies.push(e.textContent); });
+    // Contraste WCAG de cada texto visible (HIG-246): su color con la opacidad acumulada de sus antecesores, sobre el
+    // fondo efectivo y, si un antecesor lleva grayscale(1) (datos viejos), los dos en gris. AA: 4,5:1, o 3:1 desde 24 px,
+    // o desde 18,66 px en negrita. El esqueleto (.bloque.vacio) es una excepción decidida: no lleva datos y se atenúa a
+    // propósito; se cuenta aparte.
+    out.contraste = { textos: 0, esqueleto: 0, peor: null, fallos: [] };
+    (function () {
+      var rgba = function (s) {
+        var m = s.match(/[0-9.]+/g) || [];
+        return { r: +m[0] || 0, g: +m[1] || 0, b: +m[2] || 0, a: m[3] === undefined ? 1 : +m[3] };
+      };
+      var lin = function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+      var lum = function (c) { return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b); };
+      var mezcla = function (f, b, a) { return { r: f.r * a + b.r * (1 - a), g: f.g * a + b.g * (1 - a), b: f.b * a + b.b * (1 - a) }; };
+      var gris = function (c) { var y = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return { r: y, g: y, b: y }; };
+      var vistos = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;
+      while ((n = w.nextNode())) {
+        var el = n.parentElement;
+        if (!n.textContent.trim() || !el || vistos.indexOf(el) >= 0 || !visible(el) || el.closest("[hidden], svg, script, style")) continue;
+        vistos.push(el);
+        if (el.closest(".bloque.vacio")) { out.contraste.esqueleto++; continue; }
+        var capas = [], opaco = false, o = 1, enGris = false;
+        for (var e = el; e; e = e.parentElement) {
+          var cs = getComputedStyle(e);
+          o *= +cs.opacity;
+          if (cs.filter.indexOf("grayscale(1)") >= 0) enGris = true;
+          var c = rgba(cs.backgroundColor);
+          if (!opaco && c.a > 0) { capas.push(c); opaco = c.a >= 1; }
+        }
+        var fondo = { r: 9, g: 14, b: 21 };
+        for (var i = capas.length - 1; i >= 0; i--) fondo = mezcla(capas[i], fondo, capas[i].a);
+        var st = getComputedStyle(el), t = rgba(st.color), frente = mezcla(t, fondo, t.a * o);
+        if (enGris) { frente = gris(frente); fondo = gris(fondo); }
+        var L1 = lum(frente), L2 = lum(fondo), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+        var px = parseFloat(st.fontSize), peso = parseInt(st.fontWeight, 10) || 400;
+        var minimo = px >= 24 || (px >= 18.66 && peso >= 700) ? 3 : 4.5;
+        var fila = { texto: texto(el), ratio: Math.round(ratio * 100) / 100, minimo: minimo, px: px };
+        out.contraste.textos++;
+        if (!out.contraste.peor || ratio / minimo < out.contraste.peor.ratio / out.contraste.peor.minimo) out.contraste.peor = fila;
+        if (ratio < minimo) out.contraste.fallos.push(fila);
+      }
+    })();
     // El estado de la cabecera, para comprobar el `_espera` del escenario
     out.cabecera = { estado: texto(document.getElementById("estado")), frescura: texto(document.getElementById("frescura")),
       atenuado: document.body.classList.contains("viejo") };
@@ -340,11 +382,18 @@ def informe():
     no_llega = [f"{k}: se esperaba {v!r} y hay {cab.get(k)!r}" for k, v in espera.items() if cab.get(k) != v]
     for x in d["anchos"]:
         print(f"  cortado a lo ancho ({x['px']} px): {x['elemento']}")
+    con = d.get("contraste") or {}
+    if con:
+        peor = con.get("peor") or {}
+        print(f"  contraste: {con.get('textos')} textos, {len(con.get('fallos', []))} por debajo de AA; el más justo, "
+              f"{peor.get('texto')!r} con {peor.get('ratio')}:1 (mín {peor.get('minimo')}); {con.get('esqueleto')} en esqueleto (excepción)")
     perdidas = ([("salto", x) for x in saltos] + [("cabecera", x) for x in no_llega] + [("recortado", x) for x in d["recortes"]] +
-                [("solapado", x) for x in d["solapes"]] + [("fuera", x) for x in d["fuera"]])
+                [("solapado", x) for x in d["solapes"]] + [("fuera", x) for x in d["fuera"]] +
+                [("contraste", x) for x in con.get("fallos", [])])
     for tipo, x in perdidas:
         print(f"  {tipo}: {x}")
-    print("  retícula exacta; nada recortado, solapado ni fuera de la pantalla" if not perdidas else f"  {len(perdidas)} problemas")
+    print("  retícula exacta; nada recortado, solapado ni fuera de la pantalla; todo el texto con contraste AA" if not perdidas
+          else f"  {len(perdidas)} problemas")
     return 1 if perdidas else 0
 
 if __name__ == "__main__":

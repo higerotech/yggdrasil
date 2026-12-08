@@ -1025,6 +1025,7 @@ test("tablero: protección de datos; la cifra es lo que está bajo política en 
     // Sin FAFNIR en la historia, con respaldos al día: no se inventa una cifra, y gris, nunca verde (HIG-252)
     k = kpi(sinRespaldos, null);
     assert.equal(k.nivel, "nodato");
+    assert.equal(k.vacio, false, "no es un esqueleto: no se atenúa y su texto cumple AA (HIG-246)");
     assert.match(k.html, /valor">—<\/span><span class="sub">Sin datos de FAFNIR</);
     // Con la historia parcial (FAFNIR de 30 d en null), igual
     k = kpi(sinRespaldos, historia30d({ fafnir_bajo_politica_bytes: null, fafnir_en_riesgo_bytes: null }));
@@ -2068,7 +2069,8 @@ test("escenarios: los ocho del tablero completo cumplen los contratos y son lo q
     assert.deepEqual(tablero.frescuraResumen(sc._medir_s, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "nodato", texto: "Sin conexión · hace 1 min" });
     assert.deepEqual(sc._espera, { estado: "SIN DATOS", atenuado: true }, "y el informe de la tablet lo comprueba");
     assert.equal(tablero.estadoSinDatos(sc._medir_s, "Sin conexión con midgard").texto, sc._espera.estado);
-    assert.match(leer("../hlidskjalf/tablero.css"), /body\.viejo main \{ opacity: 0\.45; \}/, "y todo atenuado");
+    assert.match(leer("../hlidskjalf/tablero.css"), /body\.viejo main \{ filter: grayscale\(1\); \}/,
+        "y todo en gris, sin opacidad: los últimos valores se leen con contraste AA (HIG-246)");
     // 5. Thor de midgard sin publicar: la etiqueta de MIDGARD lo dice y hay incidente del host
     const t = e["tablero-thor-viejo"];
     assert.deepEqual(t.r.incidentes.map((i) => i.id), ["host::midgard"]);

@@ -86,8 +86,8 @@ El estado nunca va solo por color: siempre lleva su palabra («● DEGRADADA») 
 conexión es no saber, no un incidente, y por eso es gris (decisión del 2026-12-07). Los tonos exactos y su validación
 para daltonismo están en el [sistema visual](../docs/02-design/hlidskjalf-v2-sistema-visual.md).
 
-Si la tablet se queda 60 s sin un resumen nuevo, la cabecera pasa a SIN DATOS y los bloques se atenúan: nunca
-enseña en verde algo que no sabe. También avisa de la batería de
+Si la tablet se queda 60 s sin un resumen nuevo, la cabecera pasa a SIN DATOS y los bloques pasan a gris: los últimos
+valores se leen, pero nunca enseña en verde algo que no sabe. También avisa de la batería de
 la tablet si no carga, si baja con el cable puesto (el USB de un PC no le da corriente suficiente) o
 si queda por debajo del 20 %. La batería la lee de `navigator.getBattery` y, si el WebView no la da,
 de la app (`window.HlidskjalfBateria.estado()`, ver [Tablet](#tablet)).
@@ -240,8 +240,9 @@ bash hlidskjalf/vista-previa.sh cerrar                   # restaura la URL (la c
 ```
 
 `probar` recarga la tablet con el escenario y guarda la captura en `hlidskjalf/build/vista-previa/`.
-Imprime la caja de cada bloque y lo que no se ve entero, y **sale con 1 si un bloque se sale de la retícula o
-se pierde algo**. Cada `probar` carga una URL nueva (`?prueba=`), que también recarga con una app 0.2.0 o anterior.
+Imprime la caja de cada bloque, lo que no se ve entero y el contraste del texto más justo, y **sale con 1 si un bloque
+se sale de la retícula, se pierde algo o un texto no llega a WCAG AA** (HIG-246; el esqueleto atenuado es una
+excepción y se cuenta aparte). Cada `probar` carga una URL nueva (`?prueba=`), que también recarga con una app 0.2.0 o anterior.
 `recorrer` hace `probar` con cada escenario de `escenarios/tablero.lista` (o de la lista que se le pase) y guarda
 `tablero-<n>-<escenario>.png`; sale con 1 si alguno pierde algo. El informe dice también el estado de la cabecera, y
 si el escenario trae `_espera` (`tablero-sin-conexion.json`), falla cuando la cabecera no llega a él. `abrir` y `probar`

@@ -461,6 +461,16 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Corregido
 
+- **Legibilidad y accesibilidad de la V2** (HIG-246), medidas en la T11620-6.
+  - **Datos viejos en gris, no atenuados.** Sin un resumen nuevo en 60 s, `opacity: 0.45` dejaba 134 textos por
+    debajo de WCAG AA (2,1–4,1:1). Ahora pasan a gris con `grayscale(1)`: se leen con AA y ningún color dice un
+    estado (decisión de Jeremi). PRD 0.2.3, escenario 6.
+  - **El KPI de Protección sin FAFNIR ya no se atenúa** (3,3:1): solo `sinDatos()` es un esqueleto.
+  - **El medidor de la vista previa comprueba el contraste** de cada texto visible, y `probar`/`recorrer` fallan si
+    uno no llega a AA. Los ocho escenarios pasan; el más justo, 5,46:1. El esqueleto atenuado es una excepción
+    decidida.
+  - **Prueba a 3 m superada:** con un escenario desconocido, Jeremi dijo en 5 s el estado global, qué fallaba y si
+    los datos eran frescos. Checklist en el sistema visual 0.1.16, sección 4.
 - **PROTECCIÓN DE DATOS salía en verde sin datos de FAFNIR** (HIG-252). La tarjeta decía «● SALUDABLE» y el KPI iba en
   verde con «Sin datos de FAFNIR», mientras el Centro de incidentes enseñaba la redundancia insuficiente de FAFNIR.
   FAFNIR no contaba para el estado si no tenía datos. Ahora cuenta como `nodato`: con los respaldos al día, la

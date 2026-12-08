@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-06
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 01-requirements
-* **Versión:** 0.2.2 (revisiones 2026-12-06, al pie)
+* **Versión:** 0.2.3 (revisiones 2026-12-06 y 2026-12-08, al pie)
 * **Gate:** 0 (V2)
 * **Feature/Épica ID:** F-002 (Linear: proyecto YGGDRASIL, hito «1 · Requisitos y decisiones», HIG-223)
 * **Nivel ASVS objetivo:** L1
@@ -129,7 +129,8 @@ journey
    comprar disco». La alerta pasa a hallazgo con ese comentario: deja de contar como incidente, pero sigue visible.
 5. **Caída.** wan1 cae. El incidente es crítico, la cabecera dice OPERACIÓN CRÍTICA y la tarjeta WAN 01 dice desde
    cuándo, como la V1.
-6. **Tablet sin conexión.** Pasados 60 s sin un resumen nuevo, la cabecera dice SIN DATOS y los bloques se atenúan.
+6. **Tablet sin conexión.** Pasados 60 s sin un resumen nuevo, la cabecera dice SIN DATOS y los bloques pasan a gris:
+   los últimos valores se leen, pero sin colores de estado (revisión 0.2.3).
    Nunca se ve en verde algo que no se sabe.
 
 ### Escenarios negativos / abuso (requerido por Gate 0)
@@ -466,3 +467,7 @@ quadrantChart
 > **Revisión 2026-12-06 (0.2.2).** Los recordatorios (`tipo="recordatorio"`, hoy los de pago de Servitel y NetUno) son
 > avisos aunque sean `warning`: no degradan la cabecera. Decisión de Jeremi; contrato en
 > [hlidskjalf-v2-contratos.md](../02-design/hlidskjalf-v2-contratos.md) 0.2.0.
+
+> **Revisión 2026-12-08 (0.2.3) — datos viejos en gris** (HIG-246). En el escenario 6, los bloques ya no se atenúan:
+> pasan a gris. Con la opacidad, 134 textos quedaban por debajo de WCAG AA. En gris, los últimos valores se leen y
+> ningún color dice un estado. Decisión de Jeremi.

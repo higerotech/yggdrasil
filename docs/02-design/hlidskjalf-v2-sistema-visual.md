@@ -1,10 +1,10 @@
 # Hlidskjalf V2 — sistema visual: escala, legibilidad, tokens y retícula
 
 * **Estado:** approved
-* **Fecha:** 2026-12-07
+* **Fecha:** 2026-12-08
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.15
+* **Versión:** 0.1.16
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -162,6 +162,28 @@ pares) y el contraste WCAG calculado.
 Las comprobaciones de «banda de luminosidad» y «croma mínimo» del validador son para paletas de series, y no se
 aplican a una paleta de estados con un gris a propósito.
 
+**Contraste medido en la página (HIG-246, 2026-12-08).** El medidor de la vista previa calcula en la tablet el
+contraste real de cada texto visible: su color con la opacidad acumulada, sobre el fondo efectivo, y en gris si está
+bajo `grayscale(1)`. `probar` y `recorrer` fallan si un texto no llega a AA.
+
+| Medida en la T11620-6 | Resultado |
+|---|---|
+| Los ocho escenarios de `tablero.lista` | 145 a 163 textos cada uno, todos AA. El más justo, los ejes de 12 px («60 min», «Ahora», «Hoy»): 5,46:1 |
+| Datos viejos (sin un resumen en 60 s) | Antes, `opacity: 0.45` dejaba 134 textos entre 2,1 y 4,1:1. Ahora pasan a gris con `grayscale(1)`: se leen con AA, sin verde, ámbar ni rojo (decisión de Jeremi del 2026-12-08) |
+| KPI de Protección sin FAFNIR (HIG-252) | Se atenuaba como un esqueleto: 3,3:1. Ahora solo `sinDatos()` es esqueleto, y el KPI gris con datos se lee entero |
+| Estados y tiras, de nuevo con el validador | Estados: peor par ΔE 17,2 en deuteranopia. Tiras: rojo y verde ΔE 10,0 en protanopia, con el hueco entre segmentos y el estado con texto como codificación secundaria |
+
+**Excepciones decididas:**
+- **El esqueleto** (`.bloque.vacio`, `opacity: 0.6`) no llega a AA (≈3,3:1). No lleva datos, solo etiquetas y «—», y
+  la atenuación es lo que dice «aquí no hay nada». El medidor lo cuenta aparte.
+- **El hueco sin datos de las tiras** (`--seg-nodato`, 1,4:1): se lee como vacío, no como estado.
+- **Dos marcas solo de color, ambas secundarias.** Los puntos de la línea de eventos de 24 h dan la gravedad, y el
+  borde y el tinte de cada incidente dan crítico o atención. El texto del incidente dice qué pasa, y la cabecera, la
+  gravedad global.
+
+**Prueba a 3 m (2026-12-08).** Con un escenario que Jeremi no conocía (`incidentes-6`) en la tablet de la pared,
+respondió en 5 s: «OPERACIÓN CRÍTICA», «WAN 01 caída» y «los datos son frescos». Las tres respuestas son correctas.
+
 ## 5. Retícula
 Medida en la maqueta. Margen exterior y calles de 24 px; ancho útil de 1872 px.
 
@@ -190,6 +212,8 @@ y=1200 └───────────────────────�
 - **Cada bloque tiene ancho y alto fijos.** El contenido se adapta al bloque, nunca al revés.
 - **Sin datos, el bloque enseña su esqueleto atenuado.** Las etiquetas se ven y las cifras se sustituyen por «—».
   Nunca se pinta un verde.
+- **Con datos viejos** (sin un resumen nuevo en 60 s), todo lo que está debajo de la cabecera pasa a gris, sin
+  atenuar: los últimos valores se leen, pero ningún color dice un estado (HIG-246).
 - **Si el contenido no cabe**, se aplica la escalera de compresión de la V1 dentro del bloque: juntar lo sano, pasar
   a una línea sin resumen y, al final, un pie que nombra lo tapado con el color del peor.
   - En el Centro de incidentes: tres incidentes y una línea con el resto.
