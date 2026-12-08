@@ -9,6 +9,14 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.33] - 2026-12-08
+
+**Hlidskjalf V2, el Observability Wallboard de YGGDRASIL.** La tablet de la pared pasa a la retícula nueva: estado
+global, incidentes correlacionados con su tendencia, historia de 60 min, 24 h y 30 días, infraestructura de los dos
+hosts y protección de datos. Nornas sirve el resumen v2 y el endpoint nuevo `/hlidskjalf/historia` (ADR-0015), y las
+reglas de alerta llevan la anotación `titulo`. Thor y el script de respaldo cambian en el host y se instalan a mano
+(`deploy/cd/README.md`). La app de la tablet 0.2.1 ya está instalada.
+
 ### Añadido
 
 - **PRD de Hlidskjalf V2, el Observability Wallboard de YGGDRASIL** (`docs/01-requirements/hlidskjalf-v2.md`,
@@ -1654,7 +1662,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.33...HEAD
+[0.5.33]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...v0.5.33
 [0.5.32]: https://github.com/higerotech/yggdrasil/compare/v0.5.31...v0.5.32
 [0.5.31]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...v0.5.31
 [0.5.30]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...v0.5.30

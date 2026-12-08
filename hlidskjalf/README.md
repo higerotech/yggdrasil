@@ -9,8 +9,7 @@ el [PRD de la V2](../docs/01-requirements/hlidskjalf-v2.md).
 
 | | |
 |---|---|
-| **En producción** | La V1 (`0.5.32`) |
-| **En `develop`** | La V2: la retícula nueva con historia, incidentes agrupados y protección de datos. Le queda el hito 6 (rendimiento, accesibilidad, documentación y despliegue) |
+| **En producción** | La V2 (`0.5.33`): la retícula nueva con historia, incidentes agrupados y protección de datos |
 | **Tablet** | T11620-6, Android 16, la única soportada (ver [Tablet](#tablet)) |
 | **Refresco** | El resumen cada 15 s y la historia cada 60 s |
 | **Acceso** | Solo lectura, con un token en la URL que nunca sale de midgard ni de la tablet |
