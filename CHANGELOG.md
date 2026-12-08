@@ -454,6 +454,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Corregido
 
+- **La app de la tablet no recargaba el tablero** (HIG-253, APK 0.2.1, `versionCode` 3). Ni `RECARGAR`, ni el botón de
+  inicio, ni atrás, ni la recarga de 6 h: un `loadUrl` a la página que ya se ve solo cambia el fragmento `#t=`, y
+  Chromium lo trata como una navegación dentro del mismo documento. Un despliegue de Nornas no llegaba a la tablet, ni
+  el token nuevo de `instalar.sh`. Ahora la app pasa por `about:blank` y vuelve a cargar la página. `WebView.reload()`
+  no servía: en el WebView 140 de la T11620-6 no inicia ninguna navegación. Comprobado en la tablet el 2026-12-08 con
+  `performance.timeOrigin` por CDP: documento nuevo tras `RECARGAR`, inicio y atrás, y el token nuevo leído con la
+  vista previa. La 0.2.1 queda instalada en la tablet.
 - **Un hallazgo SMART bajaba 18 px los volúmenes de MIDGARD** (HIG-244). La línea de SMART solo salía si algún disco
   no estaba sano, y empujaba los volúmenes. Ahora está siempre, vacía si todos lo están, como pide el sistema visual
   («cada cosa tiene su sitio»). Lo encontró la prueba nueva de las cajas.

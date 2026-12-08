@@ -92,7 +92,7 @@ más de tres incidentes, los tres primeros pasan a dos líneas y los demás se n
   `GET /hlidskjalf/historia` da la historia en tres niveles (60 min, 24 h y 30 d), con consultas de rango fijas y
   una caché por nivel ([ADR-0015](../docs/00-project/adr/ADR-0015-historia-hlidskjalf.md)). Desde HIG-236
   trae también los eventos de 24 h (rachas de `ALERTS`) y la tendencia de cada incidente.
-- `hlidskjalf/app/`: la app Android «HLIDSKJALF», versión 0.2.0 (una actividad con WebView, `minSdk` 25),
+- `hlidskjalf/app/`: la app Android «HLIDSKJALF», versión 0.2.1 (una actividad con WebView, `minSdk` 25),
   con el icono adaptativo del isotipo. La página se titula «YGGDRASIL | HLIDSKJALF» y lleva el favicon del
   isotipo en `data:` (HIG-231).
 - `hlidskjalf/construir.sh` y `hlidskjalf/instalar.sh`.
@@ -152,17 +152,18 @@ ssh jalcala@midgard \
 - Para actualizar solo el APK y conservar la URL: `bash hlidskjalf/instalar.sh </dev/null`.
 - **Salir del kiosco**: cinco toques seguidos en la esquina superior izquierda abren los Ajustes.
   Desde ahí, *Aplicaciones → Pantalla de inicio* devuelve el lanzador de siempre.
-- **Recargar el tablero** (por ejemplo, tras un despliegue): hoy **solo por CDP**.
+- **Recargar el tablero** (por ejemplo, tras un despliegue de Nornas): la acción `RECARGAR`, el botón de inicio y
+  atrás, desde la app 0.2.1. Sin tocar nada, la app recarga sola cada 6 h.
 
   ```sh
-  ANDROID_SERIAL=<tablet> node hlidskjalf/rendimiento.mjs recargar
+  adb shell am start -a com.higerotech.hlidskjalf.RECARGAR -n com.higerotech.hlidskjalf/.Tablero
   ```
 
-  Ni la acción `RECARGAR`, ni el botón de inicio, ni la recarga de 6 h de la app recargan la página mientras la URL
-  no cambie: `cargar()` hace `loadUrl` con la misma URL, y como solo difiere el fragmento `#t=`, Chromium lo trata
-  como una navegación dentro del mismo documento. Se vio en el soak de HIG-245 (la página seguía viva tras
-  `RECARGAR`), y el arreglo es HIG-253. Hasta entonces, un despliegue de Nornas no llega a la tablet sin esta orden.
-  Una URL nueva (`instalar.sh`, `vista-previa.sh`) sí carga.
+  Si la página que se ve ya es la del tablero, la app pasa por `about:blank` y vuelve a cargarla (HIG-253). Un
+  `loadUrl` a la misma página solo cambia el fragmento `#t=`, y Chromium lo trata como una navegación dentro del
+  mismo documento: hasta la 0.2.0 no se recargaba nada, ni llegaba el token nuevo de `instalar.sh`.
+  `WebView.reload()` tampoco sirve: en el WebView 140 de la T11620-6 no inicia ninguna navegación. Con una app
+  0.2.0 o anterior, la recarga es por CDP: `ANDROID_SERIAL=<tablet> node hlidskjalf/rendimiento.mjs recargar`.
 
   **Nunca con `am start -S` ni `am force-stop`.** En Android 16, parar a la fuerza la app que hace de
   pantalla de inicio y relanzarla deja el renderer del WebView rechazado y el tablero en negro. Se
@@ -218,7 +219,7 @@ bash hlidskjalf/vista-previa.sh cerrar                   # restaura la URL (la c
 
 `probar` recarga la tablet con el escenario y guarda la captura en `hlidskjalf/build/vista-previa/`.
 Imprime la caja de cada bloque y lo que no se ve entero, y **sale con 1 si un bloque se sale de la retícula o
-se pierde algo**. Cada `probar` carga una URL nueva: con la misma, la tablet no recarga.
+se pierde algo**. Cada `probar` carga una URL nueva (`?prueba=`), que también recarga con una app 0.2.0 o anterior.
 `recorrer` hace `probar` con cada escenario de `escenarios/tablero.lista` (o de la lista que se le pase) y guarda
 `tablero-<n>-<escenario>.png`; sale con 1 si alguno pierde algo. El informe dice también el estado de la cabecera, y
 si el escenario trae `_espera` (`tablero-sin-conexion.json`), falla cuando la cabecera no llega a él. `abrir` y `probar`
@@ -308,8 +309,8 @@ cazar fugas, y no la hay.
 
 El peor caso todavía puede llegar a 52 ms, pero Nornas nunca cambia todo el tablero de un resumen al siguiente.
 
-**La recarga de 6 h no hace falta para la memoria.** Aun así, hace falta para que lleguen los despliegues, y hoy no
-recarga (ver [Instalar](#instalar), HIG-253).
+**La recarga de 6 h no hace falta para la memoria.** Aun así, hace falta para que lleguen los despliegues, y recarga
+desde la app 0.2.1 (ver [Instalar](#instalar), HIG-253).
 
 **Cómo se mide.** `rendimiento.mjs` saca por adb la PSS y la CPU de la app y del renderer, y por CDP el heap tras una
 recolección, los nodos y el render de cada refresco. Para el render envuelve el `fetch` de la página, sin trazar, y

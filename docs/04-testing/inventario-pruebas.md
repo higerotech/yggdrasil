@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-08
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 04-testing
-* **Versión:** 0.1.17
+* **Versión:** 0.1.18
 * **Gate:** 3 (cerrado) → insumo de Gate 4
 * **Alcance:** todas las pruebas del repositorio tal como están en `develop` tras la v0.5.13, más las manuales que siguen vigentes
 * **Complementa a:** `test-plan.md` (plan y evidencia de Gate 3, aprobado el 2026-09-09)
@@ -169,6 +169,11 @@ abierta, por adb y CDP y sin leer la URL:
 entre 1 h y 6 h y CPU del renderer < 5 %. El escenario es `rendimiento-real.json`, y el peor caso,
 `rendimiento-peor.json`. Hay que repetirlo ante un cambio que toque el render de `tablero.js` o la cadencia de los
 refrescos. La primera medida, del 2026-12-07, está en la sección Rendimiento de `hlidskjalf/README.md`.
+
+**Recarga de la app (HIG-253).** Tras tocar `Tablero.java`, se comprueba en la tablet que `RECARGAR`, el botón de
+inicio y atrás dan un documento nuevo: `performance.timeOrigin` por CDP antes y después, sin leer la URL. El token
+nuevo se prueba con la vista previa: otro fragmento en `files/url`, `RECARGAR` y la página guarda el token nuevo.
+Al terminar, `vista-previa.sh cerrar` y el SHA-256 de `files/url` igual al de antes.
 
 ### 2.3 Verificación tras cada despliegue
 
