@@ -25,6 +25,7 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: '{{ reReplaceAll "^wan" "WAN 0" $labels.wan }} sana fuera de la ruta'
           resumen: "{{ $labels.wan }} sana según Heimdall pero fuera de la ruta del balanceador"
           descripcion: >-
             Se está perdiendo la capacidad de {{ $labels.wan }}. Revisar
@@ -38,6 +39,7 @@ groups:
           severity: critical
           servicio: thor
         annotations:
+          titulo: '{{ reReplaceAll "^wan" "WAN 0" $labels.wan }} caída en la ruta'
           resumen: "{{ $labels.wan }} caída según Heimdall pero el balanceador la mantiene en la ruta"
           descripcion: >-
             Parte de las conexiones de la casa salen por un enlace roto. Revisar
@@ -58,6 +60,7 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }} empeora"
           resumen: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }}: {{ $labels.nombre }} subió {{ $value }} en 24 h"
           descripcion: >-
             {{ if $labels.host }}El disco de {{ $labels.host }} se degrada: planificar el cambio y
@@ -73,6 +76,7 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }} con errores CRC"
           resumen: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }}: {{ $value }} errores CRC nuevos del cable SATA en 24 h"
 
       - alert: DiscoSmartFalla
@@ -82,6 +86,7 @@ groups:
           severity: critical
           servicio: thor
         annotations:
+          titulo: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }}: SMART falla"
           resumen: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }}: SMART no pasa o no se puede leer"
 
       # smartctl no ve que un disco se caiga del bus: el SSD de datos se cayó así el 2026-10-19
@@ -92,6 +97,7 @@ groups:
           severity: critical
           servicio: thor
         annotations:
+          titulo: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }} con errores SATA"
           resumen: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }}: {{ $value }} errores del enlace SATA o de E/S en el kernel en 15 min"
           descripcion: >-
             El disco puede estar cayéndose del bus. Detalle: `journalctl -k --since -1h | grep -E
@@ -108,6 +114,7 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: "NAS lleno en menos de 14 días"
           resumen: "El NAS de respaldos se llenará en menos de 14 días al ritmo de la última semana"
 
       - alert: NasEspacioCritico
@@ -119,6 +126,7 @@ groups:
           severity: critical
           servicio: thor
         annotations:
+          titulo: "NAS casi sin espacio"
           resumen: "NAS de respaldos con menos del 3 % libre"
 
       - alert: NasNoMontado
@@ -128,6 +136,7 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: "NAS de respaldos no montado"
           resumen: "El NAS de respaldos no está montado o no responde: el respaldo nocturno fallará"
 
       # --- Otros puntos y respaldos del host --------------------------------------------------
@@ -142,6 +151,7 @@ groups:
           severity: critical
           servicio: thor
         annotations:
+          titulo: "{{ $labels.punto }}{{ with $labels.host }} de {{ . }}{{ end }} sin montar"
           resumen: "{{ $labels.punto }}{{ with $labels.host }} de {{ . }}{{ end }} no está montado: los servicios que guardan ahí sus datos no arrancan"
 
       # 30 h, como Bragi: el respaldo es diario y Persistent=true lo recupera tras un apagón. El
@@ -153,7 +163,25 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: "Respaldo {{ $labels.respaldo }} atrasado"
           resumen: "El respaldo {{ $labels.respaldo }} lleva más de 30 h sin completarse"
+
+      # El último intento falló (HIG-234): sigue activa hasta el siguiente intento correcto, normalmente
+      # la noche siguiente. El aviso inmediato por ntfy es el OnFailure del respaldo; esta alerta lo lleva
+      # al tablero como incidente sin esperar las 30 h de RespaldoAtrasado. `push: "no"`: Nornas no la
+      # manda a ntfy, que ya avisa el OnFailure (sin eso llegaban dos avisos por fallo).
+      - alert: RespaldoFallido
+        expr: yggdrasil_respaldo_resultado == 0
+        labels:
+          severity: warning
+          servicio: thor
+          push: "no"
+        annotations:
+          titulo: "Respaldo {{ $labels.respaldo }} fallido{{ with $labels.host }} en {{ . }}{{ end }}"
+          resumen: "Falló el último intento del respaldo {{ $labels.respaldo }}{{ with $labels.host }} en {{ . }}{{ end }}"
+          descripcion: >-
+            El respaldo salió con error. Revisar `journalctl -u yggdrasil-respaldo` en el host. La copia
+            anterior sigue en el NAS; se reintenta en la próxima ejecución del temporizador.
 
       # --- Túnel PIA (ADR-0009) -------------------------------------------------------------------
       # Con el túnel sin respuesta, pia-tunel.sh retira el desvío y los equipos de PIA_MACS salen directo:
@@ -165,6 +193,7 @@ groups:
           severity: warning
           servicio: pia
         annotations:
+          titulo: "Túnel PIA sin desvío"
           resumen: "Los equipos del túnel PIA salen directo, sin PIA"
           descripcion: >-
             El túnel no responde o PIA rechaza la clave. Revisar `journalctl -t pia-tunel` y
@@ -178,6 +207,7 @@ groups:
           severity: warning
           servicio: pia
         annotations:
+          titulo: "Túnel PIA caído"
           resumen: "pia-tunel.service está parado: los equipos del túnel salen directo"
           descripcion: >-
             Revisar `systemctl status pia-tunel` y `journalctl -t pia-tunel`. Sin /etc/yggdrasil-pia.env
@@ -193,6 +223,7 @@ groups:
           severity: critical
           servicio: andvari
         annotations:
+          titulo: "Andvari sellado"
           resumen: "Andvari está sellado: el gateway no abre ninguna clave y responde 503"
           descripcion: >-
             Revisar `docker exec andvari-openbao bao status` y que exista /srv/infra/andvari/secretos/sello.key;
@@ -210,6 +241,7 @@ groups:
           severity: critical
           servicio: plataforma
         annotations:
+          titulo: "Servicio {{ $labels.nombre }} caído"
           resumen: "{{ $labels.nombre }} está caído o no sano"
           descripcion: >-
             Revisar `docker ps -a --filter name={{ $labels.nombre }}` y `docker logs {{ $labels.nombre }}`. Sin
@@ -224,6 +256,7 @@ groups:
           severity: critical
           servicio: thor
         annotations:
+          titulo: "Servicio {{ $labels.nombre }} caído"
           resumen: "{{ $labels.nombre }} está caído en {{ $labels.host }}"
           descripcion: >-
             Revisar {{ if eq $labels.tipo "unidad" }}`systemctl status {{ $labels.nombre }}`{{ else }}`docker ps -a
@@ -239,6 +272,7 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: "Reinicio de {{ with $labels.host }}{{ . }}{{ else }}midgard{{ end }}"
           resumen: "{{ with $labels.host }}{{ . }}{{ else }}midgard{{ end }} arrancó hace menos de 15 min"
           descripcion: >-
             Si nadie lo reinició, fue un apagón o un cuelgue que resolvió el watchdog. Lo último que
@@ -254,6 +288,7 @@ groups:
           severity: warning
           servicio: baldr
         annotations:
+          titulo: "Baldr con pendientes{{ with $labels.host }} en {{ . }}{{ end }}"
           resumen: "Tras el arranque{{ with $labels.host }} de {{ . }}{{ end }} quedan {{ $value }} pendientes"
           descripcion: >-
             Baldr no pudo dejarlo todo bien. Detalle en `/var/lib/yggdrasil-baldr/resumen`{{ with $labels.host }}
@@ -268,6 +303,7 @@ groups:
           severity: warning
           servicio: baldr
         annotations:
+          titulo: "Baldr sin terminar{{ with $labels.host }} en {{ . }}{{ end }}"
           resumen: "Baldr no terminó tras el último arranque{{ with $labels.host }} de {{ . }}{{ end }}"
           descripcion: "Revisar `journalctl -u yggdrasil-baldr -b`{{ with $labels.host }} en {{ . }}{{ end }}."
 
@@ -283,6 +319,7 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: "Unidad {{ $labels.nombre }} fallida"
           resumen: "{{ $labels.nombre }} ha fallado{{ with $labels.host }} en {{ . }}{{ end }}"
           descripcion: >-
             Revisar `systemctl status {{ $labels.nombre }}` y `journalctl -u {{ $labels.nombre }} -b`{{ with
@@ -297,6 +334,8 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          # Sin el prefijo del stack, como la línea de entidad del Centro de incidentes: «Contenedor loki caído».
+          titulo: 'Contenedor {{ reReplaceAll "^yggdrasil-" "" $labels.nombre }} caído'
           resumen: "El contenedor {{ $labels.nombre }} murió y no ha vuelto{{ with $labels.host }} en {{ . }}{{ end }}"
           descripcion: "Revisar `docker ps -a --filter name={{ $labels.nombre }}` y `docker logs {{ $labels.nombre }}`{{ with $labels.host }} en {{ . }}{{ end }}."
 
@@ -322,6 +361,7 @@ groups:
           severity: critical
           servicio: corriente
         annotations:
+          titulo: "Corte de luz: en el UPS"
           resumen: "Se fue la luz: midgard, nidavellir y la red van con el UPS"
           descripcion: >-
             No responde ningún equipo enchufado a la pared y el testigo, en el UPS, sí. El UPS aguanta del
@@ -339,6 +379,7 @@ groups:
           severity: warning
           servicio: corriente
         annotations:
+          titulo: "Canario {{ $labels.canario }} mudo"
           resumen: "El canario {{ $labels.canario }} no responde: el detector de apagones pierde una señal"
           descripcion: >-
             Comprobar que sigue enchufado a la pared, con su IP reservada en dnsmasq y conectado al wifi
@@ -355,6 +396,7 @@ groups:
           severity: warning
           servicio: corriente
         annotations:
+          titulo: "Testigo de corriente caído"
           resumen: "El testigo de corriente no responde: el detector de apagones está ciego"
           descripcion: >-
             Mientras no responda, CorrienteCaida no puede avisar. Revisar el equipo de
@@ -369,6 +411,7 @@ groups:
           severity: warning
           servicio: thor
         annotations:
+          titulo: "Sin métricas de {{ with $labels.host }}{{ . }}{{ else }}Thor{{ end }}"
           resumen: >-
             {{ if $labels.host }}Mimir no recibe métricas de {{ $labels.host }}: está colgado, apagado o sin
             red{{ else }}Mimir no recibe métricas frescas del host (Thor): disco, NAS y discrepancias sin

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Capa delantera del icono adaptativo: lienzo de 108 dp con el isotipo YGGDRASIL al 80 % y centrado.
+     Todo cae dentro del círculo seguro de 66 dp: las raíces, lo más alejado, llegan a 28 dp del
+     centro con el trazo, y el anillo mide 52 dp de los 72 visibles. Trazo de 4 (3,2 dp): a 48 dp
+     en el lanzador queda en ~2,1 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="26.8" android:translateY="26.8" android:scaleX="0.8" android:scaleY="0.8">
+        <path android:strokeColor="#B4C7D9" android:strokeAlpha="0.4" android:strokeWidth="4"
+            android:pathData="M3,34a31,31 0,1 0,62 0a31,31 0,1 0,-62 0" />
+        <path android:strokeColor="#B4C7D9" android:strokeWidth="4"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M34,9V51M34,28L18,12M34,28L50,12M34,38L9,24M34,38L59,24M34,51L16,62M34,51L52,62M34,48L9,49M34,48L59,49M34,51V65" />
+    </group>
+</vector>

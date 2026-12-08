@@ -62,6 +62,7 @@ groups:
           severity: critical
           servicio: hive
         annotations:
+          titulo: "Caída externa de {{ $labels.componente }}"
           resumen: "{{ $labels.componente }} no responde desde fuera: se gasta el presupuesto del SLO"
           descripcion: >-
             Más del 7,2 % de las sondas de {{ $labels.componente }}.higerotech.com/health fallan en la última
@@ -78,6 +79,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "Fallos a ratos en {{ $labels.componente }}"
           resumen: "{{ $labels.componente }} falla a ratos desde fuera"
           descripcion: >-
             Más del 3 % de las sondas de {{ $labels.componente }} fallan en las últimas 6 h y en la última media
@@ -91,6 +93,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "SLO de {{ $labels.componente }} agotado"
           resumen: "{{ $labels.componente }} está por debajo del 99,5 % en 30 días"
           descripcion: >-
             Se agotó el presupuesto de errores del SLO. Según la política de docs/06-monitoring/slo.md de Hive,
@@ -103,6 +106,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "Latencia de {{ $labels.componente }} fuera de SLO"
           resumen: "{{ $labels.componente }} responde lento: menos del 99 % en menos de 1 s en 30 días"
           descripcion: >-
             La latencia del /health de {{ $labels.componente }} desde fuera está fuera del SLO. En Odín, el
@@ -116,6 +120,7 @@ groups:
           severity: warning
           servicio: hive
         annotations:
+          titulo: "SLO de Hive sin sondas"
           resumen: "Mimir no recibe las sondas del SLO de Hive"
           descripcion: >-
             El job hive_externo no da las dos series de probe_success. Revisar el módulo https_hive_salud en

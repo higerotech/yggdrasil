@@ -57,6 +57,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: hive, componente: hive-api}
             exp_annotations:
+              titulo: "Caída externa de hive-api"
               resumen: "hive-api no responde desde fuera: se gasta el presupuesto del SLO"
               descripcion: "Más del 7,2 % de las sondas de hive-api.higerotech.com/health fallan en la última hora y en los últimos 5 min. A este ritmo, el presupuesto de 30 días se acaba en dos días. En nidavellir: `docker ps --filter name=hive-` y `docker logs hive-tunel`. Si nidavellir no responde, salta también ThorSinMetricas. Runbook: docs/06-monitoring/runbook-incidentes.md de Hive."
 
@@ -98,6 +99,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: hive, componente: hive-webhook}
             exp_annotations:
+              titulo: "Fallos a ratos en hive-webhook"
               resumen: "hive-webhook falla a ratos desde fuera"
               descripcion: "Más del 3 % de las sondas de hive-webhook fallan en las últimas 6 h y en la última media hora: un fallo intermitente, no una caída. Mirar en Odín el tablero «Hive · SLO» y, en Loki, `{host=\"nidavellir\", contenedor=\"hive-tunel\"}`."
 
@@ -118,6 +120,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: hive, componente: hive-api}
             exp_annotations:
+              titulo: "SLO de hive-api agotado"
               resumen: "hive-api está por debajo del 99,5 % en 30 días"
               descripcion: "Se agotó el presupuesto de errores del SLO. Según la política de docs/06-monitoring/slo.md de Hive, las releases que no corrigen fiabilidad esperan hasta que vuelva a haber presupuesto."
     promql_expr_test:
@@ -147,6 +150,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: hive, componente: hive-api}
             exp_annotations:
+              titulo: "Latencia de hive-api fuera de SLO"
               resumen: "hive-api responde lento: menos del 99 % en menos de 1 s en 30 días"
               descripcion: "La latencia del /health de hive-api desde fuera está fuera del SLO. En Odín, el tablero «Hive · SLO»: si es todo a la vez, mirar las WAN de midgard (tablero de Heimdall)."
 
@@ -162,5 +166,6 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: hive}
             exp_annotations:
+              titulo: "SLO de Hive sin sondas"
               resumen: "Mimir no recibe las sondas del SLO de Hive"
               descripcion: "El job hive_externo no da las dos series de probe_success. Revisar el módulo https_hive_salud en el blackbox.yml de midgard (lo genera render.sh) y `docker logs yggdrasil-blackbox-exporter`."

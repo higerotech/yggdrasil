@@ -4,29 +4,58 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Hlidskjalf · midgard</title>
+<title>YGGDRASIL | HLIDSKJALF</title>
+<meta name="application-name" content="YGGDRASIL | HLIDSKJALF">
+<meta name="theme-color" content="#141C26">
+<!-- Favicon: docs/00-project/identidad/yggdrasil-favicon.svg como data: (la CSP admite img-src data:) -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 68 68' width='32' height='32'%3E%3Crect width='68' height='68' rx='14' fill='%23141C26'/%3E%3Cg transform='translate(34 34) scale(.84) translate(-34 -34)' fill='none' stroke='%23B4C7D9' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='34' cy='34' r='31' stroke-opacity='.55'/%3E%3Cpath d='M34 9V51M34 28L18 12M34 28L50 12M34 38L9 24M34 38L59 24M34 51L16 62M34 51L52 62'/%3E%3C/g%3E%3C/svg%3E">
 <style>/* tablero.css */</style>
 </head>
 <body>
+<div id="tablero">
 <header id="cabecera" class="cabecera nodato">
-    <span class="semaforo"></span>
-    <span class="marca">MIDGARD</span>
-    <span id="estado">Cargando…</span>
-    <span id="bateria" class="chip" hidden></span>
-    <span id="frescura">sin datos</span>
-    <span id="reloj"></span>
+    <svg class="isotipo" viewBox="0 0 68 68" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="34" cy="34" r="31" stroke-opacity=".4"/>
+            <path d="M34 9V51M34 28L18 12M34 28L50 12M34 38L9 24M34 38L59 24M34 51L16 62M34 51L52 62M34 48L9 49M34 48L59 49M34 51V65"/>
+        </g>
+    </svg>
+    <span class="marca">YGGDRASIL</span>
+    <span class="identificador">HLIDSKJALF / OBSERVABILITY WALLBOARD</span>
+    <div id="pastilla" class="pastilla"><i class="punto"></i><b id="estado">CARGANDO…</b><span id="contadores"></span></div>
+    <div class="contexto">
+        <span id="bateria" class="chip" hidden></span>
+        <div class="meta"><span id="frescura" class="frescura nodato">Sin datos todavía</span><span id="fecha"></span></div>
+        <time id="reloj"></time>
+    </div>
 </header>
 <main>
-    <div class="columna">
-        <div class="columna pila" id="wan"></div>
-        <section class="panel en-linea"><h3>Respaldos</h3><div id="respaldos"></div></section>
-    </div>
-    <div class="columna">
-        <section class="panel prioridad"><h3>Alertas activas <span id="n-alertas"></span></h3><div id="alertas"></div></section>
-        <section class="panel resto"><h3>Midgard <span id="host-frescura" hidden></span></h3><div id="host"></div><div id="host-ocultas" class="ocultas" hidden></div></section>
-    </div>
-    <section class="panel ancho"><h3>Servicios</h3><div id="servicios"></div></section>
+    <section id="kpi-internet" class="bloque kpi k1"></section>
+    <section id="kpi-conectividad" class="bloque kpi k2"></section>
+    <section id="kpi-proteccion" class="bloque kpi k3"></section>
+    <section id="kpi-servicios" class="bloque kpi k4"></section>
+
+    <h2 class="seccion s01">01 / CONECTIVIDAD</h2>
+    <section id="wan-1" class="bloque wan w1"></section>
+    <section id="wan-2" class="bloque wan w2"></section>
+
+    <h2 class="seccion s02">02 / CENTRO DE INCIDENTES</h2>
+    <section class="bloque incidentes">
+        <div id="incidentes" class="lista-incidentes"></div>
+        <div class="eventos"><div class="eje"><span>EVENTOS · ÚLTIMAS 24 H</span><span>Ahora</span></div><div id="eventos" class="hist"></div></div>
+    </section>
+
+    <h2 class="seccion s03">03 / INFRAESTRUCTURA Y PROTECCIÓN DE DATOS</h2>
+    <section id="host-1" class="bloque host h1 ajusta"><header class="titulo-bloque"></header><div class="cuerpo"></div><div class="ocultas" hidden></div></section>
+    <section id="host-2" class="bloque host h2 ajusta"><header class="titulo-bloque"></header><div class="cuerpo"></div><div class="ocultas" hidden></div></section>
+    <section id="proteccion" class="bloque host h3"><header class="titulo-bloque"></header><div class="cuerpo"></div></section>
+
+    <section id="servicios" class="bloque servicios ajusta">
+        <header class="titulo-bloque"><h2 class="seccion">04 / ECOSISTEMA DE SERVICIOS</h2><span id="servicios-resumen"></span></header>
+        <div class="cuerpo fichas"></div><div class="ocultas" hidden></div>
+    </section>
 </main>
+</div>
 <script>/* tablero.js */</script>
 </body>
 </html>

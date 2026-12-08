@@ -30,6 +30,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, wan: wan2}
             exp_annotations:
+              titulo: "WAN 02 sana fuera de la ruta"
               resumen: "wan2 sana según Heimdall pero fuera de la ruta del balanceador"
               descripcion: "Se está perdiendo la capacidad de wan2. Revisar `journalctl -t wan-balancer` y `ip route show default`."
       - eval_time: 12m
@@ -60,6 +61,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, wan: wan2}
             exp_annotations:
+              titulo: "WAN 02 sana fuera de la ruta"
               resumen: "wan2 sana según Heimdall pero fuera de la ruta del balanceador"
               descripcion: "Se está perdiendo la capacidad de wan2. Revisar `journalctl -t wan-balancer` y `ip route show default`."
 
@@ -82,6 +84,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: thor, wan: wan2}
             exp_annotations:
+              titulo: "WAN 02 caída en la ruta"
               resumen: "wan2 caída según Heimdall pero el balanceador la mantiene en la ruta"
               descripcion: "Parte de las conexiones de la casa salen por un enlace roto. Revisar `journalctl -t wan-balancer` y `systemctl status wan-balancer`."
 
@@ -126,6 +129,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, disco: sda, id: "197", nombre: Current_Pending_Sector}
             exp_annotations:
+              titulo: "Disco sda empeora"
               resumen: "Disco sda: Current_Pending_Sector subió 8 en 24 h"
               descripcion: "El disco de midgard se degrada. Los respaldos diarios están en el NAS; planificar el cambio de disco. Detalle: `sudo smartctl -A /dev/sda`."
       - eval_time: 26h
@@ -133,6 +137,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, disco: sda, id: "199", nombre: UDMA_CRC_Error_Count}
             exp_annotations:
+              titulo: "Disco sda con errores CRC"
               resumen: "Disco sda: 7 errores CRC nuevos del cable SATA en 24 h"
       - eval_time: 50h           # 24 h sin nuevas subidas: se resuelve sola
         alertname: DiscoEmpeora
@@ -154,6 +159,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, punto: /mnt/nas/respaldos}
             exp_annotations:
+              titulo: "NAS lleno en menos de 14 días"
               resumen: "El NAS de respaldos se llenará en menos de 14 días al ritmo de la última semana"
       - eval_time: 170h
         alertname: NasEspacioCritico
@@ -170,6 +176,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, punto: /mnt/nas/respaldos}
             exp_annotations:
+              titulo: "NAS de respaldos no montado"
               resumen: "El NAS de respaldos no está montado o no responde: el respaldo nocturno fallará"
 
   - name: el SSD se cae del bus con SMART limpio
@@ -188,6 +195,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: thor, disco: sdb}
             exp_annotations:
+              titulo: "Disco sdb con errores SATA"
               resumen: "Disco sdb: 5 errores del enlace SATA o de E/S en el kernel en 15 min"
               descripcion: "El disco puede estar cayéndose del bus. Detalle: `journalctl -k --since -1h | grep -E 'ata|I/O error|EXT4'`. Si sigue, parar lo que escribe en él y reconectar el cable."
       - eval_time: 11m
@@ -215,6 +223,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: thor, punto: /srv/rapido}
             exp_annotations:
+              titulo: "/srv/rapido sin montar"
               resumen: "/srv/rapido no está montado: los servicios que guardan ahí sus datos no arrancan"
 
   - name: un respaldo se atrasa y el otro no
@@ -235,7 +244,52 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, respaldo: bifrost}
             exp_annotations:
+              titulo: "Respaldo bifrost atrasado"
               resumen: "El respaldo bifrost lleva más de 30 h sin completarse"
+
+  - name: un intento de respaldo falla y el siguiente sale bien (HIG-234)
+    interval: 1m
+    input_series:
+      # yggdrasil: bien, falla en el minuto 10 y vuelve a salir bien en el 20; bifrost (en
+      # nidavellir) sigue bien todo el tiempo
+      - series: 'yggdrasil_respaldo_resultado{respaldo="yggdrasil", job="thor", instance="thor:9471"}'
+        values: '1x9 0x9 1x10'
+      - series: 'yggdrasil_respaldo_resultado{respaldo="bifrost", host="nidavellir", job="thor", instance="192.0.2.2:9471"}'
+        values: '1x29'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RespaldoFallido
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: RespaldoFallido
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, push: "no", respaldo: yggdrasil, job: thor, instance: "thor:9471"}
+            exp_annotations:
+              titulo: "Respaldo yggdrasil fallido"
+              resumen: "Falló el último intento del respaldo yggdrasil"
+              descripcion: >-
+                El respaldo salió con error. Revisar `journalctl -u yggdrasil-respaldo` en el host. La copia
+                anterior sigue en el NAS; se reintenta en la próxima ejecución del temporizador.
+      - eval_time: 25m
+        alertname: RespaldoFallido
+        exp_alerts: []
+
+  - name: el intento fallido de otro host lleva su nombre
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_respaldo_resultado{respaldo="bifrost", host="nidavellir", job="thor", instance="192.0.2.2:9471"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RespaldoFallido
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, push: "no", respaldo: bifrost, host: nidavellir, job: thor, instance: "192.0.2.2:9471"}
+            exp_annotations:
+              titulo: "Respaldo bifrost fallido en nidavellir"
+              resumen: "Falló el último intento del respaldo bifrost en nidavellir"
+              descripcion: >-
+                El respaldo salió con error. Revisar `journalctl -u yggdrasil-respaldo` en el host. La copia
+                anterior sigue en el NAS; se reintenta en la próxima ejecución del temporizador.
 
   - name: Thor deja de publicar
     interval: 1m
@@ -251,6 +305,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Sin métricas de Thor"
               resumen: "Mimir no recibe métricas frescas del host (Thor): disco, NAS y discrepancias sin vigilancia"
 
   - name: Andvari sellado avisa una vez, por el sello
@@ -270,6 +325,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: andvari, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Andvari sellado"
               resumen: "Andvari está sellado: el gateway no abre ninguna clave y responde 503"
               descripcion: "Revisar `docker exec andvari-openbao bao status` y que exista /srv/infra/andvari/secretos/sello.key; después, `docker logs andvari-openbao`."
       - eval_time: 10m
@@ -298,10 +354,12 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: plataforma, job: thor, instance: "thor:9471", tipo: contenedor, nombre: andvari-openbao}
             exp_annotations:
+              titulo: "Servicio andvari-openbao caído"
               resumen: "andvari-openbao está caído o no sano"
               descripcion: "Revisar `docker ps -a --filter name=andvari-openbao` y `docker logs andvari-openbao`. Sin Andvari el gateway no abre claves; sin Bifröst, el webhook responde 503; sin Hermod, el motor no recibe."
           - exp_labels: {severity: critical, servicio: plataforma, job: thor, instance: "thor:9471", tipo: contenedor, nombre: bifrost-nats}
             exp_annotations:
+              titulo: "Servicio bifrost-nats caído"
               resumen: "bifrost-nats está caído o no sano"
               descripcion: "Revisar `docker ps -a --filter name=bifrost-nats` y `docker logs bifrost-nats`. Sin Andvari el gateway no abre claves; sin Bifröst, el webhook responde 503; sin Hermod, el motor no recibe."
 
@@ -324,6 +382,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: pia, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Túnel PIA sin desvío"
               resumen: "Los equipos del túnel PIA salen directo, sin PIA"
               descripcion: "El túnel no responde o PIA rechaza la clave. Revisar `journalctl -t pia-tunel` y `wg show pia0`; las credenciales están en /etc/yggdrasil-pia.env."
       - eval_time: 9m
@@ -331,6 +390,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: pia, job: thor, instance: "thor:9471", tipo: unidad, nombre: pia-tunel.service}
             exp_annotations:
+              titulo: "Túnel PIA caído"
               resumen: "pia-tunel.service está parado: los equipos del túnel salen directo"
               descripcion: "Revisar `systemctl status pia-tunel` y `journalctl -t pia-tunel`. Sin /etc/yggdrasil-pia.env la unidad no arranca."
 
@@ -358,6 +418,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir, disco: sdc, id: "197", nombre: Current_Pending_Sector}
             exp_annotations:
+              titulo: "Disco sdc de nidavellir empeora"
               resumen: "Disco sdc de nidavellir: Current_Pending_Sector subió 1 en 24 h"
               descripcion: "El disco de nidavellir se degrada: planificar el cambio y comprobar que lo que guarda tiene copia. Detalle: `sudo smartctl -A /dev/sdc` en nidavellir."
 
@@ -378,6 +439,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir, punto: /mnt/nas/respaldos}
             exp_annotations:
+              titulo: "/mnt/nas/respaldos de nidavellir sin montar"
               resumen: "/mnt/nas/respaldos de nidavellir no está montado: los servicios que guardan ahí sus datos no arrancan"
       - eval_time: 35m
         alertname: NasNoMontado
@@ -401,6 +463,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir}
             exp_annotations:
+              titulo: "Sin métricas de nidavellir"
               resumen: "Mimir no recibe métricas de nidavellir: está colgado, apagado o sin red"
 
   - name: nidavellir arranca de nuevo y midgard no
@@ -417,6 +480,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir}
             exp_annotations:
+              titulo: "Reinicio de nidavellir"
               resumen: "nidavellir arrancó hace menos de 15 min"
               descripcion: "Si nadie lo reinició, fue un apagón o un cuelgue que resolvió el watchdog. Lo último que registró antes de caer: `journalctl -b -1 -n 50`."
       - eval_time: 16m
@@ -434,6 +498,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Reinicio de midgard"
               resumen: "midgard arrancó hace menos de 15 min"
               descripcion: "Si nadie lo reinició, fue un apagón o un cuelgue que resolvió el watchdog. Lo último que registró antes de caer: `journalctl -b -1 -n 50`."
 
@@ -455,10 +520,12 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir, tipo: unidad, nombre: docker.service}
             exp_annotations:
+              titulo: "Servicio docker.service caído"
               resumen: "docker.service está caído en nidavellir"
               descripcion: "Revisar `systemctl status docker.service` en nidavellir."
           - exp_labels: {severity: critical, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir, tipo: contenedor, nombre: bragi}
             exp_annotations:
+              titulo: "Servicio bragi caído"
               resumen: "bragi está caído en nidavellir"
               descripcion: "Revisar `docker ps -a --filter name=bragi` y `docker logs bragi` en nidavellir."
 
@@ -480,6 +547,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: baldr, job: thor, instance: "192.168.10.2:9471", host: nidavellir}
             exp_annotations:
+              titulo: "Baldr con pendientes en nidavellir"
               resumen: "Tras el arranque de nidavellir quedan 2 pendientes"
               descripcion: "Baldr no pudo dejarlo todo bien. Detalle en `/var/lib/yggdrasil-baldr/resumen` de nidavellir."
 
@@ -496,6 +564,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: baldr, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Baldr con pendientes"
               resumen: "Tras el arranque quedan 1 pendientes"
               descripcion: "Baldr no pudo dejarlo todo bien. Detalle en `/var/lib/yggdrasil-baldr/resumen`."
       - eval_time: 13h
@@ -519,6 +588,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: baldr, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Baldr sin terminar"
               resumen: "Baldr no terminó tras el último arranque"
               descripcion: "Revisar `journalctl -u yggdrasil-baldr -b`."
 
@@ -534,6 +604,9 @@ tests:
         values: '0x20'
       - series: 'yggdrasil_contenedor_caido{job="thor", instance="thor:9471", nombre="transmission"}'
         values: '1x20'
+      # uno del stack: el título va sin el prefijo yggdrasil- (HIG-251)
+      - series: 'yggdrasil_contenedor_caido{job="thor", instance="thor:9471", nombre="yggdrasil-loki"}'
+        values: '1x20'
     alert_rule_test:
       - eval_time: 12m
         alertname: UnidadFallida
@@ -543,6 +616,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "thor:9471", nombre: mnt-nas-descargas.mount}
             exp_annotations:
+              titulo: "Unidad mnt-nas-descargas.mount fallida"
               resumen: "mnt-nas-descargas.mount ha fallado"
               descripcion: "Revisar `systemctl status mnt-nas-descargas.mount` y `journalctl -u mnt-nas-descargas.mount -b`. Si ya no hace falta: `sudo systemctl reset-failed mnt-nas-descargas.mount`."
       - eval_time: 11m
@@ -550,8 +624,14 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "thor:9471", nombre: transmission}
             exp_annotations:
+              titulo: "Contenedor transmission caído"
               resumen: "El contenedor transmission murió y no ha vuelto"
               descripcion: "Revisar `docker ps -a --filter name=transmission` y `docker logs transmission`."
+          - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "thor:9471", nombre: yggdrasil-loki}
+            exp_annotations:
+              titulo: "Contenedor loki caído"
+              resumen: "El contenedor yggdrasil-loki murió y no ha vuelto"
+              descripcion: "Revisar `docker ps -a --filter name=yggdrasil-loki` y `docker logs yggdrasil-loki`."
 
   # --- Corriente de la red (ADR-0014) ---
   - name: apagón - los canarios de la pared callan y el testigo sigue
@@ -572,6 +652,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: corriente, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Corte de luz: en el UPS"
               resumen: "Se fue la luz: midgard, nidavellir y la red van con el UPS"
               descripcion: "No responde ningún equipo enchufado a la pared y el testigo, en el UPS, sí. El UPS aguanta del orden de 10 a 20 min con la carga actual. Si la luz no vuelve, apagar nidavellir en orden para alargar la batería: `ssh nidavellir.casa.lan sudo poweroff`."
       - eval_time: 16m
@@ -600,6 +681,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: corriente, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Testigo de corriente caído"
               resumen: "El testigo de corriente no responde: el detector de apagones está ciego"
               descripcion: "Mientras no responda, CorrienteCaida no puede avisar. Revisar el equipo de `THOR_CORRIENTE_TESTIGO` (/etc/default/yggdrasil-thor) y el camino hasta él."
 
@@ -619,6 +701,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, servicio: corriente, job: thor, instance: "thor:9471"}
             exp_annotations: &corriente_caida
+              titulo: "Corte de luz: en el UPS"
               resumen: "Se fue la luz: midgard, nidavellir y la red van con el UPS"
               descripcion: "No responde ningún equipo enchufado a la pared y el testigo, en el UPS, sí. El UPS aguanta del orden de 10 a 20 min con la carga actual. Si la luz no vuelve, apagar nidavellir en orden para alargar la batería: `ssh nidavellir.casa.lan sudo poweroff`."
       - eval_time: 12m
@@ -645,6 +728,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: corriente, job: thor, instance: "thor:9471"}
             exp_annotations:
+              titulo: "Testigo de corriente caído"
               resumen: "El testigo de corriente no responde: el detector de apagones está ciego"
               descripcion: "Mientras no responda, CorrienteCaida no puede avisar. Revisar el equipo de `THOR_CORRIENTE_TESTIGO` (/etc/default/yggdrasil-thor) y el camino hasta él."
 
@@ -680,6 +764,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: corriente, job: thor, instance: "thor:9471", canario: enchufe-sala}
             exp_annotations:
+              titulo: "Canario enchufe-sala mudo"
               resumen: "El canario enchufe-sala no responde: el detector de apagones pierde una señal"
               descripcion: "Comprobar que sigue enchufado a la pared, con su IP reservada en dnsmasq y conectado al wifi (`THOR_CORRIENTE_CANARIOS` en /etc/default/yggdrasil-thor)."
       - eval_time: 31m

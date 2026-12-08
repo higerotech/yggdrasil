@@ -4,10 +4,10 @@
 * **Fecha:** 2026-09-01
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.0 (revisión 2026-10-19, al pie)
+* **Versión:** 0.3.0 (revisiones 2026-10-19 y 2026-12-08, al pie)
 * **Gate:** 1
 * **Estilo arquitectónico:** Contenedores desacoplados por eventos (puertos/adaptadores en el bridge MQTT)
-* **ADRs relacionadas:** ADR-0001, ADR-0002, ADR-0003, ADR-0005 (despliegue continuo), ADR-0006 (Ratatosk y Nornas), ADR-0007 (Hlidskjalf)
+* **ADRs relacionadas:** ADR-0001, ADR-0002, ADR-0003, ADR-0005 (despliegue continuo), ADR-0006 (Ratatosk y Nornas), ADR-0007 (Hlidskjalf), ADR-0015 (historia de Hlidskjalf)
 
 ## Contextos acotados (DDD)
 | Bounded Context | Responsabilidad | Entidades núcleo |
@@ -83,7 +83,7 @@ Notas de diseño clave:
 - **Observabilidad de Bragi** (Jellyfin, repo `higerotech/bragi`): corre en nidavellir desde su ADR-0010 y Mimir lee su `bragi.prom` en `192.168.10.2:9471` (el httpd de Thor) cada 30 s; 8 alertas en `bragi-alertas.yml`. El diseño vive en el repo de Bragi.
 - **Ruta real del hogar** (revisión 2026-09-16): las sondas por WAN fijan `source_ip_address`, así que sus paquetes entran por la regla `ip rule from <ip> lookup wanN` y viajan por una tabla que `wan-balancer` mantiene con default propio. Miden la salud de cada **enlace**, que es su cometido, pero ninguna pasa por la tabla `main`, que es por donde salen la LAN, dnsmasq y los contenedores. El 2026-09-12, de 06:20 a 13:25 UTC, `main` se quedó sin ruta utilizable y la casa estuvo 7 h sin internet mientras `hogar:up` valía 1 y no se disparó ninguna alerta. Los módulos `icmp_hogar` y `tls_hogar` (sin IP de origen) cubren ese camino y alimentan `hogar:ruta_up` y la alerta `HogarSinRuta`. `tls_hogar` cubre además la resolución DNS de extremo a extremo, punto único de fallo compartido por ambas WAN que no se ve en ninguna otra sonda.
 - **Servicios de plataforma** (ADR-0006): Ratatosk y Nornas los despliega el propio Compose de Yggdrasil, no un stack externo. Ratatosk exige credencial por cliente (`nornas` e `iot`; el usuario `frigate` se retiró con Fenrir en la 0.5.3) con ACL por tópico; Nornas lleva editor autenticado y recibe el webhook por la red interna. La suma de `mem_limit` es 1680 MB con Thor (16 MB); era 1408 antes de subir el techo de Odín el 2026-09-16. RNF01 no acota esa suma sino la RAM real del stack (≤ 1.5 GB), medida en TA-12: 406 MiB de media y 554 MiB de pico.
-- **Tablero de pared** (ADR-0007): Nornas sirve también Hlidskjalf, una página estática y un resumen JSON (`/hlidskjalf/resumen`) que arma con una consulta instantánea a Mimir y las alertas activas de Gjallarhorn, ambas por la red interna; una tablet Android en modo kiosco lo pinta. El resumen exige un token de solo lectura propio. Thor publica para él el estado de los contenedores y unidades y el último respaldo.
+- **Tablero de pared** (ADR-0007): Nornas sirve también Hlidskjalf, una página estática y dos JSON: el resumen (`/hlidskjalf/resumen`), que arma con consultas instantáneas a Mimir y las alertas y silencios de Gjallarhorn, y la historia (`/hlidskjalf/historia`, ADR-0015), con consultas de rango fijas y una caché por nivel. Todo va por la red interna; una tablet Android en modo kiosco lo pinta. Los dos JSON exigen un token de solo lectura propio. Thor publica para él el estado de los contenedores y unidades y el último respaldo. Componentes de la V2 en [Hlidskjalf V2](#hlidskjalf-v2--componentes-estructura-y-comportamiento).
 - **Estado → MQTT** (RF05): Node-RED transforma el webhook de Alertmanager en `midgard/wan/<id>/estado`, `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado` (retained) y en notificación push; la domótica queda desacoplada del stack de métricas.
 
 ## Flujos críticos (comportamiento)
@@ -108,6 +108,71 @@ sequenceDiagram
     A->>A: diagnostica con dashboard comparativo
 ```
 *Eje comportamiento · fase 02 · evidencia Gate 1.*
+
+## Hlidskjalf V2 — componentes (estructura y comportamiento)
+
+La tablet de pared (ADR-0007) y su flujo de Nornas, tal como quedan con la V2 (PRD F-002, contratos 0.2.0 y
+ADR-0015). Las dos piezas se despliegan por separado: la página va dentro del flujo de Nornas, y la app, por adb.
+
+```mermaid
+C4Component
+    title Componentes de Hlidskjalf V2 — tablet T11620-6 y flujo de Nornas
+    Person(casa, "Quien pasa por delante", "Lee el estado a 3 m y el detalle a 1 m")
+    Container_Boundary(tablet, "Tablet T11620-6 — app HLIDSKJALF 0.2.1") {
+        Component(app, "Tablero.java", "Actividad Android, WebView 140", "Kiosco a pantalla completa; lee files/url; recarga por about:blank (HIG-253) y reintenta sin red")
+        Component(bateria, "Bateria.java", "JavascriptInterface", "Bateria de Android para la pagina, que va por http y no tiene getBattery")
+        Component(pagina, "tablero.js", "JavaScript sin dependencias", "Resumen cada 15 s e historia cada 60 s; una funcion pura por bloque y remendar() del DOM")
+    }
+    Container_Boundary(nornas, "Nornas — flujo Hlidskjalf") {
+        Component(npag, "GET /hlidskjalf", "http in + template", "Pagina de compilar.py: CSS, JS e Inter en linea, CSP por hash")
+        Component(auth, "hlidskjalf-autorizar.js", "Nodo function", "Bearer HLIDSKJALF_TOKEN; 401 sin token valido, 503 sin token configurado (OWASP A01)")
+        Component(res, "hlidskjalf-resumen.js", "Nodo function", "Resumen v2: estado global, incidentes por entidad, avisos, hallazgos y frescura")
+        Component(hist, "hlidskjalf-historia.js", "Nodo function", "Tres niveles con cache (60 min, 24 h, 30 d), eventos y tendencias; sin parametros del cliente")
+    }
+    ContainerDb(mimir, "Mimir", "Prometheus", "Series de las sondas, Sleipnir, Thor y Fafnir")
+    Container(am, "Gjallarhorn", "Alertmanager", "Alertas activas y silencios")
+    Rel(casa, pagina, "Mira")
+    Rel(app, pagina, "Carga y recarga")
+    Rel(pagina, bateria, "Pide la bateria", "cada minuto")
+    Rel(pagina, npag, "Carga la pagina", "HTTP 1880, LAN")
+    Rel(pagina, auth, "GET resumen e historia", "Bearer, LAN")
+    Rel(auth, res, "Autorizado")
+    Rel(auth, hist, "Autorizado")
+    Rel(res, mimir, "Consultas instantaneas", "api/v1/query, red interna")
+    Rel(res, am, "Alertas y silencios", "api/v2, red interna")
+    Rel(hist, mimir, "Consultas de rango fijas", "api/v1/query_range, 4 a la vez, 5 s")
+```
+*Eje estructura · fase 02 · C4 Component de Hlidskjalf V2.*
+
+El ciclo de la tablet, de la carga a la recarga. El detalle de la caché de la historia está en la
+[ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Tablero.java
+    participant P as tablero.js
+    participant N as Nornas
+    participant M as Mimir y Gjallarhorn
+    A->>N: loadUrl(files/url), con el token en #t=
+    N-->>P: Pagina compilada (Cache-Control no-cache)
+    P->>P: Guarda el token en localStorage y lo quita de la barra
+    loop Cada 15 s
+        P->>N: GET /hlidskjalf/resumen (Bearer, 10 s de limite)
+        N->>M: Consultas instantaneas, alertas y silencios
+        M-->>N: Series y alertas
+        N-->>P: Resumen v2 (estado_global, incidentes, frescura)
+        P->>P: Pinta cada bloque. Sin resumen nuevo en 60 s, SIN DATOS en gris
+    end
+    loop Cada 60 s
+        P->>N: GET /hlidskjalf/historia (Bearer)
+        N-->>P: Tres niveles desde la cache, parcial si falta algo
+        P->>P: Pinta tiras y tendencias, o «sin historia» en el bloque
+    end
+    A->>A: RECARGAR, inicio, atras o cada 6 h
+    A->>A: about:blank y despues loadUrl: documento nuevo
+```
+*Eje comportamiento · fase 02 · ciclo de la tablet de Hlidskjalf V2.*
 
 ## Ciclo de vida de la entidad núcleo (EnlaceWan)
 ```mermaid
@@ -252,3 +317,7 @@ Eventos (contrato AsyncAPI/MQTT):
 >
 > Quedan señalados tres pendientes: el jitter (RF01), el umbral fijo del panel de Odín y el hueco de
 > `SondaCaida` con las sondas del hogar.
+
+> **Revisión 2026-12-08 — Hlidskjalf V2** (HIG-247). Se añade la sección de componentes de la V2: el C4 Component de
+> la tablet y del flujo de Nornas, y la secuencia del ciclo de la tablet (carga, resumen, historia y recarga). La nota
+> del tablero de pared suma la historia (ADR-0015) y los silencios de Gjallarhorn.

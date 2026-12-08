@@ -9,6 +9,499 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.33] - 2026-12-08
+
+**Hlidskjalf V2, el Observability Wallboard de YGGDRASIL.** La tablet de la pared pasa a la retícula nueva: estado
+global, incidentes correlacionados con su tendencia, historia de 60 min, 24 h y 30 días, infraestructura de los dos
+hosts y protección de datos. Nornas sirve el resumen v2 y el endpoint nuevo `/hlidskjalf/historia` (ADR-0015), y las
+reglas de alerta llevan la anotación `titulo`. Thor y el script de respaldo cambian en el host y se instalan a mano
+(`deploy/cd/README.md`). La app de la tablet 0.2.1 ya está instalada.
+
+### Añadido
+
+- **PRD de Hlidskjalf V2, el Observability Wallboard de YGGDRASIL** (`docs/01-requirements/hlidskjalf-v2.md`,
+  F-002, aprobado por Jeremi el 2026-12-06: cierra el Gate 0 de la V2; HIG-223).
+  - **Identidad:** YGGDRASIL es el proyecto y HLIDSKJALF la interfaz; MIDGARD y NIDAVELLIR son nodos. No se renombra
+    ningún identificador interno.
+  - **Taxonomía del estado global** decidida por Jeremi (HIG-221): incidentes por entidad, avisos que no degradan y
+    hallazgos operacionales (alertas silenciadas y contadores estables de Thor).
+  - **Historia por bloque** de 60 min, 24 h y 30 d, según las series comprobadas en Mimir. Inter variable embebida
+    (HIG-222).
+  - Requisitos, escenarios de abuso, trazas a ASVS y criterios de aceptación medibles (prueba a 3 m, layout estable,
+    presupuestos de rendimiento y de carga en Mimir).
+- **Glosario 0.2.0:** contexto acotado «Observabilidad de la pared», con incidente, aviso, hallazgo operacional,
+  estado global y frescura.
+- **ADR-0015 (propuesta): historia en Hlidskjalf V2** (HIG-224). Endpoint aparte, `/hlidskjalf/historia`, con
+  consultas de rango fijas en el servidor y caché por niveles: 60 min cada minuto, 24 h cada 5 min y 30 d cada hora.
+  - Coste medido contra el Mimir real: las 13 consultas leen 2,4 M de muestras, y las de 30 d se llevan el 94 %. Con
+    los niveles quedan unos 4,2 M por hora, frente a 144 M si se recalculara todo cada minuto.
+  - Respuesta compacta de unos 34 KB, con presupuesto de 50 KB y 20 consultas por minuto. Los eventos de `ALERTS` se
+    calculan en el servidor.
+  - Sin reglas de grabación nuevas mientras ninguna consulta pase de 1 s.
+- **Sistema visual de Hlidskjalf V2** (`docs/02-design/hlidskjalf-v2-sistema-visual.md`, HIG-226).
+  - **Escala:** se maqueta en px de la maqueta con `html { zoom: calc(100vw / 1920px) }`. Comprobado en la tablet:
+    1 px de maqueta es 1 px físico, y no hace falta cambiar el APK.
+  - **Tokens:** superficies, texto, estados reservados, tiras, tintes, forma y tipografía, sacados de la maqueta.
+  - **Retícula** medida en la maqueta: calles de 24 px y alturas fijas por bloque.
+  - **Validación de color:** las tiras de la maqueta suspendían (rojo y verde con ΔE 3,5 en protanopia, y sin datos
+    casi igual que sano). Se ajustan el verde de los segmentos y el hueco sin datos, y todo el texto aprueba el WCAG AA.
+- **PRD de Hlidskjalf V2 0.2.0.** La tablet tiene 207 ppp reales (unas 11″). A 3 m, el estado y la gravedad se leen
+  por color; a 1 m, el detalle. Ningún texto baja de 12 px (decisión de Jeremi).
+- **Identidad YGGDRASIL: isotipo y marca** (`docs/00-project/identidad/`, HIG-227, pendiente de la aprobación de
+  Jeremi).
+  - **Isotipo:** árbol de líneas dentro de un anillo, con la geometría de la maqueta sin cambios. Es monocromo, con
+    `currentColor`, y no usa colores de estado.
+  - **Cortes:** el completo desde 40 px y uno pequeño para 16–32 px. Además, la marca horizontal y el favicon.
+  - **Iconos de la app**, vectoriales: adaptativo para Android 8+ y uno para Android 7.1. El manifiesto no cambia,
+    y el icono nuevo llega con el APK 0.2.0 (HIG-231).
+  - La maqueta y la fuente de la marca entran en el repo sin tocar
+    (`docs/02-design/hlidskjalf-v2-maqueta.svg`), y el sistema visual 0.1.1 la enlaza.
+- **ADR-0007 2.0.0 (propuesta): Hlidskjalf pasa a ser el Observability Wallboard de YGGDRASIL** (HIG-225).
+  - **Identidad en tres niveles:** YGGDRASIL es el proyecto, HLIDSKJALF la interfaz, y MIDGARD y NIDAVELLIR son nodos.
+  - **Modo wallboard** a 1920 × 1200 nativos, con escala por `zoom`. Solo la T11620-6.
+  - **Odín en kiosco se descarta otra vez,** lo que cierra la condición de revisión de la 1.2.0.
+  - **`naming.md` 0.6.0:** tabla de lo que cambia con la identidad (cabecera, título, metadatos, etiqueta e icono de
+    la app) y de lo que no cambia nunca: métricas y labels, alertas, contenedores, endpoints, paquete Android,
+    variables, tópicos MQTT y hostnames. El glosario 0.2.1 la enlaza.
+  - **PRD 0.2.1:** las maquetas están en el repo y RNF02 recoge la escala por `zoom`.
+- **Contratos JSON de Hlidskjalf V2** (`docs/02-design/hlidskjalf-v2-contratos.md`, HIG-228).
+  - **Resumen v2:** superconjunto del v1, con `estado_global`, `contadores`, `incidentes`, `avisos`, `hallazgos` y
+    `frescura`. La página V1 sigue funcionando con él.
+  - **Historia v1:** tres niveles (60 min, 24 h y 30 d), huecos a `null`, eventos de `ALERTS` y `parcial`.
+  - **Correlación por entidad**, deducida de las etiquetas reales de las alertas: WAN, colección, servicio o host.
+    Los hallazgos de SMART salen de `DiscoEmpeora` sin consultas nuevas, y con Gjallarhorn caído el estado global
+    es SIN DATOS.
+  - **Esquemas** en `deploy/nornas/contratos/`, **fixtures** de la maqueta y de sus variantes, un validador sin
+    dependencias y cinco pruebas nuevas. La historia completa ocupa 30,7 KB, con un presupuesto de 50 KB.
+  - **Threat model 0.3.0:** T6 amplía su alcance a 30 d de historia y entran T13 (historia en bucle para cargar
+    Mimir) y T14 (datos viejos o parciales vistos como sanos). Puntuaciones pendientes de confirmar.
+- **La identidad YGGDRASIL queda aprobada** (HIG-227).
+- **Los recordatorios de pago son avisos en Hlidskjalf V2** (decisión de Jeremi). Toda alerta con
+  `tipo="recordatorio"` es un aviso con `motivo: "recordatorio"`, aunque sea `warning`: no abre incidentes ni
+  degrada la cabecera. Contratos 0.2.0, PRD 0.2.2 y glosario 0.2.2.
+- **ADR-0007 2.0.0 aceptada y DREAD de T6, T13 y T14 aceptado** por Jeremi (threat model 0.3.1). El checklist del
+  Gate 1 abre la sección de Hlidskjalf V2: solo falta aceptar la ADR-0015.
+- **Gate 1 de Hlidskjalf V2 cerrado** (aprobado por Jeremi el 2026-12-06). La ADR-0015 queda aceptada, y el sistema
+  visual y los contratos pasan a `approved`.
+- **Retícula de Hlidskjalf V2 con la cabecera de transición** (HIG-232). La página pasa a la retícula de 1920 × 1200 px
+  de maqueta, con `zoom` en la raíz: cabecera, fila de KPI, 01 / CONECTIVIDAD, 02 / CENTRO DE INCIDENTES, 03 /
+  INFRAESTRUCTURA Y PROTECCIÓN DE DATOS y 04 / ECOSISTEMA DE SERVICIOS.
+  - **Transición:** pinta el resumen v1, así que se puede desplegar antes del hito 4. La cabecera da los cuatro
+    estados de la V2 con los datos de la V1, y pasa a SIN DATOS si Gjallarhorn no responde o si la tablet lleva 60 s
+    sin un resumen nuevo.
+  - **Layout estable:** cada bloque tiene posición y tamaño fijos. Sin datos, esqueleto atenuado con «—», nunca en
+    verde. Los huecos de historia se ven vacíos.
+  - **Escalera de compresión** de la V1 dentro de cada bloque, con el pie que nombra lo tapado.
+  - **Pruebas:** la retícula del CSS frente a la del sistema visual, la cabecera, los KPI y los esqueletos. 56 de 56 en
+    la imagen de Node-RED.
+  - **Vista previa:** el medidor compara cada bloque con la retícula. `probar` carga una URL nueva en cada escenario:
+    con la misma, la tablet no recargaba y el informe atribuía la captura anterior al escenario nuevo.
+  - Seis escenarios probados en la tablet T11620-6, sin saltos ni recortes.
+- **Inter embebida en Hlidskjalf** (HIG-230). La página ya no depende de las fuentes de la tablet.
+  - **Fuente:** subconjunto latino de Inter 4.1 variable, con `tnum`, el eje wght de 400 a 700 y el eje opsz entero.
+    Pesa 40 852 bytes en woff2 y va en base64 dentro del `@font-face` de `tablero.css`.
+  - **Reproducible:** `hlidskjalf/fuente/subconjunto-inter.sh` lo saca en un contenedor con fontTools 4.69.1 fijado, a
+    partir del zip oficial comprobado por SHA-256. El mismo zip da el mismo woff2, byte a byte. La licencia OFL 1.1 va
+    al lado: `deploy/nornas/hlidskjalf/LICENCIA-INTER.txt`.
+  - **Una sola compilación:** `deploy/nornas/hlidskjalf/compilar.py` arma la página y la CSP para el flujo y para la
+    vista previa.
+  - **CSP:** añade `font-src data:`, sin `unsafe-inline` y sin orígenes externos. Una prueba comprueba la CSP y que el
+    base64 del flujo es exactamente el fichero.
+  - **Tamaño:** el flujo pasa de 93 586 a 148 637 bytes (+55 KB, +59 %) y la página servida pesa 120 KB. Solo entran
+    el latín y los pesos de 400 a 700.
+  - **Primera carga en la tablet T11620-6** (WebView 140, por Wi-Fi): en frío, DOM listo a 168 ms y primer pintado a
+    208 ms; las recargas, DOM entre 66 y 101 ms y primer pintado entre 108 y 144 ms. Con `font-display: block` no se
+    ve el salto de la fuente del sistema a Inter.
+  - **Ajustes por el ancho de Inter**, que es algo más ancha que Roboto:
+    - la columna de nombres de los hosts pasa de 96 a 112 px, para que quepa «SSD nvme0n1»;
+    - la fila «En orden» parte en líneas entre elementos en vez de cortarse con «…». Si así no cabe, la escalera sube
+      la densidad.
+  - **Vista previa:** el medidor informa del estado de Inter y de los tiempos de carga. Si Inter no carga, lo cuenta
+    como fallo.
+  - **CI:** shellcheck y `py_compile` de los scripts nuevos. La comprobación de que el flujo está al día ya existía y
+    ahora cubre la fuente.
+  - Cinco escenarios en la tablet, con Inter cargada, la retícula exacta y nada recortado. 57 de 57 pruebas en la
+    imagen de Node-RED.
+- **Cabecera global de Hlidskjalf** (HIG-229).
+  - **Estado y contadores:** con el resumen v2, la cabecera pinta `estado_global`, que decide el servidor. La línea
+    cuenta los incidentes siempre, y los avisos y hallazgos solo si los hay: «2 incidentes · 1 hallazgo operacional».
+    Si el servidor da SIN DATOS, la línea es su `motivo`. Un estado desconocido no se pinta: vuelve a la cabecera de
+    transición. Con el v1, que es lo que manda Nornas hasta el hito 4, todo sigue como en HIG-232.
+  - **Frescura del resumen, con color y palabra:**
+    - fresca hasta 30 s: «Actualizado hace 14 s»;
+    - retrasada hasta 60 s, en ámbar;
+    - vieja a partir del minuto, el mismo umbral de SIN DATOS de la V1;
+    - sin conexión en rojo desde el primer fallo, aunque la cabecera espere al minuto para pasar a SIN DATOS.
+  - **Zonas de ancho fijo:** frescura y fecha en 220 px y reloj en 132 px, con `tabular-nums`, igual que los
+    contadores. Un contador que pasa de 9 a 10 no mueve nada.
+  - **Corregido:** con Inter, la línea justa de la pastilla recortaba la tilde de «OPERACIÓN CRÍTICA». Pasa de 24 a
+    28 px, y una prueba lo vigila.
+  - **Vista previa:** escenario `sin-conexion.json`, en el que el servidor corta sin responder. El medidor también mira
+    si la frescura y la fecha caben.
+  - **En la tablet T11620-6:** los cuatro estados (normal, degradado y crítico con los fixtures v2, y sin conexión),
+    más sin Gjallarhorn, wan2-caída, estrés y extremo. En todos, la retícula queda exacta y no hay nada recortado.
+    60 de 60 pruebas.
+- **Título, metadatos y APK 0.2.0 de Hlidskjalf** (HIG-231). Cierra la identidad del hito 3.
+  - **Página:**
+    - el título pasa a «YGGDRASIL | HLIDSKJALF», igual que `application-name`;
+    - `theme-color` es `#141C26`;
+    - el favicon es el de `docs/00-project/identidad/` en línea, como `data:`, que la CSP ya admitía.
+  - **App Android:** la etiqueta pasa a «HLIDSKJALF» y la versión a 0.2.0 (`versionCode` 2), con los iconos
+    adaptativos de HIG-227. Siguen igual el paquete, la actividad, la URL, el token en el fragmento, `instalar.sh` y
+    `Tablero.java`.
+  - **CI:** comprueba con `aapt2 dump badging` que el APK lleva la etiqueta, el icono adaptativo y la versión de
+    `construir.sh`. Una prueba nueva comprueba el título, los metadatos y el favicon del flujo. 61 de 61 pruebas.
+  - **En la tablet T11620-6:**
+    - se instaló con `instalar.sh`, que conserva la URL con el token y no fuerza ninguna parada;
+    - la ficha de Ajustes enseña el icono del isotipo y «HLIDSKJALF»;
+    - el tablero volvió solo, sin `process is bad`.
+- **Resumen v2 de Hlidskjalf: correlación de incidentes** (HIG-235, hito 4). `GET /hlidskjalf/resumen` pasa a la
+  versión 2. Conserva todo el v1, así que la página de hoy sigue igual, y añade estado global, contadores, incidentes,
+  avisos, hallazgos y frescura, según `docs/02-design/hlidskjalf-v2-contratos.md` (0.3.0).
+  - **Incidentes:** las alertas activas de una misma entidad (WAN, host, servicio o colección de FAFNIR) forman un
+    incidente. Su severidad es la mayor, y las `info` de esa entidad van como impacto («no apta para llamadas»).
+    Orden: crítico primero y, a igual severidad, el más antiguo.
+  - **Avisos:** las `info` sin incidente y los recordatorios de pago. Nunca degradan la cabecera.
+  - **Hallazgos:** las alertas silenciadas, con el comentario y el fin del silencio pero sin quién lo puso, y los
+    contadores SMART distintos de cero sin `DiscoEmpeora` (estables en 24 h).
+  - **Nornas lee también las silenciadas, las inhibidas y `/api/v2/silences`.** Si los silencios no se pueden leer,
+    las alertas silenciadas cuentan como activas: mejor enseñar de más que esconder.
+  - **Contrato 0.3.0:** regla nueva `disco` → host, antes de `nombre`. `DiscoEmpeora` lleva el `nombre` del atributo
+    SMART y, con la regla anterior, habría salido como un servicio «Current_Pending_Sector».
+  - **Con los datos reales de midgard del 2026-12-06:**
+    - el resultado cumple el esquema y pesa 10 KB;
+    - sale DEGRADADA, con dos incidentes: «personal» sin copias y WAN 02 degradada, con su impacto;
+    - hay tres hallazgos: dos silencios de Hive y el SMART de sda;
+    - las alertas activas coinciden con las de Gjallarhorn.
+  - **Efecto en la tablet al desplegar:** la cabecera de HIG-229 pasa a contar incidentes, avisos y hallazgos.
+  - **Pruebas:** siete nuevas. Reproducen los tres fixtures del contrato y cubren un host sin Thor, `DiscoEmpeora`
+    activa y silenciada, lo inhibido, los silencios que no se leen y el recorte de textos. 68 de 68.
+- **Historia de Hlidskjalf: `GET /hlidskjalf/historia`** (HIG-233, hito 4, ADR-0015). Nodo nuevo
+  `deploy/nornas/src/hlidskjalf-historia.js`, detrás de la misma autorización de la tablet. Devuelve la historia v1
+  del contrato en tres niveles: 60 min (latencia y pérdida por WAN), 24 h (uptime y throughput por WAN, temperaturas,
+  espacio y servicios) y 30 d (Internet del hogar, uptime por WAN, FAFNIR en riesgo y servicios por host).
+  - **Consultas fijas en el servidor:** 12 `query_range` con paso fijo por nivel. No lee parámetros del cliente.
+  - **Caché por nivel** (60 s, 5 min y 1 h) con una sola petición en vuelo y 4 consultas a la vez como mucho. Un nivel
+    parcial se reintenta al minuto; si Mimir no responde, sale la última caché buena con su `generado_en`.
+  - **Huecos como `null`, nunca como 0.** Los días de 30 d son días locales de midgard y el último es el de hoy.
+  - **Contrato 0.3.1:** el throughput de 24 h cuenta solo las medias horas con medición. Sleipnir publica el último
+    resultado en cada scrape, y con `max_over_time` las 48 medias horas salían llenas.
+  - **Contra el Mimir real del 2026-12-07:** las 12 consultas leen 2,48 M de muestras y evalúan en 245 ms en total.
+    La más cara son los servicios de 30 d, con 148 ms. La respuesta cumple el esquema y pesa 20 KB, con 4 + 5
+    mediciones de throughput, las mismas que Sleipnir en 24 h.
+  - **Los eventos de 24 h llegan con HIG-236:** hasta entonces van a `null` y la historia sale `parcial`.
+  - **Pruebas:** siete nuevas:
+    - la maqueta reproducida desde un Mimir simulado;
+    - la alineación a días locales;
+    - la caché por nivel;
+    - la petición única en vuelo;
+    - los fallos parciales y totales;
+    - los huecos;
+    - el cableado del flujo.
+
+    75 de 75.
+- **Historia de Hlidskjalf: eventos de 24 h y tendencia de los incidentes** (HIG-236, hito 4). Los `eventos` de la
+  historia dejan de ir a `null`, así que la historia ya no sale `parcial` cuando todo responde.
+  - **Eventos:** `ALERTS{alertstate="firing"}` de las últimas 24 h, con paso de 60 s, convertido en rachas con
+    `inicio`, `fin`, severidad y la entidad del resumen v2. Una alerta que entra, sale y vuelve son dos rachas. La que
+    ya venía de antes de la ventana toma su inicio de `ALERTS_FOR_STATE`, y la que sigue activa lleva `fin: null`.
+  - **Tendencia:** tres bloques nuevos de 24 h, que la tablet empareja con cada incidente por su entidad:
+    - pérdida de cada WAN;
+    - bytes en riesgo de cada colección de FAFNIR;
+    - los cuatro contadores SMART que vigila `DiscoEmpeora`, por disco.
+  - **Contrato 0.4.0:** el esquema gana los tres bloques y la serie `serie_smart`. Los fixtures pierden 19 rachas
+    imposibles, de alertas que se solapaban consigo mismas.
+  - **Contra el Mimir real del 2026-12-07:**
+    - las 17 consultas evalúan en 257 ms;
+    - la respuesta cumple el esquema y pesa 31 KB;
+    - salen 56 rachas: 23 por el aleteo de wan2 y 7 que venían de antes de la ventana;
+    - en la tendencia SMART se ven los 1375 sectores no corregidos de sda.
+  - **Pruebas:** tres nuevas y las de la historia ampliadas:
+    - entrar, salir y volver;
+    - `ALERTS_FOR_STATE`, y qué pasa si falla;
+    - el tope de 500 rachas;
+    - que la entidad coincide con la del resumen;
+    - los contadores SMART;
+    - los eventos de la maqueta.
+
+    78 de 78.
+
+- **Historial de respaldos: Thor publica cada intento y la historia gana la tira de 30 d** (HIG-234, hito 4).
+  - **Respaldo:** `yggdrasil-respaldar.sh` deja en `/var/lib/yggdrasil-respaldo/ultimo-intento` el inicio, el
+    resultado (1 o 0) y la duración de cada intento. Lo escribe el `trap` de salida, así que queda también cuando
+    falla o cuando systemd lo para con TERM.
+  - **Thor:** publica `yggdrasil_respaldo_ultimo_intento_timestamp_seconds`, `yggdrasil_respaldo_resultado` y
+    `yggdrasil_respaldo_duracion_seconds` de cada respaldo de `THOR_RESPALDOS`. Lee el `ultimo-intento` que hay junto
+    a su `ultimo-exito`. Si falta o está mal formado, no publica nada.
+  - **Historia:** el bloque `respaldo_resultado` de 30 d, con 1, 0 o `null` por día local. Un día sin intento es
+    `null`, aunque Thor siga publicando el resultado anterior. Hasta el despliegue la consulta da 0 series, así que
+    la tira empieza vacía y la tablet la pinta gris, nunca verde. Contrato 0.5.0, con la serie `serie_respaldo`.
+  - **Alerta `RespaldoFallido`** (warning): el último intento salió con error. Repite el aviso de `OnFailure` por
+    ntfy, pero así también se ve en la tablet. Se apaga con el siguiente intento bueno.
+  - **Contra el Mimir real del 2026-12-07:**
+    - las 18 consultas leen 2,52 M de muestras y evalúan en 250 ms;
+    - la respuesta cumple el esquema y pesa 31 KB.
+  - **Pruebas:**
+    - suite nueva `deploy/cd/tests/prueba-respaldar.sh`, con 26 comprobaciones y docker simulado, que corre en un
+      contenedor ubuntu:24.04 desechable: respaldo correcto con retención, NAS sin montar, fallo con los
+      contenedores congelados, TERM a mitad de la congelación y recuperación;
+    - en Thor, las tres familias y las entradas mal formadas;
+    - en promtool, fallo y recuperación, y fallo en otro host;
+    - en Nornas, la tira de la historia: 79 de 79.
+- **Gráficos compartidos de Hlidskjalf: sparkline, tira de segmentos y barra de uso en SVG** (HIG-237, hito 5).
+  Son funciones puras de `tablero.js`, sin dependencias, que las secciones del hito 5 usarán con los datos de
+  `/hlidskjalf/historia`.
+  - **Sparkline:** línea de 2 px sin ejes, con una sola escala. Opcionalmente, el eje empieza en 0 y tiene una
+    amplitud mínima, para que el ruido no llene el alto. Un hueco corta la línea y un punto suelto se ve como punto.
+    Sin ningún dato sale la línea discontinua de «sin historia», nunca una línea plana que parezca un cero.
+  - **Tira de segmentos:** un segmento por posición, separados 2 px y llenando el ancho exacto. Cada segmento es ok,
+    aviso, crítico o sin dato, y el sin dato es un hueco del color del borde, nunca verde.
+  - **Barra de uso:** 9 px, recortada a 0–100 %, con el porcentaje en texto fuera de la barra. Sin dato, solo la
+    pista.
+  - **Color por clase:** la CSP no admite atributos `style`, así que el color lo ponen clases de `tablero.css`, que
+    gana los tokens `--seg-*` y `--trazo` del sistema visual.
+  - **Pruebas:** 7 nuevas, de escala, tramos, segmentación, geometría de la tira, barra de uso y tokens del CSS, con
+    huecos, valor único y todo cero. Verificadas con mutaciones: interpolar los huecos, pintar en verde un segmento
+    sin dato y quitar el recorte de la barra. Hay 87 de 87.
+- **Fila de KPI con sus tiras de 30 d** (HIG-238, hito 5). Las cuatro tarjetas pintan, debajo de la cifra, un
+  segmento por día local con las primitivas de HIG-237.
+  - **Historia en la tablet.** `tablero.js` pide `/hlidskjalf/historia` cada 60 s, aparte del resumen (15 s) y del
+    reloj (1 s). Si falla, sigue con la última buena hasta que tenga 15 min. Una tarjeta solo se repinta si cambia su
+    HTML, así que una tira igual no se redibuja.
+  - **Umbrales.** Un día con 99,9 % de disponibilidad o más es verde; desde el 95 %, ámbar; por debajo, rojo. Están
+    comprobados con los 30 d reales de Mimir: los días normales salen en verde, y el corte de internet de 52 min del
+    27-nov, en ámbar. En Conectividad, el ámbar es que una WAN falló y la otra aguantó, y el rojo que ninguna llegó
+    al 95 %. En Servicios cuenta el peor host del día.
+  - **Protección de datos** enseña los bytes con menos copias sanas de las que pide su colección (los 201,1 GB de
+    «personal» en Mimir, que es la cifra de la maqueta).
+    - La issue citaba `en_riesgo`, pero eso es solo lo que está en discos que fallan, y hoy vale 0.
+    - El texto da lo más urgente: primero los respaldos atrasados, después lo que está en discos que fallan.
+    - La tira es ámbar el día con bytes bajo política y roja si falló un respaldo.
+    - La historia gana el bloque de 30 d `fafnir_bajo_politica_bytes` (contrato 0.6.0, 19 consultas). FAFNIR
+      publica una vez al día, así que su último punto es el valor actual.
+  - **Sin datos:** «—» y los 31 segmentos en gris, nunca verde.
+  - **La vista previa** sirve también `/hlidskjalf/historia`: la de la maqueta, o la que diga el campo `_historia`
+    del escenario. Con `null` responde 503, para ver las tiras en gris.
+  - **Pruebas:** 4 nuevas y la de los KPI reescrita, verificadas con mutaciones. Cubren todos los estados de cada
+    tarjeta y los cuatro de cada tira. Hay 91 de 91.
+- **Tarjetas WAN con su historia** (HIG-239, hito 5). Cada WAN pinta:
+  - la latencia y la pérdida de los últimos 60 min, con el color de su cifra;
+  - la tira de 24 h, con un segmento por hora y la peor de sus dos medias horas;
+  - las mediciones de Sleipnir de 24 h, unidas y con un punto en cada una.
+  - **Con la WAN caída,** las líneas van en rojo y las velocidades dejan sitio a «Caída hace…», como en la V1. Mimir
+    da 0 ms de latencia con la WAN caída (983 de 984 minutos a 0, en 30 d), así que un 0 se pinta como hueco.
+  - **Sin historia o sin dato actual,** los gráficos salen vacíos, nunca con una línea plana que parezca un cero.
+  - **El pie** dice «Referencia: 900 Mbps» si las dos direcciones piden lo mismo, como en la maqueta.
+  - **`sparkline`** gana dos opciones: `unir` (la línea cruza los huecos entre mediciones) y `puntos`.
+  - **Repintado:** al llegar la historia se repintan la fila de KPI y las WAN, y una tarjeta solo se redibuja si
+    cambia su HTML.
+  - **Escenarios nuevos de la vista previa:** `wan2-degradada.json` (wan2 al 5,5 % de pérdida y wan1 midiendo), y
+    la historia de `wan2-caida.json`, con la caída.
+  - **Pruebas:** 4 nuevas y la del esqueleto reescrita, verificadas con cinco mutaciones. Hay 95 de 95.
+- **Centro de incidentes de la V2** (HIG-240, hito 5). Sustituye a «Alertas activas» y pinta el resumen v2.
+  - **Orden de las filas:** incidentes, hallazgos y avisos, en tres huecos de 100 px.
+  - **Cada incidente** lleva su título, la entidad con su métrica y su duración en el color de la severidad
+    («Packet loss 5,0 % · 9 min», «FAFNIR · medios · 215,9 GB · 26 h»), el impacto o el resumen de la alerta, y la
+    tendencia de 24 h de su entidad a la derecha.
+  - **Los hallazgos** van sin fondo teñido, un escalón por debajo de los incidentes, y los avisos en azul.
+  - **Si no caben,** dos líneas por fila y «y N más:» en el color del peor de los que quedan.
+  - **Sin incidentes,** «Sin incidentes · N h desde el último», con las horas sacadas de los eventos de 24 h.
+  - **La línea de eventos de 24 h** pinta un punto donde empezó cada racha, con el color de su severidad.
+  - **Con un resumen v1,** el de los escenarios de la vista previa, cada alerta sigue siendo un incidente.
+  - **El título** era el `resumen` de la alerta hasta HIG-251, que añade la anotación `titulo` a las 69 reglas
+    (contratos 0.6.1 y 0.6.2).
+  - **Corregido:** la pista vacía de la línea de eventos no se veía desde el #167, que quitó su regla de CSS.
+  - **Vista previa:** escenarios v2 con 0, 1, 3 y 6 incidentes, que cumplen el esquema. El servidor desplaza
+    hasta ahora todas las fechas del v2 y las marcas de la historia.
+  - **Pruebas:** 7 nuevas, que sustituyen a las 2 del bloque V1, verificadas con ocho mutaciones. Hay 100 de 100.
+- **Anotación `titulo` en las 69 reglas de alerta** (HIG-251, hito 5). Es el título corto que el Centro de
+  incidentes pinta en lugar del `resumen`: «WAN 02 degradada», «Redundancia insuficiente», «Disco sda de nidavellir
+  empeora», «Contenedor loki caído».
+  - **Las WAN** salen como en la maqueta: `reReplaceAll "^wan" "WAN 0"` sobre `$labels.wan`.
+  - **Los contenedores** van sin el prefijo `yggdrasil-`, como la línea de entidad del Centro de incidentes.
+  - **`WanNoAptaLlamadas`** no repite la WAN («No apta para llamadas»): dentro del incidente de la WAN sale como
+    «Impacto: no apta para llamadas».
+  - **Longitud:** con las etiquetas de las pruebas, ninguno pasa de 40 caracteres salvo
+    «/mnt/nas/respaldos de nidavellir sin montar» (43), que cabe en la fila.
+  - **El push no cambia:** ntfy y Alertmanager siguen usando `resumen` y `descripcion`.
+  - **Pruebas:** las 66 `exp_annotations` de promtool llevan su `titulo` (los alias YAML lo heredan del ancla). Un
+    caso nuevo comprueba que se quita el prefijo de `yggdrasil-loki`. Verificado con la mutación que quita el
+    `reReplaceAll` de las WAN.
+  - **Vista previa:** `incidentes-6.json` usa los títulos reales.
+- **Tarjetas MIDGARD y NIDAVELLIR con su historia** (HIG-241, hito 5). Sustituyen al panel de filas de la V1, como
+  en la maqueta.
+  - **MIDGARD:** la temperatura de cada disco con su línea de 24 h, y lo que diga SMART en una línea debajo («HDD
+    sda: 16 pendientes · 16 incorregibles»). Después, cada volumen con su barra de uso, el «% usado» y su línea de
+    24 h.
+  - **NIDAVELLIR:** uptime, CPU y servicios; la temperatura de la CPU de 24 h a todo el ancho; sus volúmenes; y en el
+    pie, la temperatura de sus discos y el estado de otros hosts, si los hubiera.
+  - **El uso es «% usado»** (decisión de Jeremi del 2026-12-07), como la barra. La V1 decía «% libre» al lado de una
+    barra que se llenaba con lo usado. No se dan los bytes: no caben junto a la línea de 24 h. Los umbrales no
+    cambian: ámbar con menos del 10 % libre y rojo con menos del 3 %.
+  - **La barra de uso mide 270 × 9**, no 300 × 9: deja sitio a «usado».
+  - **Sin datos,** las dos tarjetas enseñan su esqueleto con «—», con los discos y volúmenes que se esperan
+    (inventario de Mimir del 2026-12-07), y nunca un verde. Un host que no responde enseña la forma de su tarjeta,
+    sin datos viejos.
+  - **La frescura de Thor** sigue en la etiqueta de MIDGARD.
+  - **Las tarjetas se repintan cuando llega la historia**, no solo con el resumen.
+  - **Vista previa:** escenarios `hosts-sano`, `hosts-smart`, `hosts-sin-datos` y `hosts-lleno`, que cumplen el
+    esquema. `hosts-lleno` trae su historia, con el NAS subiendo del 95 al 98 % y el SSD sin montar.
+  - **Pruebas:** 8 nuevas, que sustituyen a las 6 del panel V1, verificadas con diez mutaciones. Hay 102 de 102.
+- **Tarjeta PROTECCIÓN DE DATOS con FAFNIR y el historial de respaldos** (HIG-242, hito 5). Sustituye a las filas
+  de la V1, como en la maqueta.
+  - **FAFNIR:** los bytes con menos copias sanas de las que pide su colección hoy (la cifra del KPI, 201,1 GB de
+    «personal» en Mimir el 2026-12-07) y su línea de 30 d. Si hay datos solo en discos que fallan, lo dice la
+    etiqueta, que es lo más urgente. Va en ámbar, como sus alertas (warning); la maqueta pintaba la cifra en rojo.
+  - **Yggdrasil:** la antigüedad de su último respaldo, en ámbar desde 26 h, y su historial de ejecuciones de 30 d:
+    el resultado del último intento de cada día (HIG-234). Un día sin intento es gris, nunca verde.
+  - **Los demás respaldos** (Bifröst, Hermod, Andvari y Morocota, de nidavellir), en una línea con su antigüedad. Su
+    historial llega con HIG-249.
+  - **Sin datos:** esqueleto con «—» y los respaldos que se esperan. Sin Mimir pero con historia, FAFNIR se ve y los
+    respaldos salen en esqueleto, sin su historial.
+  - **Eliminado:** la escalera de densidades de las filas (`bloqueHost`, `fila`, las reglas `.fila` del CSS). Las
+    tres tarjetas de 03 tienen un sitio fijo para cada cosa.
+  - **Vista previa:** escenarios `proteccion-sana`, `-insuficiente`, `-respaldo-viejo` y `-respaldo-fallido`, cada
+    uno con su historia, que cumplen los esquemas.
+  - **Pruebas:** 3 nuevas, que sustituyen a las 2 de las filas, verificadas con once mutaciones. Hay 103 de 103.
+- **Matriz de servicios con su tira de 24 h** (HIG-243, hito 5). Sustituye a las fichas de la V1, como en la
+  maqueta.
+  - **6 × 2 fichas fijas**, una por contenedor de midgard (12 en Mimir el 2026-12-07): nombre nórdico, nombre
+    técnico real del Compose (sin los errores de la maqueta: `loki-puerta`, `saga-puerta`, `throughput-probe`…) y
+    una tira de 24 segmentos de `yggdrasil_servicio_ok`, roja la hora en que estuvo caído en alguna media hora.
+  - **Las unidades del host** solo llevan ficha si fallan (regla de la V1); las demás se cuentan en la cabecera:
+    «12/12 operativos · 10 unidades del host en orden».
+  - **Con texto, no solo con color:** un servicio caído dice «caído» y uno que está en marcha pero falló en las
+    24 h, «intermitente».
+  - **Si no caben 12 fichas,** los que fallan van primero y la última ficha junta el resto con sus nombres. La
+    matriz ya no cambia de densidad.
+  - **Sin datos:** los 12 contenedores que se esperan, en gris y sin historia.
+  - **Las fichas se repintan cuando llega la historia**, no solo con el resumen.
+  - **Vista previa:** escenarios `servicios-sano`, `-caido` y `-intermitente`, cada uno con su historia, que cumplen
+    los esquemas.
+  - **Pruebas:** 2 nuevas y la de formato reescrita, que sustituyen a las 2 de las fichas V1, verificadas con doce
+    mutaciones. Hay 104 de 104.
+- **Escenarios del tablero completo y la prueba de que sus cajas no se mueven** (HIG-244, hito 6).
+  - **Ocho escenarios** en `hlidskjalf/escenarios/tablero.lista`, en el orden de la incidencia: todo sano, la maqueta
+    del 06-dic, wan1 caída desde hace 2 h 15 min, sin conexión con midgard, Thor de midgard sin publicar desde hace
+    25 min, seis incidentes, historia parcial y respaldo fallido. Cinco son nuevos (`tablero-*.json`, tres con su
+    historia); los otros tres ya estaban.
+  - **`vista-previa.sh recorrer`** los prueba uno tras otro en la tablet, cada uno con su captura y su medida.
+  - **Sin conexión, como en la tablet:** con `_corte_s`, la vista previa responde los primeros segundos y después
+    corta; con `_medir_s`, el medidor espera a que pase el minuto de SIN DATOS. `probar` espera la medida hasta 120 s.
+  - **El informe comprueba el estado que pide el escenario:** el medidor manda también la cabecera (pastilla,
+    frescura y si está atenuada), y con `_espera` el informe falla si no llega a ese estado.
+  - **La vista previa no prueba contra un servidor viejo.** Cada respuesta lleva `X-Vista-Previa`, el SHA-256 de
+    `vista-previa.py`, y `abrir` y `probar` se niegan si no coincide con el del disco. En Windows, un servidor
+    anterior seguía escuchando en el 8099, el nuevo no arrancaba, y la primera vuelta de los ocho midió sin
+    conexión con el código viejo: pasó sin haber llegado a SIN DATOS.
+  - **Pruebas:** 2 nuevas. La primera valida los ocho contra los esquemas y la coherencia del contrato, y comprueba
+    que cada uno es lo que dice: en todo sano no hay nada en ámbar ni en rojo. La segunda pinta cada bloque con los
+    ocho, con su historia, sin ella y sin Mimir (24 casos), y comprueba que las cajas y los gráficos miden lo mismo
+    en todos. Solo se admiten dos diferencias: una WAN caída cambia sus dos columnas de velocidad por la caída, en el
+    mismo sitio, y NIDAVELLIR en esqueleto no tiene pie (HIG-241). Verificadas con trece mutaciones; seis solo las
+    cazan estas pruebas. Hay 106 de 106.
+  - **El CI monta la raíz del repositorio** para las pruebas de Nornas: los escenarios viven fuera de `deploy/nornas`.
+- **Rendimiento de la V2 medido en la T11620-6, y dentro del presupuesto** (HIG-245; el RNF03 del PRD). La medida
+  sale de un soak de 6 h con la V2 en la vista previa. Las cifras y el método están en la sección Rendimiento del
+  README de Hlidskjalf.
+  - **Render del refresco:** resumen con mediana 39,8 ms y máximo 47,4 ms; historia con mediana 25,5 ms y máximo
+    40,8 ms. 0 frames perdidos en 11 trazas de 75 s.
+  - **CPU del renderer en reposo:** 2,7 % de un núcleo.
+  - **Memoria del proceso entre 1 h y 6 h:** renderer +0,6 %, app −1,7 %.
+  - **Heap de JS:** sube un 30,6 %, pero casi todo es código que V8 compila con las horas (475 kB, visto con dos
+    instantáneas). Los datos suben un 2,2 % y la caché de gráficos ocupa 14 kB. Jeremi aceptó el presupuesto con esa
+    lectura: el ±10 % está para cazar fugas.
+  - **`rendimiento.mjs`** mide por adb y CDP la memoria, la CPU, el heap, el render de cada refresco (envolviendo el
+    `fetch`, sin trazar) y los frames, sin leer la URL, que lleva el token. Con `informe` saca la tabla y la
+    comparación de 1 h y 6 h; con `recargar` recarga la página por CDP.
+  - **Aguanta a la tablet que se va:** cada muestra vuelve a conectar y rehace el `adb reverse`, todo lo de CDP tiene
+    plazo, e `INICIO` y `N0` continúan una prueba cortada.
+  - **Dos escenarios para medir:** `rendimiento-peor.json` (`_rotar`: todo el tablero cambia cada 15 s) y
+    `rendimiento-real.json` (`_variar`: la maqueta con lo que se mueve en producción).
+  - **Pruebas:** 2 nuevas, una de la caché de gráficos y otra del DOM remendado nodo a nodo. Hay 108 de 108.
+
+
+### Cambiado
+
+- **Documentación de la V2 de Hlidskjalf** (HIG-247).
+  - `architecture.md` 0.3.0: C4 Component de la tablet y del flujo de Nornas, y la secuencia del ciclo de la tablet
+    (carga, resumen, historia y recarga). La nota del tablero de pared suma la historia y los silencios.
+  - README de Hlidskjalf: el diagrama pasa de ASCII a Mermaid, y hay tres capturas de la V2 en la T11620-6
+    (`hlidskjalf/capturas/`, escenarios sano, degradado y wan1 caída de la vista previa).
+  - La cabecera de `tablero.js` ya no dice que es la versión de transición del hito 4.
+  - Diagramas validados con `validate_mermaid.py`.
+- **El tablero pinta cada refresco en menos de 50 ms en la T11620-6** (HIG-245). La primera medida llegaba a 99 ms
+  con el resumen y a 87 ms con la historia. Ahora queda en 28–46 ms con lo que cambia en producción y en 33–39 ms
+  con la historia. El peor caso, todo el tablero cambiando, puede llegar a 52 ms, y Nornas nunca lo produce.
+  - `remendar()` cambia el DOM nodo a nodo desde una plantilla, en vez de reescribirlo con `innerHTML`: lo que no
+    cambia no se vuelve a crear ni a pintar.
+  - `ajustar()` escribe todos los cuerpos y mira el desborde una sola vez: un layout forzado, no cuatro.
+  - Las sparklines y las tiras se recuerdan por sus argumentos (hasta 400), y hay un `Intl.NumberFormat` por número
+    de decimales.
+- **El README de Hlidskjalf ya no dice que `RECARGAR` recarga el tablero.** El soak de HIG-245 mostró que ni esa
+  acción, ni el botón de inicio, ni la recarga de 6 h recargan la página cuando la URL no cambia: Chromium lo trata
+  como una navegación dentro del mismo documento. Hasta el arreglo (HIG-253), se recarga por CDP con
+  `rendimiento.mjs recargar`. La memoria no necesita la recarga, pero los despliegues sí.
+- **Los README cuentan el producto de hoy.** El de la raíz seguía en la plataforma demo con Heimdall como primer
+  servicio y un párrafo de versiones que acababa en la `0.5.22`. Ahora abre con qué vigila Yggdrasil en los dos
+  hosts, cómo y dónde se ve. El estado va en listas y tablas: la `0.5.32`, el Gate 4 abierto, la V2 de Hlidskjalf
+  con sus Gates 0 y 1 cerrados, y una tabla de versiones. El mapa del repo, los nombres (Fáfnir y los servicios de
+  otros repos), la anonimización y el despliegue (reconciliador y túnel en nidavellir) quedan al día. El de
+  Hlidskjalf presenta el Observability Wallboard con su estado, el diagrama con `/historia`, los tres niveles de
+  historia y qué significa cada color. Ya no dice que la historia llega en el hito 4 ni que cada alerta es un
+  incidente.
+- **La desconexión se pinta en gris, no en rojo** (decisión de Jeremi del 2026-12-07, al cerrar HIG-244). La
+  frescura «Sin conexión» (y «Error de Nornas») salía en rojo desde el primer fallo, mientras la pastilla esperaba
+  al minuto para pasar a SIN DATOS, que es gris. Ahora las dos son grises: perder la conexión es no saber, no un
+  incidente, y el rojo queda para los incidentes críticos. «Retrasado» sigue en ámbar. La prueba de la frescura
+  comprueba además que nunca es roja, con y sin error.
+- **La tira de Conectividad es verde desde el 99,5 %, no desde el 99,9 %** (decisión de Jeremi del 2026-12-07,
+  provisional por 30 días). Con los 30 d reales, los microcortes de 3 a 7 min de una WAN pintaban 7 días ámbar de 31;
+  con el 99,5 % (7,2 min caída) salen 2: el día que wan1 se cayó 16 h y el día con wan2 al 97,8 %. Las otras tres
+  tarjetas siguen en el 99,9 %. HIG-250 mide el 2027-01-06 los días por debajo de cada umbral y decide si se vuelve
+  al 99,9 %. La prueba de la tira cubre el umbral exacto (0,995 verde y 0,9949 ámbar), verificada con la mutación
+  que lo devuelve al 99,9 %.
+- **`RespaldoFallido` ya no manda push** (seguimiento de HIG-234). Tras un fallo llegaban dos avisos a ntfy: el
+  directo de `OnFailure` y el de la alerta, que Nornas reenvía como todas las que no son de WAN. La alerta lleva
+  ahora la etiqueta `push: "no"`, y Nornas no manda push, ni al dispararse ni al resolverse, por las alertas sin WAN
+  que la lleven. Sigue en la tablet y en Grafana. En las de WAN la etiqueta no cambia nada. Prueba nueva en
+  `flujo.test.mjs`, verificada quitando la línea: 80 de 80.
+
+### Corregido
+
+- **Legibilidad y accesibilidad de la V2** (HIG-246), medidas en la T11620-6.
+  - **Datos viejos en gris, no atenuados.** Sin un resumen nuevo en 60 s, `opacity: 0.45` dejaba 134 textos por
+    debajo de WCAG AA (2,1–4,1:1). Ahora pasan a gris con `grayscale(1)`: se leen con AA y ningún color dice un
+    estado (decisión de Jeremi). PRD 0.2.3, escenario 6.
+  - **El KPI de Protección sin FAFNIR ya no se atenúa** (3,3:1): solo `sinDatos()` es un esqueleto.
+  - **El medidor de la vista previa comprueba el contraste** de cada texto visible, y `probar`/`recorrer` fallan si
+    uno no llega a AA. Los ocho escenarios pasan; el más justo, 5,46:1. El esqueleto atenuado es una excepción
+    decidida.
+  - **Prueba a 3 m superada:** con un escenario desconocido, Jeremi dijo en 5 s el estado global, qué fallaba y si
+    los datos eran frescos. Checklist en el sistema visual 0.1.16, sección 4.
+- **PROTECCIÓN DE DATOS salía en verde sin datos de FAFNIR** (HIG-252). La tarjeta decía «● SALUDABLE» y el KPI iba en
+  verde con «Sin datos de FAFNIR», mientras el Centro de incidentes enseñaba la redundancia insuficiente de FAFNIR.
+  FAFNIR no contaba para el estado si no tenía datos. Ahora cuenta como `nodato`: con los respaldos al día, la
+  tarjeta y el KPI van en gris (SIN DATOS). Si un respaldo pide ámbar o rojo, manda lo peor, y con datos de FAFNIR
+  nada cambia (decisión de Jeremi del 2026-12-07). Comprobado en la tablet con el escenario 7, `tablero-historia-parcial`.
+- **La app de la tablet no recargaba el tablero** (HIG-253, APK 0.2.1, `versionCode` 3). Ni `RECARGAR`, ni el botón de
+  inicio, ni atrás, ni la recarga de 6 h: un `loadUrl` a la página que ya se ve solo cambia el fragmento `#t=`, y
+  Chromium lo trata como una navegación dentro del mismo documento. Un despliegue de Nornas no llegaba a la tablet, ni
+  el token nuevo de `instalar.sh`. Ahora la app pasa por `about:blank` y vuelve a cargar la página. `WebView.reload()`
+  no servía: en el WebView 140 de la T11620-6 no inicia ninguna navegación. Comprobado en la tablet el 2026-12-08 con
+  `performance.timeOrigin` por CDP: documento nuevo tras `RECARGAR`, inicio y atrás, y el token nuevo leído con la
+  vista previa. La 0.2.1 queda instalada en la tablet.
+- **Un hallazgo SMART bajaba 18 px los volúmenes de MIDGARD** (HIG-244). La línea de SMART solo salía si algún disco
+  no estaba sano, y empujaba los volúmenes. Ahora está siempre, vacía si todos lo están, como pide el sistema visual
+  («cada cosa tiene su sitio»). Lo encontró la prueba nueva de las cajas.
+- **`incidentes-6.json` no seguía el orden del contrato**: la WAN 02 degradada iba antes que dos incidentes más
+  antiguos de su misma gravedad. Lo encontró la comprobación de coherencia, que ahora pasa también por los escenarios.
+- **El respaldo de Yggdrasil podía dejar un contenedor congelado si systemd lo paraba con TERM** (HIG-234). El
+  contenedor se anotaba como pausado después de `docker pause`. Con una señal a mitad de la pausa, el `trap` reanudaba
+  los anteriores, pero no ese, que quedaba congelado. Ahora se anota antes de pausarlo. Comprobado con el script
+  anterior: en la prueba del TERM, Grafana se quedaba en pausa. TERM e INT salen además con 143 y 130, para que el
+  intento conste como fallo: sin eso, el `trap` ve `$? = 0`.
+
 ## [0.5.32] - 2026-12-06
 
 **El detector de apagones usa el Archer como canario y no da la luz por vuelta cuando se apaga nidavellir;
@@ -1169,7 +1662,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.33...HEAD
+[0.5.33]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...v0.5.33
 [0.5.32]: https://github.com/higerotech/yggdrasil/compare/v0.5.31...v0.5.32
 [0.5.31]: https://github.com/higerotech/yggdrasil/compare/v0.5.30...v0.5.31
 [0.5.30]: https://github.com/higerotech/yggdrasil/compare/v0.5.29...v0.5.30

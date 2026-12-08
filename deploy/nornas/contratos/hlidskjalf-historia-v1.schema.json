@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/higerotech/yggdrasil/deploy/nornas/contratos/hlidskjalf-historia-v1.schema.json",
+  "title": "GET /hlidskjalf/historia, versión 1",
+  "description": "Historia ya agregada por bloque, en tres niveles con su propia caché (ADR-0015). Los huecos van como null, nunca como cero. Cada serie tiene exactamente `puntos` valores. Midgard va como host \"midgard\", aunque sus series no lleven la etiqueta.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "generado_en", "parcial", "desfase_utc_s", "niveles"],
+  "properties": {
+    "version": { "const": 1 },
+    "generado_en": { "$ref": "#/$defs/epoch" },
+    "parcial": { "type": "boolean", "description": "true si algún bloque de algún nivel va a null" },
+    "desfase_utc_s": { "type": "integer", "description": "Desfase de los días locales de midgard (UTC−4 = −14400)" },
+    "niveles": {
+      "type": "object", "additionalProperties": false, "required": ["60m", "24h", "30d"],
+      "properties": {
+        "60m": {
+          "allOf": [{ "$ref": "#/$defs/nivel" }],
+          "properties": {
+            "paso": { "const": 60 }, "puntos": { "const": 60 },
+            "bloques": {
+              "type": "object", "additionalProperties": false, "required": ["wan_latencia_p95_ms", "wan_perdida_pct"],
+              "properties": {
+                "wan_latencia_p95_ms": { "$ref": "#/$defs/bloque_wan" },
+                "wan_perdida_pct": { "$ref": "#/$defs/bloque_wan" }
+              }
+            }
+          }
+        },
+        "24h": {
+          "allOf": [{ "$ref": "#/$defs/nivel" }],
+          "required": ["eventos"],
+          "properties": {
+            "paso": { "const": 1800 }, "puntos": { "const": 48 },
+            "bloques": {
+              "type": "object", "additionalProperties": false,
+              "required": ["wan_up", "wan_throughput_mbps", "disco_temperatura_c", "cpu_temperatura_c", "fs_uso", "servicio_ok",
+                           "wan_perdida_pct", "fafnir_en_riesgo_bytes", "smart_contadores"],
+              "properties": {
+                "wan_up": { "$ref": "#/$defs/bloque_wan" },
+                "wan_throughput_mbps": { "$ref": "#/$defs/bloque_wan_dir" },
+                "disco_temperatura_c": { "$ref": "#/$defs/bloque_disco" },
+                "cpu_temperatura_c": { "$ref": "#/$defs/bloque_host" },
+                "fs_uso": { "$ref": "#/$defs/bloque_fs" },
+                "servicio_ok": { "$ref": "#/$defs/bloque_servicio" },
+                "wan_perdida_pct": { "$ref": "#/$defs/bloque_wan", "description": "Tendencia de un incidente de WAN: máximo de cada media hora (HIG-236)" },
+                "fafnir_en_riesgo_bytes": { "$ref": "#/$defs/bloque_coleccion", "description": "Tendencia de un incidente de colección (HIG-236)" },
+                "smart_contadores": { "$ref": "#/$defs/bloque_smart", "description": "Tendencia de un incidente de disco: los contadores que vigila DiscoEmpeora (HIG-236)" }
+              }
+            },
+            "eventos": {
+              "description": "Rachas de ALERTS firing en las últimas 24 h, convertidas en el servidor. null si la consulta falló.",
+              "anyOf": [{ "type": "null" }, { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/evento" } }]
+            }
+          }
+        },
+        "30d": {
+          "allOf": [{ "$ref": "#/$defs/nivel" }],
+          "required": ["ultimo_parcial"],
+          "properties": {
+            "paso": { "const": 86400 }, "puntos": { "const": 31 },
+            "ultimo_parcial": { "const": true, "description": "El último punto es el día local en curso, todavía incompleto" },
+            "bloques": {
+              "type": "object", "additionalProperties": false,
+              "required": ["hogar_up", "wan_up", "fafnir_en_riesgo_bytes", "fafnir_bajo_politica_bytes", "servicios_host_ok", "respaldo_resultado"],
+              "properties": {
+                "hogar_up": { "$ref": "#/$defs/bloque_unico" },
+                "wan_up": { "$ref": "#/$defs/bloque_wan" },
+                "fafnir_en_riesgo_bytes": { "$ref": "#/$defs/bloque_coleccion" },
+                "fafnir_bajo_politica_bytes": { "$ref": "#/$defs/bloque_coleccion", "description": "Bytes con menos copias sanas de las que pide la colección; el último punto es el valor actual (HIG-238)" },
+                "servicios_host_ok": { "$ref": "#/$defs/bloque_host" },
+                "respaldo_resultado": { "$ref": "#/$defs/bloque_respaldo", "description": "Tira de ejecuciones: 1 si el último intento que empezó ese día salió bien, 0 si falló, null si no hubo intento (HIG-234)" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+
+  "$defs": {
+    "epoch": { "type": "integer", "minimum": 1700000000 },
+    "valores": { "type": "array", "items": { "type": ["number", "null"] }, "minItems": 1, "maxItems": 60 },
+    "nivel": {
+      "type": "object",
+      "required": ["generado_en", "inicio", "paso", "puntos", "parcial", "bloques"],
+      "properties": {
+        "generado_en": { "$ref": "#/$defs/epoch", "description": "Cuándo se calculó este nivel: su caché puede ser más vieja que la respuesta" },
+        "inicio": { "$ref": "#/$defs/epoch", "description": "Marca del primer punto; alineada a un múltiplo del paso (30 d: medianoche local)" },
+        "paso": { "type": "integer", "minimum": 1 },
+        "puntos": { "type": "integer", "minimum": 1 },
+        "parcial": { "type": "boolean" },
+        "bloques": { "type": "object" },
+        "eventos": {},
+        "ultimo_parcial": {}
+      },
+      "additionalProperties": false
+    },
+    "serie_unica": {
+      "type": "object", "additionalProperties": false, "required": ["valores"],
+      "properties": { "valores": { "$ref": "#/$defs/valores" } }
+    },
+    "serie_wan": {
+      "type": "object", "additionalProperties": false, "required": ["wan", "valores"],
+      "properties": { "wan": { "type": "string", "pattern": "^wan[0-9]+$" }, "valores": { "$ref": "#/$defs/valores" } }
+    },
+    "serie_wan_dir": {
+      "type": "object", "additionalProperties": false, "required": ["wan", "direccion", "valores"],
+      "properties": {
+        "wan": { "type": "string", "pattern": "^wan[0-9]+$" }, "direccion": { "enum": ["down", "up"] },
+        "valores": { "$ref": "#/$defs/valores" }
+      }
+    },
+    "serie_host": {
+      "type": "object", "additionalProperties": false, "required": ["host", "valores"],
+      "properties": { "host": { "type": "string", "minLength": 1 }, "valores": { "$ref": "#/$defs/valores" } }
+    },
+    "serie_disco": {
+      "type": "object", "additionalProperties": false, "required": ["host", "disco", "valores"],
+      "properties": { "host": { "type": "string", "minLength": 1 }, "disco": { "type": "string" }, "valores": { "$ref": "#/$defs/valores" } }
+    },
+    "serie_fs": {
+      "type": "object", "additionalProperties": false, "required": ["host", "punto", "valores"],
+      "properties": { "host": { "type": "string", "minLength": 1 }, "punto": { "type": "string" }, "valores": { "$ref": "#/$defs/valores" } }
+    },
+    "serie_servicio": {
+      "type": "object", "additionalProperties": false, "required": ["host", "tipo", "nombre", "valores"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1 }, "tipo": { "enum": ["contenedor", "unidad"] },
+        "nombre": { "type": "string" }, "valores": { "$ref": "#/$defs/valores" }
+      }
+    },
+    "serie_coleccion": {
+      "type": "object", "additionalProperties": false, "required": ["coleccion", "valores"],
+      "properties": { "coleccion": { "type": "string" }, "valores": { "$ref": "#/$defs/valores" } }
+    },
+    "bloque_unico": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/b_unico" }] },
+    "b_unico": { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "maxItems": 1, "items": { "$ref": "#/$defs/serie_unica" } } } },
+    "bloque_wan": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_wan" } } } }] },
+    "bloque_wan_dir": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_wan_dir" } } } }] },
+    "bloque_host": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_host" } } } }] },
+    "bloque_disco": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_disco" } } } }] },
+    "bloque_fs": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_fs" } } } }] },
+    "bloque_servicio": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_servicio" } } } }] },
+    "serie_smart": {
+      "type": "object", "additionalProperties": false, "required": ["host", "disco", "contador", "valores"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1 }, "disco": { "type": "string" },
+        "contador": { "enum": ["reasignados", "no_corregidos", "pendientes", "incorregibles"] },
+        "valores": { "$ref": "#/$defs/valores" }
+      }
+    },
+    "bloque_smart": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_smart" } } } }] },
+    "serie_respaldo": {
+      "type": "object", "additionalProperties": false, "required": ["host", "respaldo", "valores"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1 }, "respaldo": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
+        "valores": { "type": "array", "items": { "enum": [0, 1, null] }, "minItems": 1, "maxItems": 60 }
+      }
+    },
+    "bloque_respaldo": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_respaldo" } } } }] },
+    "bloque_coleccion": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["series"], "properties": { "series": { "type": "array", "items": { "$ref": "#/$defs/serie_coleccion" } } } }] },
+    "evento": {
+      "type": "object", "additionalProperties": false, "required": ["alerta", "severidad", "entidad", "inicio", "fin"],
+      "properties": {
+        "alerta": { "type": "string" },
+        "severidad": { "enum": ["critical", "warning", "info"] },
+        "entidad": {
+          "type": "object", "additionalProperties": false, "required": ["tipo", "id", "host"],
+          "properties": {
+            "tipo": { "enum": ["wan", "host", "servicio", "coleccion"] },
+            "id": { "type": "string", "minLength": 1 },
+            "host": { "type": ["string", "null"] }
+          }
+        },
+        "inicio": { "$ref": "#/$defs/epoch", "description": "Puede ser anterior a la ventana: la racha ya venía de antes" },
+        "fin": { "anyOf": [{ "$ref": "#/$defs/epoch" }, { "type": "null" }], "description": "null si sigue activa" }
+      }
+    }
+  }
+}

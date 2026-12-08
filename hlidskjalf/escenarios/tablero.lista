@@ -1,0 +1,20 @@
+# Los ocho escenarios del tablero completo (HIG-244), en este orden. Una ruta por línea, relativa a la raíz del
+# repositorio. Los recorre `vista-previa.sh recorrer` en la tablet y los pinta hlidskjalf.test.mjs bloque a bloque.
+# La historia de cada uno es la de su campo `_historia` o, sin él, la de la maqueta (ver vista-previa.py).
+#
+# 1. Todo sano: sin incidentes, avisos ni hallazgos, y sin un fallo en la historia.
+hlidskjalf/escenarios/tablero-sano.json
+# 2. El estado del 06-dic, que es la maqueta: wan2 degradada, FAFNIR con redundancia insuficiente y el hallazgo SMART.
+deploy/nornas/tests/fixtures/resumen-v2-maqueta.json
+# 3. wan1 caída desde hace 2 h 15 min.
+hlidskjalf/escenarios/tablero-wan1-caida.json
+# 4. Sin conexión con midgard: la maqueta durante 10 s y después nada; la cabecera pasa a SIN DATOS al minuto.
+hlidskjalf/escenarios/tablero-sin-conexion.json
+# 5. Datos de Thor viejos: midgard sin publicar desde hace 25 min.
+hlidskjalf/escenarios/tablero-thor-viejo.json
+# 6. Seis incidentes y un recordatorio, para el desbordamiento del Centro de incidentes.
+hlidskjalf/escenarios/incidentes-6.json
+# 7. Historia parcial (`parcial: true`): FAFNIR de 30 d en null.
+hlidskjalf/escenarios/tablero-historia-parcial.json
+# 8. Respaldo fallido: el intento de hoy de Yggdrasil falló.
+hlidskjalf/escenarios/proteccion-respaldo-fallido.json

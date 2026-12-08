@@ -23,6 +23,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, servicio: saga, job: saga, instance: "saga:3200"}
             exp_annotations:
+              titulo: "Saga caída"
               resumen: "Saga no responde: las trazas de este rato se pierden"
               descripcion: "Mimir no lee saga:3200 desde hace 5 minutos. Revisar `docker logs yggdrasil-tempo` y que el SSD esté montado en /srv/rapido (sin él, Saga no arranca)."
 

@@ -231,6 +231,31 @@ tiene "journalctl falla: el tipo de disco sigue" 'yggdrasil_disco_rotacional{dis
 
 rm "$T/journal-falla"
 
+# Ultimo intento junto a la marca (HIG-234): solo al lado de una marca llamada ultimo-exito. La de
+# bifrost (bifrost-exito) comparte directorio en la prueba y no debe tomar el intento de yggdrasil.
+echo "1792170000 0 742" > "$T/ultimo-intento"
+THOR_RESPALDOS="yggdrasil=$T/ultimo-exito bifrost=$T/bifrost-exito" pasada
+tiene "intento: inicio" 'yggdrasil_respaldo_ultimo_intento_timestamp_seconds{respaldo="yggdrasil"} 1792170000'
+tiene "intento: fallido" 'yggdrasil_respaldo_resultado{respaldo="yggdrasil"} 0'
+tiene "intento: duracion" 'yggdrasil_respaldo_duracion_seconds{respaldo="yggdrasil"} 742'
+tiene "intento: el exito anterior sigue" 'yggdrasil_respaldo_ultimo_exito_timestamp_seconds{respaldo="yggdrasil"} 1792180000'
+no_tiene "intento: una marca que no se llama ultimo-exito no lee el de al lado" 'yggdrasil_respaldo_resultado{respaldo="bifrost"}'
+# Formato de texto de Prometheus: las muestras de cada familia de respaldo van seguidas, tras su TYPE
+partidas=$(awk '!/^#/ { m = $0; sub(/[{ ].*/, "", m); if (m ~ /^yggdrasil_respaldo_/ && m != ultima && (m in vista)) print m; vista[m] = 1; ultima = m }' "$T/pub/host.prom")
+[ -z "$partidas" ] && ok "cada familia de respaldo en un solo grupo" || mal "familias de respaldo partidas: $partidas"
+echo "1792200000 1 655" > "$T/ultimo-intento"
+pasada
+tiene "intento correcto" 'yggdrasil_respaldo_resultado{respaldo="yggdrasil"} 1'
+for basura in "1792200000 2 655" "1792200000 1" "x 1 655" ""; do
+    echo "$basura" > "$T/ultimo-intento"
+    pasada
+    no_tiene "intento mal formado ($basura): no se publica" 'yggdrasil_respaldo_resultado{'
+done
+rm "$T/ultimo-intento"
+pasada
+no_tiene "sin intento: no inventa nada" 'yggdrasil_respaldo_ultimo_intento_timestamp_seconds{'
+tiene "sin intento: el exito sigue" 'yggdrasil_respaldo_ultimo_exito_timestamp_seconds{respaldo="yggdrasil"} 1792180000'
+
 # --- Contenedores de fuera del proyecto, y el sello de Andvari ---------------------------------------
 printf '{"initialized": true, "sealed": false}\n' > "$T/bao-status"
 THOR_CONTENEDORES="bifrost-nats" THOR_ANDVARI=andvari-openbao pasada

@@ -1,10 +1,10 @@
 # ADR-0007: Hlidskjalf, tablero de pared servido por Nornas en una tablet kiosco
 
-* **Estado:** accepted
-* **Fecha:** 2026-10-16
+* **Estado:** accepted (2.0.0, aceptada por Jeremi el 2026-12-06)
+* **Fecha:** 2026-10-16 (revisiones: 2026-10-25 y dos del 2026-12-06)
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.2.0
+* **Versión:** 2.0.0
 * **ID:** ADR-0007
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (resumen de solo lectura con token propio), A03 (todo texto del servidor se escapa; CSP por hash), A05 (sin puertos nuevos en midgard; Mimir y Gjallarhorn siguen sin publicarse; desde la 1.1.0, Thor de nidavellir en su 9471, solo para midgard)
@@ -127,3 +127,68 @@ Mantener las dos tablets duplicaba las pruebas de layout.
 - **Se cumple la condición de revisión de este ADR** («si la tablet se cambia por un dispositivo con navegador
   moderno, reconsiderar Odín en kiosco»). Se evalúa en el PRD de la V2 (HIG-223). Hasta entonces sigue la página
   de Nornas: Odín exige guardar una credencial de Grafana en la tablet, y esa razón no depende del navegador.
+
+## Revisión 2026-12-06 (2.0.0): el Observability Wallboard de YGGDRASIL
+
+**Aceptada por Jeremi el 2026-12-06** (HIG-225).
+
+**Contexto.** La 1.x enseña **el estado de midgard ahora mismo**: la cabecera dice «MIDGARD», no hay historia y cada
+alerta es una fila. Hoy el tablero cubre dos nodos (midgard y nidavellir), FAFNIR y los servicios de Hive. La V2
+(PRD [F-002](../../01-requirements/hlidskjalf-v2.md), aprobado el 2026-12-06) lo convierte en el **Observability
+Wallboard de YGGDRASIL**, con historia, incidentes correlacionados y un estado global. Cambia el alcance del tablero,
+no solo su aspecto. Por eso es versión mayor.
+
+**Decisión.**
+- **Identidad.** Tres niveles separados, en toda la interfaz:
+  - **YGGDRASIL** es el proyecto, la marca principal, con su isotipo
+    ([identidad](../identidad/README.md));
+  - **HLIDSKJALF / OBSERVABILITY WALLBOARD** es la interfaz, el identificador secundario;
+  - **MIDGARD** y **NIDAVELLIR** son nodos, con una tarjeta cada uno, y dejan de dar nombre al tablero. **FAFNIR**
+    conserva su identidad en «Protección de datos».
+- **Filosofía:** «YGGDRASIL — Everything is connected. HLIDSKJALF — Observe everything. Prioritize what matters.» El
+  tablero responde en 5 s qué está mal, por orden de gravedad. A 3 m el estado global se lee por color; a 1 m, el
+  detalle (PRD 0.2.0).
+- **Modo principal: wallboard.** Vista única y fija, sin navegación ni interacción más allá de la salida del kiosco
+  que ya existe. Para investigar está Odín.
+- **Resolución nativa 1920 × 1200 (16:10)** en la T11620-6. La página se maqueta en px de la maqueta y se escala con
+  `zoom` en la raíz: 1 px de maqueta es 1 px físico ([sistema visual](../../02-design/hlidskjalf-v2-sistema-visual.md)).
+  Como no hace falta cambiar el viewport de la app, la página V2 no depende de un APK nuevo.
+- **Tablet:** solo la T11620-6. La Galaxy Tab 2 sigue retirada (1.2.0). `minSdk` 25 se mantiene.
+- **Historia:** un endpoint aparte, `/hlidskjalf/historia`, con consultas fijas y caché por niveles
+  ([ADR-0015](ADR-0015-historia-hlidskjalf.md)). El resumen de 15 s sigue como está.
+- **Se mantiene de la 1.x:**
+  - Nornas sirve la página y el resumen;
+  - el token de solo lectura en el fragmento de la URL;
+  - la CSP por hash, la página única sin framework y la app kiosco sin Gradle;
+  - ningún puerto nuevo en midgard.
+- **La identidad visual no renombra identificadores internos.** La tabla de lo que cambia y lo que no está en
+  [`naming.md`](../naming.md#identidad-visual-hlidskjalf-v2) (0.6.0).
+- **Se cierra la condición de revisión de la 1.2.0,** que pedía reconsiderar Odín en kiosco. Se descarta otra vez:
+  - Odín sigue exigiendo una credencial de Grafana guardada en la tablet;
+  - Grafana no tiene estado global ni incidentes correlacionados;
+  - el PRD deja fuera expresamente sustituir a Odín.
+
+**Alternativas consideradas.**
+| Opción | Pros | Contras |
+|---|---|---|
+| Identidad visual sin renombrar nada interno (elegida) | Mimir conserva la historia; las alertas, los silencios, los paneles y la tablet siguen igual | Conviven el nombre de la interfaz y los internos (`yggdrasil-node-red`, `midgard/...` en MQTT, series de midgard sin `host`) |
+| Renombrar también lo interno (`host="midgard"` en todas las series, paquete `com.higerotech.yggdrasil`, endpoints `/yggdrasil/*`) | Un solo vocabulario | Rompe 30 d de historia en Mimir y los silencios activos. Un paquete nuevo es otra app: hay que reinstalarla y volver a escribir el token. Ningún usuario lo ve |
+| Mantener «MIDGARD» como nombre del tablero | Nada que cambiar | Uno de dos nodos daría nombre al tablero entero, y nidavellir quedaría como añadido |
+| Odín en kiosco ahora que el navegador lo aguanta | Paneles hechos, historia nativa | Credencial de Grafana en la tablet; sin estado global ni incidentes; layout que cambia con los datos |
+
+**Consecuencias.**
+- **Positivas:**
+  - el tablero se llama como lo que enseña;
+  - cada nodo es una entidad más, y un tercer nodo cabe sin rediseñar la cabecera.
+- **Negativas:**
+  - la documentación y la interfaz dicen «HLIDSKJALF» y «YGGDRASIL», pero el código, las series y los contenedores
+    siguen con sus nombres. `naming.md` es la referencia para traducir de unos a otros;
+  - la etiqueta y el icono de la app cambian con el APK 0.2.0 (HIG-231), que hay que instalar por adb.
+- **Threat model:** la identidad no cambia ninguna amenaza.
+  - T6 deja de hablar del «estado de midgard»: el tablero enseña el de los dos nodos, con la misma clasificación
+    (Interno).
+  - La carga de las consultas de rango es de la ADR-0015 y se modela en HIG-228.
+- **Clasificación de datos:** sin cambios. El token es Restringido y lo que se ve, Interno.
+- **Condiciones de revisión:**
+  - si un tercer nodo no cabe en la retícula de 1920 × 1200;
+  - si el tablero se quiere ver fuera de casa: por WireGuard, nunca publicado en las WAN, como en la 1.x.

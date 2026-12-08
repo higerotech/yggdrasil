@@ -167,7 +167,9 @@ Mimir y Odin se congelan con `docker pause` unos 5 s mientras se copian a disco 
 TSDB y la SQLite queden consistentes. Ratatosk y Nornas se copian en caliente: congelarlos marca su
 healthcheck como `unhealthy` durante varios minutos. La copia en el NAS se verifica contra la suma, y
 la retención no borra nada si la subida del día no está verificada. El último éxito queda en
-`/var/lib/yggdrasil-respaldo/ultimo-exito` (epoch).
+`/var/lib/yggdrasil-respaldo/ultimo-exito` (epoch). Cada intento, bueno o malo, deja en
+`/var/lib/yggdrasil-respaldo/ultimo-intento` su inicio, su resultado (1 o 0) y su duración en segundos,
+también si systemd lo para con TERM; el `trap` reanuda además lo que llegó a congelar (HIG-234).
 
 El archivo lleva secretos. El NAS fuerza el propietario de todo lo que se escribe, así que la
 protección es el modo (directorio 700, ficheros 600) y que el export `respaldos` solo admite a
@@ -251,13 +253,14 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_wan_en_ruta{wan}` | 1 si `wan-balancer` tiene esa WAN en la ruta por defecto |
 | `yggdrasil_servicio_ok{tipo,nombre}` | 1 si el contenedor permanente está en marcha y sano (`tipo="contenedor"`, inventario del vigía más los del proyecto) o la unidad del host activa (`tipo="unidad"`); solo para el tablero, el aviso es del vigía |
 | `yggdrasil_respaldo_ultimo_exito_timestamp_seconds{respaldo}` | último respaldo completado de cada respaldo de `THOR_RESPALDOS`; por defecto solo `yggdrasil` (`/var/lib/yggdrasil-respaldo/ultimo-exito`) |
+| `yggdrasil_respaldo_ultimo_intento_timestamp_seconds`, `_resultado`, `_duracion_seconds{respaldo}` | inicio, resultado (1 éxito, 0 fallo) y duración del último intento, del fichero `ultimo-intento` junto al `ultimo-exito` de cada respaldo; si no existe o está mal formado, no se publica. Alimenta la tira de 30 d de Hlidskjalf |
 | `yggdrasil_arranque_timestamp_seconds` | cuándo arrancó el host (`btime` de `/proc/stat`) |
 | `yggdrasil_cpu_temperatura_celsius` | temperatura del procesador (`k10temp` o `coretemp`); sin sensor, no se publica |
 | `yggdrasil_corriente_canario_up{canario}` | 1 si responde a ping un equipo enchufado a la pared, fuera del UPS (`THOR_CORRIENTE_CANARIOS`, ADR-0014); sin canarios, no se publica |
 | `yggdrasil_corriente_testigo_up` | 1 si responde el testigo, un equipo en el UPS al que se llega por el mismo camino que a los canarios (`THOR_CORRIENTE_TESTIGO`; desde la ADR-0014 1.2.0, nidavellir) |
 | `yggdrasil_thor_timestamp_seconds` | última recolección |
 
-Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy):
+Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salvo las que llevan `push: "no"`):
 
 | Alerta | Cuándo |
 |---|---|
@@ -272,6 +275,7 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy):
 | `NasNoMontado` | el NAS no está montado o no responde, 30 min: el respaldo fallará |
 | `PuntoNoMontado` | un punto de datos (ni `/` ni el NAS, p. ej. el SSD) no está montado, 5 min (crítica) |
 | `RespaldoAtrasado` | un respaldo lleva más de 30 h sin completarse, 30 min; el aviso principal sigue siendo la vigía de cada respaldo |
+| `RespaldoFallido` | el último intento de un respaldo salió con error, al momento; lleva `push: "no"`: el aviso por ntfy ya es el de `OnFailure`, y la alerta lo lleva a la tablet y a Grafana. Se apaga con el siguiente intento bueno |
 | `ServicioDeHostCaido` | un servicio de otro host (nidavellir) lleva 5 min caído, crítica: allí no hay vigía de servicios |
 | `HostReiniciado` | el host arrancó hace menos de 15 min: un apagón o un cuelgue que resolvió el watchdog |
 | `BaldrConPendientes` | Baldr terminó dejando algo pendiente tras el último arranque; caduca a las 12 h, cuando ya avisan las alertas de cada cosa |

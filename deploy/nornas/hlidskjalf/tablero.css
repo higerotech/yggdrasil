@@ -1,145 +1,278 @@
-/* Hlidskjalf — pensado para 1280x800 a 1x (Galaxy Tab 2 10.1 en horizontal), legible a 2 m.
-   Sin `gap` en flexbox: el WebView de la tablet es Chromium 81 y no lo soporta (llegó en la 84);
-   el espaciado va con márgenes entre hermanos. En grid sí funciona. */
+/* Hlidskjalf V2 — retícula de 1920 × 1200 px de maqueta (docs/02-design/hlidskjalf-v2-sistema-visual.md).
+   Todas las medidas son px de la maqueta: el `zoom` de la raíz las lleva a la pantalla, y en la tablet
+   T11620-6 (1280 × 800 px CSS, DPR 1,5) 1 px de maqueta es 1 px físico.
+   Cada bloque tiene posición, ancho y alto fijos: el contenido se adapta al bloque, nunca al revés
+   (RNF01). WebView 140: grid, `gap` en flex y `zoom` funcionan (la Galaxy Tab 2 ya no cuenta, HIG-220). */
 :root {
-    --fondo: #0d1117;
-    --tarjeta: #161b22;
-    --borde: #262d36;
-    --texto: #e6edf3;
-    --tenue: #8b949e;
-    --ok: #3fb950;
-    --aviso: #d29922;
-    --critico: #f85149;
-    --nodato: #6e7681;
-    --info: #58a6ff;
+    --fondo: #090E15;
+    --tarjeta: #141C26;
+    --panel: #0D141D;
+    --borde: #293442;
+    --borde-fuerte: #344155;
+    --texto: #EDF2F9;
+    --texto-2: #94A3B8;
+    --etiqueta: #A4B1C2;
+    --tenue: #8293A8;
+    --contador: #B8A98A;
+    --ok: #4DD398;
+    --atencion: #EAB54A;
+    --critico: #F87171;
+    --nodato: #94A3B8;
+    --seg-ok: #2A7A57;
+    --seg-atencion: #EAB54A;
+    --seg-critico: #F87171;
+    --seg-nodato: #293442;
+    --dato: #83B6FD;
+    --tinte-critico: #281D24;
+    --tinte-atencion: #28241B;
+    --tinte-estado: #30271A;
+    --isotipo: #B4C7D9;
+    --radio: 8px;
+    --radio-2: 5px;
+    --radio-barra: 4px;
+    --trazo: 2px;
 }
+/* Inter 4.1 variable, subconjunto latino con wght 400–700 y opsz (HIG-222). compilar.py pone el woff2 en base64
+   en lugar de la marca; la CSP solo admite fuentes de data:. Licencia OFL en LICENCIA-INTER.txt.
+   Lo regenera hlidskjalf/fuente/subconjunto-inter.sh. */
+@font-face {
+    font-family: Inter;
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: block;
+    src: url(data:font/woff2;base64,/* inter-latin.woff2 */) format("woff2");
+}
+html { zoom: calc(100vw / 1920px); }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; background: var(--fondo); }
 body {
-    background: var(--fondo);
     color: var(--texto);
-    font: 18px/1.3 Roboto, "Segoe UI", system-ui, sans-serif;
+    font: 16px/1.25 Inter, Roboto, "Segoe UI", system-ui, sans-serif;
+    font-feature-settings: "tnum";
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
 }
-small { color: var(--tenue); font-size: 0.72em; font-weight: normal; }
-b { font-weight: 600; }
-h2 { margin: 0; font-size: 30px; text-transform: uppercase; letter-spacing: 0.04em; }
-h3 { margin: 0 0 8px; font-size: 15px; color: var(--tenue); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+#tablero { position: relative; width: 1920px; height: 1200px; overflow: hidden; }
+[hidden] { display: none !important; }
+small { color: var(--texto-2); font-size: 12px; font-weight: 500; }
+b { font-weight: 700; }
+h2, h3 { margin: 0; }
 
+/* Nivel → color. `aviso` es el nivel de la V1 y se pinta con el ámbar de atención. */
 .ok { --c: var(--ok); }
-.aviso { --c: var(--aviso); }
+.aviso { --c: var(--atencion); }
 .critico { --c: var(--critico); }
 .nodato { --c: var(--nodato); }
-.medicion { --c: var(--info); }
+.info, .medicion { --c: var(--dato); }
 
-.cabecera {
-    display: flex; align-items: center;
-    height: 64px; padding: 0 24px;
-    background: var(--tarjeta); border-bottom: 4px solid var(--c, var(--nodato));
-}
-.cabecera .marca { font-size: 22px; font-weight: 700; letter-spacing: 0.08em; }
-.cabecera .semaforo { width: 22px; height: 22px; border-radius: 50%; background: var(--c, var(--nodato)); box-shadow: 0 0 12px var(--c, transparent); }
-.cabecera > * + * { margin-left: 16px; }
-#estado { font-size: 22px; font-weight: 600; color: var(--c, var(--texto)); flex: 1; }
-#frescura { color: var(--tenue); font-size: 16px; }
-#bateria { font-size: 16px; padding: 3px 12px; }
-#reloj { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
-body.viejo main { opacity: 0.45; }
+/* Gráficos compartidos (HIG-237): SVG de tablero.js, coloreado por clase porque la CSP no admite `style`.
+   Las tiras usan los tokens --seg-*, validados aparte (sistema visual, sección 4): el hueco sin dato es
+   del color del borde y nunca se confunde con un verde. */
+svg.spark, svg.tira, svg.uso { display: block; overflow: visible; }
+svg.spark polyline { fill: none; stroke: var(--c); stroke-width: var(--trazo); stroke-linejoin: round; stroke-linecap: round; }
+svg.spark circle { fill: var(--c); }
+svg.spark.vacio line { stroke: var(--seg-nodato); stroke-width: var(--trazo); stroke-dasharray: 6 4; }
+svg.tira .ok { fill: var(--seg-ok); }
+svg.tira .aviso { fill: var(--seg-atencion); }
+svg.tira .critico { fill: var(--seg-critico); }
+svg.tira .nodato { fill: var(--seg-nodato); }
+svg.uso .pista { fill: var(--borde); }
+svg.uso .usado { fill: var(--c); }
 
-main {
-    display: grid; gap: 14px; padding: 14px;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr auto;
-    height: calc(100% - 64px);
-}
-.columna { display: flex; flex-direction: column; min-height: 0; }
-.columna > * + * { margin-top: 14px; }
-.panel { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; padding: 14px 16px; min-height: 0; }
-/* Las alertas se ven siempre: toman el alto de su contenido (el JS limita la lista) y Host se queda
-   con lo que sobra, recortado por abajo. Con `flex: 1` en las alertas, un Host largo las dejaba en
-   cero (2026-10-19: WanCaida activa y el panel solo enseñaba el título). */
-.panel.prioridad { flex: none; }
-#host-frescura { color: var(--c); text-transform: none; letter-spacing: 0; font-size: 16px; }
-.panel.resto { flex: 1; overflow: hidden; position: relative; }
-[hidden] { display: none !important; }
-.panel.ancho { grid-column: 1 / -1; }
+/* --- Cabecera 1920 × 88, separador de 3 px en y = 85 ----------------------------------------- */
+.cabecera { position: absolute; left: 0; top: 0; width: 1920px; height: 88px; background: var(--tarjeta);
+    border-bottom: 3px solid var(--c, var(--nodato)); }
+.isotipo { position: absolute; left: 22px; top: 11px; width: 64px; height: 64px; color: var(--isotipo); }
+.marca { position: absolute; left: 105px; top: 10px; font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: 2px; }
+.identificador { position: absolute; left: 107px; top: 52px; font-size: 14px; line-height: 16px; font-weight: 500;
+    letter-spacing: 1px; color: var(--texto-2); }
+.pastilla { position: absolute; left: 700px; top: 16px; width: 575px; height: 54px; padding: 0 16px 0 41px;
+    border-radius: var(--radio-2); background: var(--panel); display: flex; flex-direction: column; justify-content: center; }
+.pastilla.aviso { background: var(--tinte-estado); }
+.pastilla.critico { background: var(--tinte-critico); }
+.pastilla .punto { position: absolute; left: 16px; top: 21px; width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+#estado { font-size: 21px; line-height: 28px; font-weight: 600; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#contadores { font-size: 14px; line-height: 18px; color: var(--contador); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums; }
+.contexto { position: absolute; left: 1300px; right: 26px; top: 0; height: 85px; display: flex; align-items: center;
+    justify-content: flex-end; gap: 20px; }
+/* Ancho fijo en la meta y en el reloj: la antigüedad o un dígito que cambia no mueven nada (HIG-229) */
+.meta { flex: none; width: 220px; display: flex; flex-direction: column; align-items: flex-end; font-size: 15px; line-height: 24px;
+    color: var(--texto-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.frescura { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.frescura::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%;
+    background: var(--c); vertical-align: 1px; }
+.frescura.aviso, .frescura.critico { color: var(--c); font-weight: 600; }
+#fecha { font-size: 14px; }
+#reloj { flex: none; width: 132px; text-align: right; font-size: 48px; line-height: 56px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip { padding: 3px 12px; border-radius: 99px; font-size: 14px; font-weight: 600; border: 1px solid var(--c); color: var(--c); white-space: nowrap; }
 
-.tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-left: 6px solid var(--c); border-radius: 10px; padding: 12px 16px; }
-#wan { flex: 1; }
-#wan .tarjeta { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-/* Si la columna no da para las dos WAN, el hogar y Respaldos, las tarjetas se aprietan antes que
-   meterse debajo de Respaldos (así se perdía la línea del hogar en 0.5.12) */
-#wan.densa .tarjeta { padding: 6px 14px; }
-#wan.densa .tarjeta header { margin-bottom: 0; }
-#wan.densa .cifras b { font-size: 32px; }
-#wan.densa .velocidades { margin-top: 0; font-size: 22px; }
-#wan.densa .hogar { padding: 0 6px; }
-.tarjeta header { display: flex; align-items: center; margin-bottom: 8px; }
-.tarjeta header > * + * { margin-left: 12px; }
-.estado { font-weight: 700; color: var(--c); font-size: 20px; }
-.tarjeta header .chip { margin-left: auto; }
-.tarjeta header .chip + .chip { margin-left: 8px; }
-.chip { padding: 2px 10px; border-radius: 99px; font-size: 14px; border: 1px solid var(--c); color: var(--c); }
-.cifras { display: flex; }
-.cifras > * + * { margin-left: 12px; }
-.cifras div { flex: 1; display: flex; flex-direction: column; }
-.cifras b { font-size: 38px; font-variant-numeric: tabular-nums; }
-.velocidades { display: flex; align-items: baseline; margin-top: 6px; font-size: 26px; font-variant-numeric: tabular-nums; }
-.vel.aviso { color: var(--aviso); }
-.velocidades > * + * { margin-left: 18px; }
-.velocidades .medido { margin-left: auto; }
-.velocidades.caida b { color: var(--critico); font-size: 26px; }
-.hogar { padding: 4px 6px; color: var(--tenue); }
-.hogar b { color: var(--c); }
+/* Sin un resumen nuevo en 60 s, todo lo que está debajo de la cabecera pasa a gris (PRD, escenario 6): los últimos
+   valores se siguen leyendo, con contraste AA, pero sin verde, ámbar ni rojo, así que nada parece un estado actual.
+   Antes era opacity 0.45, y 134 textos quedaban por debajo de AA (HIG-246, decisión de Jeremi del 2026-12-08). */
+body.viejo main { filter: grayscale(1); }
 
-.alertas { list-style: none; margin: 0; padding: 0; }
-.alertas li + li { margin-top: 8px; }
-.alertas li > * + * { margin-left: 12px; }
-.alertas li { display: flex; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: #0d1117; border-left: 4px solid var(--c); }
-.alertas li div { flex: 1; display: flex; flex-direction: column; }
-.alertas li span { color: var(--tenue); font-size: 16px; }
-.alertas time { color: var(--tenue); font-size: 15px; white-space: nowrap; }
-.punto { width: 12px; height: 12px; margin-top: 6px; border-radius: 50%; background: var(--c); flex: none; }
-.alertas li.compacta { padding: 4px 10px; }
-.alertas li.compacta .punto { margin-top: 7px; }
-.alertas li.mas { display: block; background: none; border-left-color: transparent; color: var(--tenue); font-size: 16px; padding: 2px 10px; }
-.alertas li.mas span { color: var(--c); font-weight: 600; }
-.alertas li.mas > * + * { margin-left: 0; }
-.vacio { margin: 8px 0; color: var(--c); font-size: 20px; }
+/* --- Bloques ---------------------------------------------------------------------------------- */
+.bloque { position: absolute; overflow: hidden; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); }
+.seccion { position: absolute; font-size: 17px; line-height: 20px; font-weight: 700; letter-spacing: 2px; color: var(--texto-2); text-transform: uppercase; }
+.s01 { left: 24px; top: 264px; }
+.s02 { left: 1134px; top: 264px; }
+.s03 { left: 24px; top: 711px; }
+.k1, .k2, .k3, .k4 { top: 108px; width: 450px; height: 132px; }
+.k1 { left: 24px; } .k2 { left: 498px; } .k3 { left: 972px; } .k4 { left: 1446px; }
+.w1, .w2 { left: 24px; width: 1086px; height: 188px; }
+.w1 { top: 296px; } .w2 { top: 500px; }
+.incidentes { left: 1134px; top: 296px; width: 762px; height: 392px; }
+.h1, .h2, .h3 { top: 744px; width: 608px; height: 250px; }
+.h1 { left: 24px; } .h2 { left: 656px; } .h3 { left: 1288px; }
+.servicios { left: 24px; top: 1014px; width: 1872px; height: 162px; }
 
-.fila > * + * { margin-left: 12px; }
-.fila { display: flex; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--borde); }
-.fila:last-child { border-bottom: 0; }
-.fila > span { width: 92px; flex: none; color: var(--tenue); }
-.fila > b { flex: 1; color: var(--c); font-size: 18px; }
-/* Cabecera del bloque de otro host (nidavellir) en el panel de midgard: rótulo como el de un h3 */
-.fila.otro-host { margin-top: 10px; border-top: 1px solid var(--borde); }
-.fila.otro-host > span { width: auto; color: var(--tenue); font-size: 15px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
-.lista > span { display: inline-block; margin-right: 14px; white-space: nowrap; color: var(--c); }
-.lista small { margin-right: 4px; }
-.panel.en-linea { flex: none; display: flex; align-items: baseline; }
-.panel.en-linea h3 { margin: 0 18px 0 0; }
-.en-linea .lista > span { font-size: 22px; font-weight: 600; }
-/* Pie del panel Host cuando ni la densidad más alta cabe: tapa la última línea y dice qué falta */
-.ocultas { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 16px; font-size: 16px; font-weight: 600;
-    color: var(--c); background: var(--tarjeta); border-top: 2px solid var(--c); border-radius: 0 0 10px 10px; }
-progress.barra { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; margin-top: 4px; border: 0; border-radius: 3px; background: var(--borde); overflow: hidden; }
-progress.barra::-webkit-progress-bar { background: var(--borde); }
-progress.barra::-webkit-progress-value { background: var(--c); }
-progress.barra::-moz-progress-bar { background: var(--c); }
+/* Esqueleto: el bloque sin datos enseña sus etiquetas y «—», atenuado, nunca en verde */
+.bloque.vacio > *, .vacio .valor { color: var(--nodato); }
+.bloque.vacio { opacity: 0.6; }
+.nota { font-size: 15px; color: var(--c, var(--texto-2)); }
 
-#servicios { display: flex; flex-wrap: wrap; margin-bottom: -8px; }
-.servicio { display: flex; align-items: center; margin: 0 8px 8px 0; padding: 6px 12px; border-radius: 8px; background: #0d1117; border: 1px solid var(--borde); }
-.servicio small { margin-left: 8px; }
-.servicio i { margin-right: 8px; width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
-.servicio.critico { border-color: var(--critico); color: var(--critico); }
-.servicio.resumen { color: var(--tenue); }
+/* Caja de un gráfico con su eje debajo */
+.hist { position: relative; }
+.eje { display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--tenue); white-space: nowrap; }
 
-/* Teléfono u otra pantalla estrecha: una columna con desplazamiento */
-@media (max-width: 900px) {
-    body { overflow: auto; }
-    main { grid-template-columns: 1fr; height: auto; }
-    .cabecera { flex-wrap: wrap; height: auto; padding: 10px 16px; }
-}
+/* --- KPI 450 × 132 ---------------------------------------------------------------------------- */
+.kpi { padding: 14px 20px 0; }
+.kpi h3 { font-size: 15px; line-height: 18px; font-weight: 600; letter-spacing: 1px; color: var(--texto-2); text-transform: uppercase; }
+.kpi .valor { display: block; margin-top: 6px; font-size: 42px; line-height: 48px; font-weight: 700; color: var(--c); white-space: nowrap; }
+.kpi .sub { display: block; font-size: 15px; line-height: 20px; color: var(--etiqueta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi .tira-kpi { position: absolute; left: 20px; bottom: 15px; width: 410px; height: 8px; }
+
+/* --- WAN 1086 × 188 --------------------------------------------------------------------------- */
+.wan { border-left: 4px solid var(--c); }
+.wan > * { position: absolute; }
+.wan h3 { left: 16px; top: 8px; font-size: 27px; line-height: 32px; font-weight: 700; }
+.wan .estado { left: 163px; top: 15px; font-size: 15px; line-height: 20px; font-weight: 700; color: var(--c); }
+.wan .chips { right: 20px; top: 12px; display: flex; gap: 10px; }
+.wan .chips .chip { font-size: 14px; padding: 2px 10px; text-transform: uppercase; }
+.wan .col { top: 44px; width: 190px; }
+.wan .c1 { left: 16px; } .wan .c2 { left: 234px; } .wan .c3 { left: 452px; } .wan .c4 { left: 682px; width: 173px; } .wan .c5 { left: 875px; width: 173px; }
+.wan .divisor { left: 662px; top: 46px; width: 1px; height: 112px; background: var(--borde); }
+.col > small:first-child { display: block; font-size: 13px; line-height: 16px; letter-spacing: 0.5px; color: var(--texto-2); text-transform: uppercase; }
+/* El color de una cifra es el de su propio nivel, no el de la tarjeta: la latencia de una WAN caída no es roja */
+.col .valor { display: block; margin-top: 4px; font-size: 32px; line-height: 38px; font-weight: 700; color: var(--texto); white-space: nowrap; }
+.col .valor.ok, .col .valor.aviso { color: var(--c); }
+.col .valor small { font-size: 12px; margin-left: 4px; }
+.col .valor.vel { color: var(--dato); font-size: 31px; }
+.col .valor.vel.aviso { color: var(--atencion); }
+.col .valor.vel.nodato { color: var(--nodato); }
+.col .hist { height: 30px; margin-top: 6px; }
+.col .hist.banda { height: 20px; margin: 11px 0 5px; }
+.col .eje { margin-top: 4px; }
+.wan .pie { left: 16px; right: 20px; bottom: 9px; display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--texto-2); }
+.wan .caida { left: 682px; top: 44px; width: 380px; }
+.wan .caida small { display: block; font-size: 13px; line-height: 16px; letter-spacing: 0.5px; color: var(--texto-2); text-transform: uppercase; }
+.wan .caida b { display: block; margin-top: 4px; font-size: 31px; line-height: 38px; color: var(--critico); white-space: nowrap; }
+.wan .caida span { display: block; margin-top: 6px; font-size: 15px; color: var(--texto-2); }
+
+/* --- Centro de incidentes 762 × 392: hasta 3 de 734 × 100 y la línea de eventos -------------- */
+.lista-incidentes { position: absolute; left: 13px; top: 13px; width: 734px; height: 322px; }
+.incidente { position: relative; height: 100px; padding: 13px 16px 0 17px; border-radius: var(--radio-2); border-left: 4px solid var(--c);
+    background: var(--panel); overflow: hidden; }
+.incidente + .incidente { margin-top: 11px; }
+.incidente.critico { background: var(--tinte-critico); }
+.incidente.aviso { background: var(--tinte-atencion); }
+.incidente > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.incidente b { font-size: 21px; line-height: 26px; }
+.incidente .detalle { font-size: 17px; line-height: 24px; color: var(--c); }
+.incidente .meta-inc { font-size: 15px; line-height: 22px; color: var(--texto-2); }
+.incidente.compacta { height: 72px; }
+/* Tendencia de 24 h a la derecha (HIG-240); las líneas que pasan por debajo se cortan antes */
+.incidente .tendencia { position: absolute; right: 12px; top: 48px; width: 190px; height: 30px; overflow: visible; }
+.incidente.compacta .tendencia { top: 30px; }
+.incidente.con-tendencia .detalle, .incidente.con-tendencia .meta-inc, .incidente.compacta.con-tendencia b { max-width: 510px; }
+/* Hallazgos y avisos: sin fondo teñido, un escalón por debajo de los incidentes */
+.incidente.hallazgo, .incidente.es-aviso { background: transparent; box-shadow: inset 0 0 0 1px var(--borde); }
+.mas { margin-top: 11px; padding: 8px 17px; font-size: 15px; line-height: 22px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mas b { color: var(--c); }
+.mas span { color: var(--c); font-weight: 600; }
+.lista-incidentes > .nota { padding: 14px 17px; font-size: 21px; font-weight: 600; }
+.eventos { position: absolute; left: 16px; right: 16px; top: 345px; }
+.eventos .hist { height: 16px; margin-top: 6px; padding-top: 2px; }
+svg.eventos-24h { display: block; overflow: visible; }
+svg.eventos-24h .pista { fill: var(--seg-nodato); }
+svg.eventos-24h circle { fill: var(--c); }
+
+/* --- Hosts y protección de datos 608 × 250 ---------------------------------------------------- */
+.titulo-bloque { display: flex; align-items: baseline; justify-content: space-between; height: 49px; margin: 0 20px;
+    padding-top: 13px; border-bottom: 1px solid var(--borde); }
+.titulo-bloque h3 { font-size: 22px; line-height: 26px; font-weight: 700; }
+.titulo-bloque .estado { font-size: 13px; font-weight: 700; color: var(--c); white-space: nowrap; }
+.host .cuerpo { position: absolute; left: 20px; right: 20px; top: 55px; bottom: 10px; overflow: hidden; }
+/* Tarjetas de host (HIG-241): cuerpo de 566 × 183. MIDGARD: discos 62 + SMART 18 + volúmenes 6 + 3 × 28 = 170.
+   NIDAVELLIR: cifras 56 + CPU de 24 h 42 + volúmenes 6 + 2 × 28 + pie 22 = 182. */
+.discos { display: flex; gap: 24px; height: 62px; }
+.disco { flex: 1 1 0; min-width: 0; }
+.host .disco > small:first-child { font-size: 15px; line-height: 18px; letter-spacing: 0; text-transform: none;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.host .disco.aviso > small:first-child, .host .disco.critico > small:first-child { color: var(--c); font-weight: 600; }
+.smart-discos { margin: 0; height: 18px; font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.smart-discos > span { margin-right: 18px; color: var(--c); }
+.disco .lectura { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.host .col .valor { margin-top: 2px; }
+.cifras { display: flex; height: 56px; }
+.cifras .col { flex: 1 1 0; min-width: 0; }
+.cifras .col.aviso .valor, .cifras .col.critico .valor, .cifras .col.nodato .valor, .disco.nodato .valor { color: var(--c); }
+.cpu-24h { margin-top: 4px; }
+.cpu-24h .hist { height: 22px; }
+.cpu-24h .eje { margin-top: 2px; }
+.volumenes { margin-top: 6px; }
+.vol { display: grid; grid-template-columns: 56px 270px 96px 102px; column-gap: 14px; align-items: center; height: 28px; }
+.vol > span { font-size: 15px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vol > b { font-size: 16px; font-weight: 600; color: var(--texto); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+.vol > b small { font-size: 12px; font-weight: 400; color: var(--texto-2); }
+.vol.aviso > b, .vol.critico > b, .vol.critico > span { color: var(--c); }
+.vol .nm { font-size: 14px; font-weight: 600; color: var(--c); white-space: nowrap; }
+.pie-discos { margin: 4px 0 0; font-size: 14px; line-height: 18px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pie-discos > span { margin-right: 18px; }
+.pie-discos .aviso, .pie-discos .critico { color: var(--c); font-weight: 600; }
+/* PROTECCIÓN DE DATOS (HIG-242): FAFNIR 80 + borde 1 + respaldo 74 + otros respaldos 24 = 179 de 183 */
+.fafnir { height: 80px; border-bottom: 1px solid var(--borde); }
+.respaldo { height: 74px; padding-top: 10px; }
+.fafnir > small, .respaldo > small { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.5px; color: var(--texto-2);
+    text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fafnir.aviso > small, .fafnir.critico > small { color: var(--c); font-weight: 600; }
+.fafnir .lectura, .respaldo .lectura { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 4px; }
+.fafnir .valor { font-size: 36px; line-height: 42px; font-weight: 700; color: var(--texto); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.respaldo .valor { font-size: 32px; line-height: 38px; font-weight: 700; color: var(--texto); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fafnir.aviso .valor, .fafnir.critico .valor, .fafnir.nodato .valor, .respaldo.aviso .valor, .respaldo.critico .valor, .respaldo.nodato .valor { color: var(--c); }
+.fafnir .grafico { width: 290px; }
+.fafnir .hist { height: 34px; }
+.respaldo .grafico { width: 396px; }
+.respaldo .hist { height: 20px; margin-top: 6px; }
+.fafnir .eje, .respaldo .eje { margin-top: 2px; }
+.otros-respaldos { margin: 6px 0 0; font-size: 14px; line-height: 18px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.otros-respaldos > span { margin-right: 18px; }
+.otros-respaldos b { font-weight: 600; color: var(--texto); }
+.otros-respaldos .aviso, .otros-respaldos .critico, .otros-respaldos .aviso b, .otros-respaldos .critico b,
+.otros-respaldos .nodato b { color: var(--c); }
+/* Pie de un bloque cuando ni la densidad más alta cabe: tapa la última línea y dice qué falta */
+.ocultas { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 20px; font-size: 15px; font-weight: 600;
+    color: var(--c); background: var(--tarjeta); border-top: 2px solid var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- 04 / Ecosistema de servicios 1872 × 162 -------------------------------------------------- */
+.servicios .titulo-bloque { height: 40px; padding-top: 12px; border-bottom: 0; }
+.servicios .titulo-bloque .seccion { position: static; font-size: 16px; }
+#servicios-resumen { font-size: 15px; color: var(--c, var(--texto-2)); white-space: nowrap; }
+/* Matriz de 6 × 2 fichas de unos 295 × 51 (HIG-243): nombre y nombre técnico arriba, la tira de 24 h debajo */
+.fichas { position: absolute; left: 20px; right: 20px; top: 39px; bottom: 8px; display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 51px; gap: 6px 12px; align-content: start; overflow: hidden; }
+.servicio { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; padding: 0 12px;
+    border-radius: var(--radio-barra); background: var(--panel); border: 1px solid var(--borde); white-space: nowrap; }
+.servicio > p { display: flex; align-items: baseline; gap: 8px; margin: 0; min-width: 0; }
+.servicio b { flex: 0 1 auto; min-width: 0; font-size: 15px; line-height: 18px; font-weight: 600; color: var(--texto);
+    overflow: hidden; text-overflow: ellipsis; }
+.servicio small { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 12px; line-height: 16px; color: var(--texto-2);
+    overflow: hidden; text-overflow: ellipsis; }
+.servicio svg { display: block; }
+.servicio.critico { border-color: var(--critico); }
+.servicio.critico b, .servicio.critico small { color: var(--critico); }
+.servicio.intermitente small { color: var(--atencion); font-weight: 600; }
+.servicio.nodato b, .servicio.resumen.ok b { color: var(--texto-2); }
+.servicio small.lista { margin-left: 0; }

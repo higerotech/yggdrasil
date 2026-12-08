@@ -82,8 +82,9 @@ jobs:
         run: |
           docker run --rm -v "$PWD/deploy/nornas:/n:ro" --entrypoint node "$NODERED" --check /n/settings.js
           docker run --rm -v "$PWD/deploy/nornas:/n:ro" --entrypoint node "$NODERED" --check /n/init/importar-flujo.mjs
+      # La raíz entera: hlidskjalf.test.mjs pinta también los escenarios de hlidskjalf/escenarios/ (HIG-244)
       - name: Pruebas del flujo de Nornas (avisos únicos, ntfy y tablero Hlidskjalf)
-        run: docker run --rm -v "$PWD/deploy/nornas:/n:ro" --entrypoint node "$NODERED" --test /n/tests/flujo.test.mjs /n/tests/hlidskjalf.test.mjs
+        run: docker run --rm -v "$PWD:/r:ro" --entrypoint node "$NODERED" --test /r/deploy/nornas/tests/flujo.test.mjs /r/deploy/nornas/tests/hlidskjalf.test.mjs
       - name: JSON del dashboard y flujo de Nornas sincronizado con src/
         run: |
           python3 -m json.tool deploy/grafana/dashboards/heimdall-sla.json > /dev/null
@@ -100,7 +101,7 @@ jobs:
           docker build -q -t yggdrasil-sync:ci sync/
       - name: ShellCheck de los scripts
         run: |
-          docker run --rm -v "$PWD/deploy:/mnt:ro" koalaman/shellcheck:v0.10.0 -S warning /mnt/scripts/render.sh /mnt/scripts/deploy.sh /mnt/sleipnir/sleipnir.sh /mnt/sleipnir/tests/prueba-sleipnir.sh /mnt/sync/sync.sh /mnt/cd/bootstrap-midgard.sh /mnt/cd/yggdrasil-respaldar.sh /mnt/cd/yggdrasil-respaldo-aviso.sh /mnt/cd/yggdrasil-vigia-servicios.sh /mnt/cd/yggdrasil-thor.sh /mnt/cd/tests/prueba-thor.sh /mnt/cd/yggdrasil-corriente.sh /mnt/cd/tests/prueba-corriente.sh /mnt/cd/yggdrasil-baldr.sh /mnt/cd/tests/prueba-baldr.sh /mnt/cd/tests/prueba-vigia-servicios.sh /mnt/host/wan-balancer.sh /mnt/host/wan-watchdog.sh /mnt/host/install-host.sh /mnt/host/tests/prueba-sandbox-guardian.sh /mnt/host/tests/prueba-quorum.sh /mnt/host/tests/prueba-perdida.sh /mnt/host/medir-tuneles.sh /mnt/host/pia-tunel.sh /mnt/host/tests/prueba-pia.sh /mnt/cd/revisar-adr-0009.sh /mnt/cd/tests/prueba-revision.sh /mnt/tests/prueba-montaje-config.sh /mnt/nidavellir/tests/prueba-gna.sh
+          docker run --rm -v "$PWD/deploy:/mnt:ro" koalaman/shellcheck:v0.10.0 -S warning /mnt/scripts/render.sh /mnt/scripts/deploy.sh /mnt/sleipnir/sleipnir.sh /mnt/sleipnir/tests/prueba-sleipnir.sh /mnt/sync/sync.sh /mnt/cd/bootstrap-midgard.sh /mnt/cd/yggdrasil-respaldar.sh /mnt/cd/yggdrasil-respaldo-aviso.sh /mnt/cd/yggdrasil-vigia-servicios.sh /mnt/cd/yggdrasil-thor.sh /mnt/cd/tests/prueba-thor.sh /mnt/cd/tests/prueba-respaldar.sh /mnt/cd/yggdrasil-corriente.sh /mnt/cd/tests/prueba-corriente.sh /mnt/cd/yggdrasil-baldr.sh /mnt/cd/tests/prueba-baldr.sh /mnt/cd/tests/prueba-vigia-servicios.sh /mnt/host/wan-balancer.sh /mnt/host/wan-watchdog.sh /mnt/host/install-host.sh /mnt/host/tests/prueba-sandbox-guardian.sh /mnt/host/tests/prueba-quorum.sh /mnt/host/tests/prueba-perdida.sh /mnt/host/medir-tuneles.sh /mnt/host/pia-tunel.sh /mnt/host/tests/prueba-pia.sh /mnt/cd/revisar-adr-0009.sh /mnt/cd/tests/prueba-revision.sh /mnt/tests/prueba-montaje-config.sh /mnt/nidavellir/tests/prueba-gna.sh
 
   guardian:
     name: "Guardián: render.sh dentro del sandbox de wan-watchdog"
@@ -122,6 +123,8 @@ jobs:
         run: python3 -m unittest discover -s deploy/fafnir/tests -v
       - name: Thor, recolector del host (smartctl, df, timeout e ip simulados)
         run: bash deploy/cd/tests/prueba-thor.sh
+      - name: Respaldo de Yggdrasil, intento, fallos y TERM (docker simulado, en un contenedor desechable)
+        run: docker run --rm -v "$PWD/deploy:/d:ro" ubuntu:24.04 bash /d/cd/tests/prueba-respaldar.sh
       - name: Corriente, apagado de nidavellir en un apagón (ping, systemctl y python3 simulados)
         run: bash deploy/cd/tests/prueba-corriente.sh
       - name: Baldr, protocolo tras el arranque (systemctl, journalctl, docker y curl simulados)
@@ -145,11 +148,20 @@ jobs:
         run: |
           export PATH="$JAVA_HOME_17_X64/bin:$PATH"
           bash hlidskjalf/construir.sh
+      - name: Etiqueta, versión e icono del APK (HIG-231)
+        run: |
+          b=$("$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging hlidskjalf/build/hlidskjalf.apk)
+          v=$(awk -F'[= ]' '/^VERSION_NAME=/{print $2}' hlidskjalf/construir.sh)
+          echo "$b" | grep -E "^package:|^application:"
+          echo "$b" | grep -q "versionName='$v'" || { echo "el APK no lleva la versión $v de construir.sh"; exit 1; }
+          echo "$b" | grep -q "^application-label:'HLIDSKJALF'" || { echo "la etiqueta no es HLIDSKJALF"; exit 1; }
+          echo "$b" | grep -q "icon='res/drawable-anydpi-v26/icono.xml'" || { echo "falta el icono adaptativo"; exit 1; }
       - name: ShellCheck de los scripts de la tablet
-        run: docker run --rm -v "$PWD/hlidskjalf:/mnt:ro" koalaman/shellcheck:v0.10.0 -S warning /mnt/construir.sh /mnt/instalar.sh /mnt/vista-previa.sh
+        run: docker run --rm -v "$PWD/hlidskjalf:/mnt:ro" koalaman/shellcheck:v0.10.0 -S warning /mnt/construir.sh /mnt/instalar.sh /mnt/vista-previa.sh /mnt/fuente/subconjunto-inter.sh
       - name: Vista previa (servidor y escenarios)
         run: |
           python3 -m py_compile hlidskjalf/vista-previa.py
+          python3 -m py_compile hlidskjalf/fuente/subconjunto-inter.py deploy/nornas/hlidskjalf/compilar.py
           for f in hlidskjalf/escenarios/*.json; do python3 -m json.tool "$f" > /dev/null || { echo "JSON inválido: $f"; exit 1; }; done
 
   secretos:
