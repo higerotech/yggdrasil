@@ -3,7 +3,9 @@
 //
 //   node hlidskjalf/rendimiento.mjs muestrear [minutos=365] [cada_min=5] [traza_cada=6]
 //   node hlidskjalf/rendimiento.mjs informe
+//   node hlidskjalf/rendimiento.mjs recargar
 //
+// `recargar` recarga la página del tablero por CDP (la acción RECARGAR de la app no recarga, HIG-253).
 // `muestrear` toma una muestra cada `cada_min` minutos durante `minutos` y la añade a
 // hlidskjalf/build/rendimiento/muestras.jsonl:
 //   - por adb: PSS y RSS (dumpsys meminfo) y CPU (ticks de /proc/<pid>/stat) del proceso de la app, que lleva el
@@ -352,6 +354,14 @@ if (orden === "modulo") {
     // importado
 } else if (orden === "muestrear") {
     await muestrear(Number(args[0] || 365), Number(args[1] || 5), Number(args[2] ?? 6));
+} else if (orden === "recargar") {
+    // Recarga de verdad la página del tablero (Page.reload por CDP). La acción RECARGAR de la app no lo hace mientras
+    // la URL no cambie (HIG-253): Chromium lo trata como una navegación dentro del mismo documento
+    const cdp = await conectar(pidApp());
+    await cdp.enviar("Page.reload", {});
+    cdp.cerrar();
+    console.log("tablero recargado");
+    process.exit(0);
 } else if (orden === "informe") {
     process.exit(informe());
 } else if (orden === "analizar") {
