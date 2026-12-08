@@ -902,10 +902,14 @@ test("tablero: la frescura del resumen dice con color y con palabra si es fresca
     assert.deepEqual(f(42, null), { estado: "ENVEJECIENDO", nivel: "aviso", texto: "Retrasado · hace 42 s" });
     assert.equal(f(60, null).estado, "ENVEJECIENDO");
     assert.deepEqual(f(75, null), { estado: "VIEJA", nivel: "nodato", texto: "Datos viejos · hace 1 min" }, "el mismo minuto que SIN DATOS");
-    // Sin conexión, en rojo desde el primer fallo, aunque el último resumen aún sea reciente
-    assert.deepEqual(f(20, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "critico", texto: "Sin conexión · hace 20 s" });
-    assert.deepEqual(f(null, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "critico", texto: "Sin conexión" });
-    assert.equal(f(20, "HTTP 503").texto, "Error de Nornas · hace 20 s");
+    // Sin conexión desde el primer fallo, aunque el último resumen aún sea reciente. En gris: el rojo es solo para
+    // los incidentes críticos (decisión de Jeremi del 2026-12-07)
+    assert.deepEqual(f(20, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "nodato", texto: "Sin conexión · hace 20 s" });
+    assert.deepEqual(f(null, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "nodato", texto: "Sin conexión" });
+    assert.deepEqual(f(20, "HTTP 503"), { estado: "SIN_CONEXION", nivel: "nodato", texto: "Error de Nornas · hace 20 s" });
+    for (const t of [null, 5, 31, 61, 3600]) for (const e of [null, "Sin conexión con midgard", "HTTP 503"]) {
+        assert.notEqual(f(t, e).nivel, "critico", `la frescura nunca es roja (${t}, ${e})`);
+    }
     assert.deepEqual(f(null, null), { estado: "SIN_DATOS", nivel: "nodato", texto: "Sin datos todavía" });
 });
 
@@ -2048,7 +2052,7 @@ test("escenarios: los ocho del tablero completo cumplen los contratos y son lo q
     const sc = e["tablero-sin-conexion"].extra;
     assert.ok(sc._corte_s > 0 && sc._corte_s < 15, "el primer resumen llega; el segundo, a los 15 s, ya no");
     assert.ok(sc._medir_s - sc._corte_s > 60, "la medida llega con los datos viejos");
-    assert.deepEqual(tablero.frescuraResumen(sc._medir_s, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "critico", texto: "Sin conexión · hace 1 min" });
+    assert.deepEqual(tablero.frescuraResumen(sc._medir_s, "Sin conexión con midgard"), { estado: "SIN_CONEXION", nivel: "nodato", texto: "Sin conexión · hace 1 min" });
     assert.deepEqual(sc._espera, { estado: "SIN DATOS", atenuado: true }, "y el informe de la tablet lo comprueba");
     assert.equal(tablero.estadoSinDatos(sc._medir_s, "Sin conexión con midgard").texto, sc._espera.estado);
     assert.match(leer("../hlidskjalf/tablero.css"), /body\.viejo main \{ opacity: 0\.45; \}/, "y todo atenuado");

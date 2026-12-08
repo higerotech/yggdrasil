@@ -1,29 +1,68 @@
-# Hlidskjalf — tablero de pared de midgard
+# Hlidskjalf, el Observability Wallboard de YGGDRASIL
 
-Hlidskjalf (Hliðskjálf) es el trono desde el que Odín ve todos los mundos: aquí, una tablet fija en
-la pared que enseña de un vistazo el estado de midgard. Decisión y alternativas en
-[ADR-0007](../docs/00-project/adr/ADR-0007-hlidskjalf-tablero-pared.md).
+Hlidskjalf (Hliðskjálf) es el trono desde el que Odín ve todos los mundos. Aquí es una tablet fija en la pared que
+responde, a 3 m y de un vistazo, a una pregunta: **¿hay algo mal en casa ahora mismo?** Enseña las dos conexiones a
+internet, los incidentes abiertos, los dos servidores (midgard y nidavellir), la protección de los datos y los
+servicios. A 1 m enseña el detalle: cifras, tendencias y la historia de las últimas 24 h y de los últimos 30 días.
+Decisión y alternativas en [ADR-0007](../docs/00-project/adr/ADR-0007-hlidskjalf-tablero-pared.md); requisitos en
+el [PRD de la V2](../docs/01-requirements/hlidskjalf-v2.md).
+
+| | |
+|---|---|
+| **En producción** | La V1 (`0.5.32`) |
+| **En `develop`** | La V2: la retícula nueva con historia, incidentes agrupados y protección de datos. Le queda el hito 6 (rendimiento, accesibilidad, documentación y despliegue) |
+| **Tablet** | T11620-6, Android 16, la única soportada (ver [Tablet](#tablet)) |
+| **Refresco** | El resumen cada 15 s y la historia cada 60 s |
+| **Acceso** | Solo lectura, con un token en la URL que nunca sale de midgard ni de la tablet |
 
 ```
-tablet (WebView) ──GET /hlidskjalf/──────────▶ Nornas :1880 ─┬─▶ Mimir       (una consulta instantánea)
-                 ──GET /hlidskjalf/resumen───▶  (Bearer)     └─▶ Gjallarhorn (alertas y silencios)
-                                                                   ▲
-                                         Thor (host) ── servicios, respaldo, disco, NAS, ruta
+tablet (WebView) ──GET /hlidskjalf/───────────▶ Nornas :1880 ─┬─▶ Mimir       (consultas instantáneas y de rango)
+                 ──GET /hlidskjalf/resumen────▶  (Bearer)     └─▶ Gjallarhorn (alertas y silencios)
+                 ──GET /hlidskjalf/historia───▶                     ▲
+                                                Thor y Fáfnir (en cada host) ── discos, espacio, servicios,
+                                                                                respaldos, copias, ruta
 ```
+
+## Qué enseña
 
 | Bloque | Qué enseña | Fuente |
 |---|---|---|
-| Cabecera | YGGDRASIL / HLIDSKJALF, el estado global (OPERACIÓN NORMAL, DEGRADADA, CRÍTICA o SIN DATOS) con su frase, la frescura, la fecha y la hora. Con el resumen v2, el estado es `estado_global` y la línea cuenta incidentes, avisos y hallazgos («2 incidentes · 1 hallazgo operacional»); con el v1, en la transición, sale de las alertas. La frescura dice con color y palabra si el resumen es fresco (hasta 30 s), va retrasado (hasta 60 s), es viejo o no hay conexión (en rojo desde el primer fallo). Zonas de ancho fijo (HIG-229) | Resumen |
+| Cabecera | YGGDRASIL / HLIDSKJALF, el estado global (OPERACIÓN NORMAL, DEGRADADA, CRÍTICA o SIN DATOS) con su frase, la frescura, la fecha y la hora. Con el resumen v2, el estado es `estado_global` y la línea cuenta incidentes, avisos y hallazgos («2 incidentes · 1 hallazgo operacional»); con el v1, en la transición, sale de las alertas. La frescura dice con color y palabra si el resumen es fresco (hasta 30 s), va retrasado (hasta 60 s), es viejo o no hay conexión (desde el primer fallo, en gris como SIN DATOS: el rojo es solo para los incidentes críticos). Zonas de ancho fijo (HIG-229) | Resumen |
 | KPI | internet de 30 días, WAN en línea, respaldos al día y servicios operativos, cada uno con el hueco de su tira de historia | Resumen |
 | 01 / Conectividad | una tarjeta por WAN: estado, ruta, latencia p95, pérdida, disponibilidad de 30 días y la última medición de bajada y subida frente al SLO. Caída, en vez de las velocidades, desde cuándo (la hora de su `WanCaida`) | `wan:*`, Sleipnir, Thor, Alertmanager |
-| 02 / Centro de incidentes | las alertas de Gjallarhorn sin silenciar ni inhibir, de la más grave a la más leve: tres en sus huecos y una línea que nombra las demás. Hasta la correlación (HIG-235), cada alerta es un incidente | Alertmanager |
-| 03 / Infraestructura y protección de datos | MIDGARD (SMART de cada disco, solo los contadores que no están a cero, y espacio de cada volumen), NIDAVELLIR (estado, CPU, discos, volúmenes y servicios) y PROTECCIÓN DE DATOS (la edad de cada respaldo, en ámbar si pasa de 26 h). La frescura de Thor va en la etiqueta de estado | Thor |
+| 02 / Centro de incidentes | los incidentes (las alertas sin silenciar ni inhibir, agrupadas por entidad), de la más grave a la más leve, con su tendencia; después los avisos y los hallazgos. Tres caben en sus huecos y una línea nombra los demás | Alertmanager |
+| 03 / Infraestructura y protección de datos | MIDGARD (SMART de cada disco, solo los contadores que no están a cero, y espacio de cada volumen), NIDAVELLIR (estado, CPU, discos, volúmenes y servicios) y PROTECCIÓN DE DATOS (lo que Fáfnir ve en riesgo o bajo política, y la edad y el resultado de cada respaldo, en ámbar si pasa de 26 h). La frescura de Thor va en la etiqueta de estado | Thor, Fáfnir |
 | 04 / Ecosistema de servicios | una ficha por contenedor de midgard con su tira de 24 h; las unidades del host solo con ficha si fallan, las demás contadas en la cabecera | Thor (inventario del vigía) |
 
 La página es la retícula de la V2, de 1920 × 1200 px de maqueta
 ([sistema visual](../docs/02-design/hlidskjalf-v2-sistema-visual.md)): cada bloque tiene posición y tamaño fijos, y
 nada se mueve cuando llegan o faltan datos. Un bloque sin datos enseña su esqueleto atenuado, con «—», nunca en
-verde. Los huecos de historia (tiras y tendencias) se ven vacíos hasta que llegue `/hlidskjalf/historia` (hito 4).
+verde. Las tiras y las tendencias salen de `/hlidskjalf/historia`: si la historia no llega, sus huecos quedan vacíos
+y el resto del tablero sigue al día.
+
+### Historia
+
+| Nivel | Paso | Qué alimenta | Nornas la recalcula |
+|---|---|---|---|
+| 60 min | 1 min | latencia p95 y pérdida de cada WAN | cada minuto |
+| 24 h | 30 min | tiras de las WAN y de los servicios; temperatura, espacio y SMART de los hosts; throughput; lo que Fáfnir ve en riesgo; los eventos (rachas de alertas) | cada 5 min |
+| 30 d | 1 día | disponibilidad de internet y de cada WAN, resultado de los respaldos, servicios de los hosts y Fáfnir | cada hora |
+
+Las consultas son de rango y fijas, y cada nivel tiene su caché en Nornas, que se renueva al ritmo de la tabla
+([ADR-0015](../docs/00-project/adr/ADR-0015-historia-hlidskjalf.md)).
+
+### Colores
+
+| Color | Qué significa |
+|---|---|
+| Verde | Sano: OPERACIÓN NORMAL, una WAN en línea, un respaldo al día |
+| Ámbar | Atención: degradado, un hallazgo, un respaldo de más de 26 h, Fáfnir con algo en riesgo |
+| Rojo | Solo los incidentes críticos: una WAN caída, un servicio caído, un respaldo fallido, un disco sin montar |
+| Gris | No se sabe: SIN DATOS, «Sin conexión», un hueco sin dato en una tira |
+
+El estado nunca va solo por color: siempre lleva su palabra («● DEGRADADA») o el valor con su unidad. Perder la
+conexión es no saber, no un incidente, y por eso es gris (decisión del 2026-12-07). Los tonos exactos y su validación
+para daltonismo están en el [sistema visual](../docs/02-design/hlidskjalf-v2-sistema-visual.md).
 
 Si la tablet se queda 60 s sin un resumen nuevo, la cabecera pasa a SIN DATOS y los bloques se atenúan: nunca
 enseña en verde algo que no sabe. También avisa de la batería de
@@ -194,7 +233,7 @@ Windows, uno viejo puede seguir escuchando y el nuevo no arranca.
 | `servicios-sano.json`, `-caido` y `-intermitente` | la matriz de servicios (HIG-243), cada uno con su historia: todo en orden sin un fallo en 24 h; Grafana (Odín) caído desde hace hora y media, con su incidente; y Mosquitto (Ratatosk) en marcha tras caer tres veces en 24 h |
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
 | `extremo.json` | `estres.json` con once servicios caídos (cuatro filas de fichas) |
-| `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y la frescura en rojo |
+| `sin-conexion.json` | el servidor corta la conexión sin responder: SIN DATOS y «Sin conexión», los dos en gris |
 | `tablero.lista` | los ocho escenarios del tablero completo (HIG-244), en orden: `tablero-sano`; la maqueta (`resumen-v2-maqueta.json`); `tablero-wan1-caida`; `tablero-sin-conexion`, que responde 10 s y después corta, y se mide a los 80 s, ya en SIN DATOS; `tablero-thor-viejo`, con midgard sin publicar desde hace 25 min; `incidentes-6`; `tablero-historia-parcial`, con la historia parcial del contrato; y `proteccion-respaldo-fallido`. Los recorre `vista-previa.sh recorrer` |
 
 Las alertas, los incidentes, los avisos y los hallazgos conservan su antigüedad: el servidor desplaza todo `desde` y

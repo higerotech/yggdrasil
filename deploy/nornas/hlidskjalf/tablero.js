@@ -197,12 +197,13 @@
     }
     // Frescura del último resumen, con color y con palabra. Pide cada 15 s: hasta 30 s es fresco (un
     // refresco perdido no alarma), hasta 60 s envejece y después es viejo, el umbral de SIN DATOS de
-    // la V1. Si la última petición falló, sin conexión en rojo desde ese momento, aunque la cabecera
-    // espere al minuto para pasar a SIN DATOS.
+    // la V1. Si la última petición falló, «Sin conexión» desde ese momento, aunque la cabecera espere al minuto
+    // para pasar a SIN DATOS. En gris, como SIN DATOS: perder la conexión es no saber, no un incidente, y el rojo
+    // queda para los incidentes críticos (decisión de Jeremi del 2026-12-07, al cerrar HIG-244).
     var FRESCO_S = 30;
     function frescuraResumen(t, error) {
         var hace = hay(t) ? " · hace " + duracion(t) : "";
-        if (error) return { estado: "SIN_CONEXION", nivel: "critico", texto: (/conexión/i.test(error) ? "Sin conexión" : "Error de Nornas") + hace };
+        if (error) return { estado: "SIN_CONEXION", nivel: "nodato", texto: (/conexión/i.test(error) ? "Sin conexión" : "Error de Nornas") + hace };
         if (!hay(t)) return { estado: "SIN_DATOS", nivel: "nodato", texto: "Sin datos todavía" };
         if (t > VIEJO_S) return { estado: "VIEJA", nivel: "nodato", texto: "Datos viejos" + hace };
         if (t > FRESCO_S) return { estado: "ENVEJECIENDO", nivel: "aviso", texto: "Retrasado" + hace };
