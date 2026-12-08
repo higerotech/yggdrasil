@@ -2,8 +2,9 @@
  *
  * Pide /hlidskjalf/resumen a Nornas cada 15 s y lo pinta en la retícula de la V2: cabecera, fila de
  * KPI, 01 / CONECTIVIDAD, 02 / CENTRO DE INCIDENTES, 03 / INFRAESTRUCTURA Y PROTECCIÓN DE DATOS y
- * 04 / ECOSISTEMA DE SERVICIOS. Es la versión de transición: pinta el resumen v1 (los bloques de la V1
- * reubicados) y deja a la vista, vacíos, los huecos de historia que llegan en el hito 4.
+ * 04 / ECOSISTEMA DE SERVICIOS. Pinta el resumen v2 (HIG-235) y, cada 60 s, la historia de /hlidskjalf/historia
+ * (HIG-233, ADR-0015) en sus tiras y tendencias. Con un resumen v1, como el de los escenarios antiguos de la
+ * vista previa, cae a las reglas de la V1, y sin historia deja sus huecos vacíos.
  *
  * Sin framework ni dependencias: cada bloque tiene su función de render, pura, que también se prueba
  * en Node (tests/hlidskjalf.test.mjs), y todo texto que viene del servidor pasa por esc().
@@ -161,8 +162,8 @@
     // --- Cabecera global (HIG-229) ---------------------------------------------------------------
     // Los cuatro estados de la V2 (PRD, taxonomía). Con el resumen v2, el estado es `estado_global`,
     // que decide el servidor, y la línea cuenta incidentes, avisos y hallazgos (contratos, sección 4).
-    // Con el v1, mientras Nornas no mande el v2 (hito 4), el estado sale de estadoGeneral y la línea
-    // es su frase.
+    // Con un resumen v1 (los escenarios antiguos de la vista previa), el estado sale de estadoGeneral y la
+    // línea es su frase.
     var ESTADOS = {
         CRITICA: { nivel: "critico", texto: "OPERACIÓN CRÍTICA" },
         DEGRADADA: { nivel: "aviso", texto: "OPERACIÓN DEGRADADA" },
