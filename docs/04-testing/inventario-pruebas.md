@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-08
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 04-testing
-* **Versión:** 0.1.18
+* **Versión:** 0.1.19
 * **Gate:** 3 (cerrado) → insumo de Gate 4
 * **Alcance:** todas las pruebas del repositorio tal como están en `develop` tras la v0.5.13, más las manuales que siguen vigentes
 * **Complementa a:** `test-plan.md` (plan y evidencia de Gate 3, aprobado el 2026-09-09)
@@ -152,7 +152,9 @@ bash hlidskjalf/vista-previa.sh cerrar                   # restaura la URL de pr
 
 `probar` recarga la tablet con el escenario, espera la medida del medidor que la página lleva en
 vista previa, guarda la captura en `hlidskjalf/build/vista-previa/` y **sale con 1 si un bloque se sale
-de la retícula o algo queda recortado, solapado o fuera de pantalla**. Los cuatro escenarios cubren: todo en orden,
+de la retícula, algo queda recortado, solapado o fuera de pantalla, o un texto no llega a WCAG AA** (HIG-246: el
+medidor calcula el contraste real de cada texto, con su opacidad y su fondo; el esqueleto atenuado es una excepción).
+Los cuatro escenarios cubren: todo en orden,
 wan2 caída (resumen real del 2026-10-19), estrés (cinco alertas, SSD con errores, NAS al 2,8 %,
 respaldo atrasado, Thor sin datos, cinco servicios caídos; la 0.5.12 perdía cuatro filas) y extremo
 (once servicios caídos). Hay que ejecutarla ante cualquier cambio de `deploy/nornas/hlidskjalf/`

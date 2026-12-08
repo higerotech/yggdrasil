@@ -400,13 +400,15 @@
     // El peor host de cada día: la disponibilidad de su contenedor menos disponible
     function tiraServicios(h) { return porDia([series30d(h, "servicios_host_ok")], function (v) { return segDisponibilidad(minimo(v)); }); }
 
-    function kpi(titulo, nivel, valor, sub, estados) {
-        return { nivel: nivel, vacio: nivel === "nodato",
+    // `vacio`: solo el esqueleto de sinDatos(), que se atenúa. Un KPI gris con datos (Protección con los respaldos al
+    // día y sin FAFNIR, HIG-252) no es un esqueleto: su texto se lee entero, con contraste AA (HIG-246).
+    function kpi(titulo, nivel, valor, sub, estados, vacio) {
+        return { nivel: nivel, vacio: !!vacio,
             html: "<h3>" + titulo + "</h3><span class=\"valor\">" + valor + "</span><span class=\"sub\">" + sub + "</span>" +
                 "<div class=\"tira-kpi\">" + tira(estados || porDia([], null), TIRA_KPI) + "</div>" };
     }
     // Sin el dato actual: «—» y la tira en gris, aunque haya historia
-    function sinDatos(titulo) { return kpi(titulo, "nodato", "—", "Sin datos"); }
+    function sinDatos(titulo) { return kpi(titulo, "nodato", "—", "Sin datos", null, true); }
     function kpiInternet(r, h) {
         var t = "Internet · 30 días", hg = r.hogar || {};
         if (!mimirOk(r) || !hay(hg.up)) return sinDatos(t);

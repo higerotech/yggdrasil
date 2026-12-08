@@ -108,8 +108,10 @@ svg.uso .usado { fill: var(--c); }
 #reloj { flex: none; width: 132px; text-align: right; font-size: 48px; line-height: 56px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .chip { padding: 3px 12px; border-radius: 99px; font-size: 14px; font-weight: 600; border: 1px solid var(--c); color: var(--c); white-space: nowrap; }
 
-/* Sin un resumen nuevo en 60 s, todo lo que está debajo de la cabecera se atenúa (PRD, escenario 6) */
-body.viejo main { opacity: 0.45; }
+/* Sin un resumen nuevo en 60 s, todo lo que está debajo de la cabecera pasa a gris (PRD, escenario 6): los últimos
+   valores se siguen leyendo, con contraste AA, pero sin verde, ámbar ni rojo, así que nada parece un estado actual.
+   Antes era opacity 0.45, y 134 textos quedaban por debajo de AA (HIG-246, decisión de Jeremi del 2026-12-08). */
+body.viejo main { filter: grayscale(1); }
 
 /* --- Bloques ---------------------------------------------------------------------------------- */
 .bloque { position: absolute; overflow: hidden; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); }
