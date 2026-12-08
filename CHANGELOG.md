@@ -415,6 +415,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Cambiado
 
+- **Documentación de la V2 de Hlidskjalf** (HIG-247).
+  - `architecture.md` 0.3.0: C4 Component de la tablet y del flujo de Nornas, y la secuencia del ciclo de la tablet
+    (carga, resumen, historia y recarga). La nota del tablero de pared suma la historia y los silencios.
+  - README de Hlidskjalf: el diagrama pasa de ASCII a Mermaid, y hay tres capturas de la V2 en la T11620-6
+    (`hlidskjalf/capturas/`, escenarios sano, degradado y wan1 caída de la vista previa).
+  - La cabecera de `tablero.js` ya no dice que es la versión de transición del hito 4.
+  - Diagramas validados con `validate_mermaid.py`.
 - **El tablero pinta cada refresco en menos de 50 ms en la T11620-6** (HIG-245). La primera medida llegaba a 99 ms
   con el resumen y a 87 ms con la historia. Ahora queda en 28–46 ms con lo que cambia en producción y en 33–39 ms
   con la historia. El peor caso, todo el tablero cambiando, puede llegar a 52 ms, y Nornas nunca lo produce.

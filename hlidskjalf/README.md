@@ -15,13 +15,22 @@ el [PRD de la V2](../docs/01-requirements/hlidskjalf-v2.md).
 | **Refresco** | El resumen cada 15 s y la historia cada 60 s |
 | **Acceso** | Solo lectura, con un token en la URL que nunca sale de midgard ni de la tablet |
 
+```mermaid
+flowchart LR
+    T["Tablet T11620-6<br/>app HLIDSKJALF, WebView"]
+    N["Nornas :1880<br/>token Bearer"]
+    M[("Mimir<br/>consultas instantáneas y de rango")]
+    G["Gjallarhorn<br/>alertas y silencios"]
+    H["Thor y Fáfnir, en cada host<br/>discos, espacio, servicios,<br/>respaldos, copias, ruta"]
+    T -- "GET /hlidskjalf/ (la página)" --> N
+    T -- "GET /hlidskjalf/resumen, cada 15 s" --> N
+    T -- "GET /hlidskjalf/historia, cada 60 s" --> N
+    N --> M
+    N --> G
+    H -- "métricas" --> M
 ```
-tablet (WebView) ──GET /hlidskjalf/───────────▶ Nornas :1880 ─┬─▶ Mimir       (consultas instantáneas y de rango)
-                 ──GET /hlidskjalf/resumen────▶  (Bearer)     └─▶ Gjallarhorn (alertas y silencios)
-                 ──GET /hlidskjalf/historia───▶                     ▲
-                                                Thor y Fáfnir (en cada host) ── discos, espacio, servicios,
-                                                                                respaldos, copias, ruta
-```
+
+Componentes y secuencia en [architecture.md](../docs/02-design/architecture.md#hlidskjalf-v2--componentes-estructura-y-comportamiento).
 
 ## Qué enseña
 
@@ -39,6 +48,19 @@ La página es la retícula de la V2, de 1920 × 1200 px de maqueta
 nada se mueve cuando llegan o faltan datos. Un bloque sin datos enseña su esqueleto atenuado, con «—», nunca en
 verde. Las tiras y las tendencias salen de `/hlidskjalf/historia`: si la historia no llega, sus huecos quedan vacíos
 y el resto del tablero sigue al día.
+
+### Capturas
+
+Hechas en la T11620-6 con la vista previa (`vista-previa.sh probar`), con datos de los escenarios, no de
+producción. La cabecera de batería («Tablet sin cargar») es la de la tablet de verdad.
+
+| Todo sano (`tablero-sano`) | Degradada, el estado del 06-dic (`resumen-v2-maqueta`) |
+|---|---|
+| ![OPERACIÓN NORMAL: las dos WAN en línea, sin incidentes y todos los servicios operativos](capturas/v2-sano.webp) | ![OPERACIÓN DEGRADADA: wan2 con pérdida, FAFNIR con redundancia insuficiente y el hallazgo SMART de sda](capturas/v2-degradada.webp) |
+
+| wan1 caída (`tablero-wan1-caida`) |
+|---|
+| ![OPERACIÓN CRÍTICA: WAN 01 caída desde hace 2 h, en rojo, y un incidente en el centro](capturas/v2-wan1-caida.webp) |
 
 ### Historia
 
