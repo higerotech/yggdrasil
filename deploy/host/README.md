@@ -68,6 +68,46 @@ El acoplamiento con Yggdrasil es deliberadamente flojo: las rutas salen por vari
 salta en silencio. Un appliance sin Yggdrasil sigue teniendo un guardián de router perfectamente
 funcional.
 
+**4. Rescate de adaptadores USB colgados (HIG-262).** Las dos WAN llegan a midgard por adaptadores
+USB-Ethernet (r8152). El **2026-12-14**, el de wan2, que estaba en la tarjeta VL805, encadenó `Tx timeout`
+y 51 resets USB, y a las 16:42 UTC se quedó **sordo**: enlace a 1 Gb/s, cero paquetes recibidos y el módem
+sin contestar al ARP. `wan-balancer` la sacó bien, pero nadie la recuperó. Estuvo **47 min fuera** hasta
+que se reautorizó el puerto USB a mano.
+
+Cada minuto, para cada WAN de `WANS_USB` (por defecto las dos), el guardián da el adaptador por colgado
+**solo si se cumplen las cuatro condiciones**:
+
+| Condición | Cómo | Qué descarta |
+|---|---|---|
+| La WAN está caída | la misma mayoría TCP de `sondear_wan` | una WAN sana |
+| Hay enlace | `/sys/class/net/<wan>/carrier` = 1 | módem apagado o cable fuera |
+| No entra nada | 3 ping al gateway de su tabla y `rx_packets` no sube | un corte del ISP: el módem sigue contestando al ARP |
+| El kernel la dio por colgada | `Tx timeout` o `NETDEV WATCHDOG` de esa interfaz en los últimos 60 min | un módem colgado |
+
+La primera pasada solo deja una marca en `/run/wan-watchdog/sordo-<wan>` y lo registra. Si dos minutos
+después sigue igual, desautoriza y reautoriza su puerto (`/sys/bus/usb/devices/<puerto>/authorized`), que
+equivale a desenchufar y enchufar el adaptador. Después espera a que la interfaz vuelva con IPv4 y comprueba
+que recibe. **No recarga el driver**, porque lo usan las dos WAN. Avisa por ntfy en los dos casos: si la
+WAN vuelve y si no.
+
+Guardarraíles:
+- Como mucho **2 reconexiones por adaptador y hora**, con un cupo propio que no gasta el de los remedios
+  de la ruta.
+- Nunca reconecta un puerto que compartan las dos WAN.
+- `--dry-run` solo dice qué haría.
+
+Igual que la reconciliación de sondas, este paso **corre siempre**. Con un adaptador colgado, `wan-balancer`
+saca esa WAN y la casa sale bien por la otra, así que la ruta y el DNS están perfectos justo cuando hace
+falta el rescate.
+
+Escribir en `/sys` funciona porque `ProtectSystem=strict` lo deja escribible. **No hay que añadir
+`ProtectKernelTunables=yes` ni `PrivateDevices=yes`** a la unidad: `tests/prueba-sandbox-guardian.sh` lo
+comprueba. `tests/prueba-rescate-usb.sh` prueba las cuatro condiciones, la marca, el cupo, el puerto
+compartido, el aviso (sin que el tema de ntfy salga en el journal) y el dry-run.
+
+Es un parche, no el arreglo. En la VL805 el adaptador volvió a dar `Tx timeout` minutos después de
+reconectarlo. El arreglo de fondo es sacar las WAN del USB con la NIC PCIe (ADR-0012).
+
 ## Salud de cada WAN: mayoría de destinos TCP
 
 `wan-balancer` (cada 5 s), `wan-watchdog` y Heimdall (`wan:up`) deciden igual si una WAN está

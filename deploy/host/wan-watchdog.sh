@@ -32,12 +32,20 @@
 #      blackbox.yml lleva escrita, re-renderiza y recarga. Este paso corre SIEMPRE, tambien
 #      con todo sano, porque ese desfase se produce justo cuando la ruta y el DNS van bien.
 #      Es opcional: si Yggdrasil no esta desplegado aqui, se salta en silencio.
+#   6. Rescata los adaptadores USB colgados (HIG-262): si una WAN de WANS_USB cae con el enlace
+#      arriba, no recibe NADA aunque se le hable a su gateway y el kernel registra Tx timeout de
+#      esa interfaz, desautoriza y reautoriza su puerto USB (como desenchufar y enchufar) y avisa
+#      por ntfy. Tambien corre siempre: con una WAN colgada, wan-balancer la saca y la casa sale
+#      bien por la otra, asi que el camino feliz nunca lo alcanzaria.
 #
 # GUARDARRAILES
 #   - flock: nunca dos ejecuciones a la vez.
 #   - Reintentos internos antes de declarar el fallo: un blip no dispara un reinicio.
 #   - Cooldown: como mucho MAX_REMEDIOS en VENTANA_REMEDIOS segundos. Si se supera, registra
 #     critico y NO actua, para no entrar en un bucle de reinicios.
+#   - Rescate USB: el adaptador tiene que seguir sordo en dos pasadas separadas ESPERA_SORDO s,
+#     como mucho MAX_RESCATES_USB por adaptador y hora (cupo propio, no gasta el de remedios), y
+#     nunca se toca un puerto que compartan las dos WAN. No recarga el driver: lo usan las dos.
 #   - DRY_RUN=1 o --dry-run: diagnostica y dice que haria, sin tocar nada.
 #
 # USO
@@ -90,6 +98,20 @@ BLACKBOX_YML="${BLACKBOX_YML:-/srv/apps/yggdrasil/deploy/blackbox/blackbox.yml}"
 RENDER_SH="${RENDER_SH:-/srv/apps/yggdrasil/deploy/scripts/render.sh}"
 RENDER_USER="${RENDER_USER:-deploy}"
 BLACKBOX_RELOAD="${BLACKBOX_RELOAD:-http://172.17.0.1:9115/-/reload}"
+
+# --- Rescate de adaptadores USB colgados (HIG-262) ---
+# El 2026-12-14 el r8152 de wan2 en la tarjeta VL805 encadeno Tx timeout y 51 resets USB y a las
+# 16:42 UTC se quedo sordo: enlace a 1 Gb/s, cero paquetes recibidos y el modem sin contestar al
+# ARP. wan2 estuvo 47 min fuera hasta que se reautorizo el puerto USB a mano.
+WANS_USB="${WANS_USB:-$WAN1_IF $WAN2_IF}"   # WAN que se pueden rescatar si van por USB
+SYS_NET="${SYS_NET:-/sys/class/net}"
+SYS_USB="${SYS_USB:-/sys/bus/usb/devices}"
+ESPERA_SORDO=120        # sordo en dos pasadas separadas al menos esto antes de reconectar
+VENTANA_TX=60           # minutos hacia atras en que buscar Tx timeout de la interfaz en el kernel
+MAX_RESCATES_USB=2      # por adaptador en VENTANA_REMEDIOS
+ESPERA_PUERTO=3         # segundos con el puerto desautorizado
+ESPERA_VUELTA=60        # tope para que la interfaz vuelva con IPv4 tras reautorizar
+AVISO_ENV="${AVISO_ENV:-/etc/yggdrasil-aviso.env}"   # AVISO_URL=<tema de ntfy>; es la credencial
 
 DRY_RUN="${DRY_RUN:-0}"
 SOLO_ESTADO=0
@@ -151,23 +173,23 @@ confirmar_fallo() {  # confirmar_fallo <funcion> [args...]
 # --- Cooldown ----------------------------------------------------------------------------
 # El fichero de estado guarda una marca de tiempo por remedio; se descartan las viejas.
 
-remedios_recientes() {
-    local ahora corte n=0 ts
+remedios_recientes() {  # remedios_recientes [fichero]: por defecto, el cupo general
+    local f="${1:-$FICHERO_ESTADO}" ahora corte n=0 ts
     ahora=$(date +%s); corte=$((ahora - VENTANA_REMEDIOS))
-    [[ -f "$FICHERO_ESTADO" ]] || { echo 0; return; }
+    [[ -f "$f" ]] || { echo 0; return; }
     while read -r ts; do
         [[ "$ts" =~ ^[0-9]+$ ]] && [[ $ts -ge $corte ]] && n=$((n + 1))
-    done < "$FICHERO_ESTADO"
+    done < "$f"
     echo "$n"
 }
 
-anotar_remedio() {
-    local ahora corte tmp
+anotar_remedio() {  # anotar_remedio [fichero]
+    local f="${1:-$FICHERO_ESTADO}" ahora corte tmp
     ahora=$(date +%s); corte=$((ahora - VENTANA_REMEDIOS))
     mkdir -p "$DIR_ESTADO"
     tmp=$(mktemp "$DIR_ESTADO/.remedios.XXXXXX") || return 0
-    { [[ -f "$FICHERO_ESTADO" ]] && awk -v c="$corte" '/^[0-9]+$/ && $1 >= c' "$FICHERO_ESTADO"; echo "$ahora"; } > "$tmp"
-    mv -f "$tmp" "$FICHERO_ESTADO"
+    { [[ -f "$f" ]] && awk -v c="$corte" '/^[0-9]+$/ && $1 >= c' "$f"; echo "$ahora"; } > "$tmp"
+    mv -f "$tmp" "$f"
 }
 
 hay_cupo() {
@@ -254,6 +276,155 @@ reconciliar_sondas() {
     return 0
 }
 
+# --- Rescate de adaptadores USB colgados (HIG-262) ---------------------------------------
+
+# puerto_usb <interfaz>: el puerto USB del que cuelga ("4-4", "1-1.4"); vacio si no es USB.
+puerto_usb() {
+    local d
+    d=$(readlink -f "$SYS_NET/$1/device" 2>/dev/null) || return 0
+    [[ "$d" == */usb* ]] || return 0
+    basename "$(dirname "$d")"
+}
+
+# gateway_wan <interfaz>: el gateway de su tabla propia (wan-balancer la mantiene).
+gateway_wan() {
+    ip -4 route show table all dev "$1" 2>/dev/null \
+        | awk '$1=="default"{for(i=2;i<NF;i++) if($i=="via"){print $(i+1); exit}}'
+}
+
+# recibe_trafico <interfaz> <gateway>: 0 si entra al menos un paquete mientras se le habla al gateway.
+# Con el modem encendido, aunque el ISP este caido, el gateway contesta al ARP: un adaptador sano
+# siempre recibe algo. Uno colgado no recibe nada.
+recibe_trafico() {
+    local antes despues
+    antes=$(cat "$SYS_NET/$1/statistics/rx_packets" 2>/dev/null) || return 1
+    ping -c3 -i0.5 -W1 -n -I "$1" "$2" >/dev/null 2>&1
+    despues=$(cat "$SYS_NET/$1/statistics/rx_packets" 2>/dev/null) || return 1
+    (( despues > antes ))
+}
+
+# tx_timeouts_recientes <interfaz>: cuantas veces el kernel la dio por colgada en VENTANA_TX min.
+tx_timeouts_recientes() {
+    journalctl -k -o cat --no-pager --since "-${VENTANA_TX}min" 2>/dev/null \
+        | grep -cE "[[:space:]]$1: (Tx timeout|NETDEV WATCHDOG)" || true
+}
+
+# adaptador_sordo <interfaz>: 0 si el adaptador USB esta colgado: enlace arriba, nada entra y el
+# kernel registra Tx timeout de esa interfaz. Un corte del ISP o un modem apagado no cumplen las tres.
+adaptador_sordo() {
+    local gw
+    [[ -n "$(puerto_usb "$1")" ]] || return 1
+    [[ "$(cat "$SYS_NET/$1/carrier" 2>/dev/null)" == 1 ]] || return 1
+    gw=$(gateway_wan "$1"); [[ -n "$gw" ]] || return 1
+    recibe_trafico "$1" "$gw" && return 1
+    [[ $(tx_timeouts_recientes "$1") -gt 0 ]]
+}
+
+# autorizar_puerto <puerto> <0|1>: desautorizar y reautorizar re-enumera el adaptador, como
+# desenchufarlo, sin recargar el driver que comparten las dos WAN.
+autorizar_puerto() {
+    echo "$2" > "$SYS_USB/$1/authorized"
+}
+
+# avisar <titulo> <prioridad> <etiquetas> <mensaje>: push por ntfy. El tema es la credencial: se
+# carga en un subshell y nunca se registra ni se imprime.
+avisar() {
+    [[ -r "$AVISO_ENV" ]] || { log "sin $AVISO_ENV: no aviso"; return 0; }
+    (
+        # shellcheck disable=SC1090
+        . "$AVISO_ENV"
+        [[ -n "${AVISO_URL:-}" ]] || exit 0
+        curl -fsS -m 15 --retry 2 --retry-delay 5 \
+            -H "Title: $(hostname) - $1" -H "Priority: $2" -H "Tags: $3" \
+            --data-binary "$4" "$AVISO_URL" >/dev/null 2>&1
+    ) || log "fallo el aviso por ntfy" warning
+}
+
+wan_ok() {  # wan_ok <interfaz>: el resultado de sondear_wan de esta pasada
+    case "$1" in
+        "$WAN1_IF") [[ ${wan1_ok:-1} -eq 1 ]] ;;
+        "$WAN2_IF") [[ ${wan2_ok:-1} -eq 1 ]] ;;
+        *) return 0 ;;
+    esac
+}
+
+# rescatar_usb <interfaz>: reconecta el puerto y comprueba que la interfaz vuelve y recibe.
+rescatar_usb() {
+    local iface="$1" puerto otro cupo i gw
+    puerto=$(puerto_usb "$iface")
+    cupo="$DIR_ESTADO/rescates-usb-$iface"
+    for otro in "$WAN1_IF" "$WAN2_IF"; do
+        if [[ "$otro" != "$iface" && "$(puerto_usb "$otro")" == "$puerto" ]]; then
+            crit "$iface: su puerto USB $puerto es tambien el de $otro; NO se reconecta"
+            return 1
+        fi
+    done
+    if [[ ! -w "$SYS_USB/$puerto/authorized" ]]; then
+        crit "$iface: no puedo escribir $SYS_USB/$puerto/authorized; NO se reconecta"
+        return 1
+    fi
+    if [[ "$DRY_RUN" == 1 ]]; then
+        log "DRY-RUN: reconectaria el puerto USB $puerto de $iface"
+        return 0
+    fi
+    if [[ $(remedios_recientes "$cupo") -ge $MAX_RESCATES_USB ]]; then
+        crit "$iface: adaptador USB $puerto colgado, pero ya se reconecto $MAX_RESCATES_USB veces en $((VENTANA_REMEDIOS / 60)) min; NO se actua. Revisar a mano o moverlo de puerto"
+        return 3
+    fi
+
+    anotar_remedio "$cupo"
+    rm -f "$DIR_BLOQUEO/sordo-$iface"
+    crit "$iface: adaptador USB $puerto colgado (enlace arriba, no recibe nada, $(tx_timeouts_recientes "$iface") Tx timeout en ${VENTANA_TX} min): reconectando el puerto"
+    autorizar_puerto "$puerto" 0
+    sleep "$ESPERA_PUERTO"
+    autorizar_puerto "$puerto" 1
+
+    for ((i = 0; i < ESPERA_VUELTA; i += 2)); do
+        [[ -n "$(ip -4 -o addr show dev "$iface" 2>/dev/null)" ]] && break
+        sleep 2
+    done
+    gw=$(gateway_wan "$iface")
+    if [[ -n "$gw" ]] && recibe_trafico "$iface" "$gw"; then
+        log "$iface: el adaptador USB $puerto vuelve a recibir tras reconectarlo" warning
+        avisar "$iface rescatada" default "electric_plug,white_check_mark" \
+            "El adaptador USB de $iface (puerto $puerto) se colgo y se reconecto solo. wan-balancer la devuelve a la ruta cuando pase sus chequeos."
+        return 0
+    fi
+    crit "$iface: sigue sin recibir tras reconectar el puerto USB $puerto. Revisar a mano: desenchufar el adaptador o moverlo de puerto"
+    avisar "$iface sigue caida" high "warning,electric_plug" \
+        "El adaptador USB de $iface (puerto $puerto) se colgo y reconectarlo no basto. Hay que desenchufarlo o moverlo de puerto."
+    return 1
+}
+
+# rescatar_adaptadores: corre SIEMPRE. La primera pasada que ve un adaptador sordo deja una marca;
+# solo se reconecta si sigue sordo ESPERA_SORDO s despues. Una WAN sana borra su marca.
+rescatar_adaptadores() {
+    local iface marca ahora primero salida=0 r
+    for iface in $WANS_USB; do
+        marca="$DIR_BLOQUEO/sordo-$iface"
+        if wan_ok "$iface" || ! adaptador_sordo "$iface"; then
+            rm -f "$marca"
+            continue
+        fi
+        if [[ "$DRY_RUN" == 1 ]]; then
+            rescatar_usb "$iface" || salida=1
+            continue
+        fi
+        ahora=$(date +%s)
+        if [[ ! -f "$marca" ]]; then
+            echo "$ahora" > "$marca"
+            crit "$iface: el adaptador USB $(puerto_usb "$iface") no recibe nada y el kernel registra Tx timeout; si sigue asi en ${ESPERA_SORDO} s, se reconecta"
+            continue
+        fi
+        primero=$(cat "$marca" 2>/dev/null)
+        [[ "$primero" =~ ^[0-9]+$ ]] || { echo "$ahora" > "$marca"; continue; }
+        (( ahora - primero >= ESPERA_SORDO )) || continue
+        rescatar_usb "$iface"; r=$?
+        [[ $r -eq 0 ]] || salida=$r
+    done
+    return "$salida"
+}
+
 # Las pruebas (tests/prueba-quorum.sh) cargan las funciones sin diagnosticar ni remediar.
 [[ "${WAN_WATCHDOG_SIN_PRINCIPAL:-0}" == 1 ]] && return 0
 
@@ -271,6 +442,14 @@ if [[ $SOLO_ESTADO -eq 1 ]]; then
     echo "$resumen"
     echo "ruta por defecto: $(ip -4 route show default | tr '\n' ' ')"
     echo "remedios en la ultima hora: $(remedios_recientes)/$MAX_REMEDIOS"
+    for _i in $WANS_USB; do
+        _p=$(puerto_usb "$_i")
+        [[ -n "$_p" ]] || continue
+        printf 'usb %s: puerto %s, enlace=%s, Tx timeout en %s min=%s, reconexiones en la ultima hora=%s/%s%s\n' \
+            "$_i" "$_p" "$(cat "$SYS_NET/$_i/carrier" 2>/dev/null || echo ?)" "$VENTANA_TX" \
+            "$(tx_timeouts_recientes "$_i")" "$(remedios_recientes "$DIR_ESTADO/rescates-usb-$_i")" \
+            "$MAX_RESCATES_USB" "$([[ -f "$DIR_BLOQUEO/sordo-$_i" ]] && echo ', SORDO (marcado)')"
+    done
     if [[ -r "$BLACKBOX_YML" ]]; then
         for _i in "$WAN1_IF" "$WAN2_IF"; do
             _viva=$(ip -4 -o addr show dev "$_i" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)
@@ -292,6 +471,10 @@ flock -n 9 || { log "otra ejecucion en curso, salgo"; exit 0; }
 # ocurre exactamente en ese escenario, asi que la salida temprana nunca lo alcanzaria.
 salida_sondas=0
 reconciliar_sondas || salida_sondas=1
+
+# Tambien SIEMPRE: con un adaptador colgado, wan-balancer saca esa WAN y la casa sale bien por la
+# otra, asi que la ruta y el DNS van perfectos justo cuando hace falta este rescate.
+rescatar_adaptadores || { r=$?; [[ $salida_sondas -ne 0 ]] || salida_sondas=$r; }
 
 # Todo bien: ni una linea en el journal, para que cuando aparezca algo signifique algo.
 if [[ $ruta_ok -eq 1 && $dns_ok -eq 1 ]]; then
