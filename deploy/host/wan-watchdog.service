@@ -24,6 +24,9 @@ ProtectSystem=strict
 # sin Yggdrasil. Si se cambia BLACKBOX_YML o RENDER_SH, hay que cambiar esto tambien;
 # deploy/host/tests/prueba-sandbox-guardian.sh lo comprueba en el CI.
 ReadWritePaths=-/srv/apps/yggdrasil/deploy/blackbox -/srv/apps/yggdrasil/deploy/alertmanager
+# El rescate de adaptadores USB (HIG-262) escribe /sys/bus/usb/devices/<puerto>/authorized.
+# ProtectSystem=strict deja /sys escribible; NO anadir ProtectKernelTunables=yes ni
+# PrivateDevices=yes, que lo volverian de solo lectura. prueba-sandbox-guardian.sh lo comprueba.
 ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes

@@ -75,3 +75,18 @@ for ip in "$IP1" "$IP2"; do
         || { echo "FALLO: blackbox.yml no quedo atado a $ip"; exit 1; }
 done
 echo "ok: blackbox.yml reescrito con $IP1 y $IP2 dentro del sandbox del guardian"
+
+# El rescate de adaptadores USB (HIG-262) escribe /sys/bus/usb/devices/<puerto>/authorized. El runner
+# no tiene adaptadores, asi que se comprueba que /sys queda montado de lectura y escritura dentro del
+# mismo sandbox (ProtectKernelTunables o PrivateDevices lo dejarian de solo lectura).
+echo "== /sys escribible dentro del sandbox (rescate USB)"
+args=(); for d in "${sandbox[@]}"; do args+=(-p "$d"); done
+opciones=$(systemd-run --quiet --wait --pipe --collect "${args[@]}" findmnt -no OPTIONS /sys)
+case "$opciones" in
+    rw,*|rw) echo "ok: /sys es rw dentro del sandbox ($opciones)" ;;
+    *) echo "FALLO: /sys no es escribible dentro del sandbox del guardian ($opciones)"; exit 1 ;;
+esac
+if grep -qE '^(ProtectKernelTunables|PrivateDevices)=(yes|true)' "$UNIDAD"; then
+    echo "FALLO: la unidad declara ProtectKernelTunables o PrivateDevices; el rescate USB no podria escribir authorized"
+    exit 1
+fi
