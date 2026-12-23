@@ -19,7 +19,7 @@ midgard     fafnir-catalogo.timer (06:00) ─> /var/lib/fafnir/catalogo.db  +  /
 
 | Concepto | Qué es |
 |---|---|
-| **medio** | un soporte físico: `nas`, `wd`, `samsung`, `toshiba`. Con `riesgo = true`, lo que solo esté ahí sale «en riesgo» |
+| **medio** | un soporte físico: `nas`, `wd`, `nvme`, `samsung`, `toshiba`. Con `riesgo = true`, lo que solo esté ahí sale «en riesgo» |
 | **ubicación** | una raíz de un medio, vista desde un host: `nas-media` es `/mnt/nas/media` en midgard |
 | **colección** | `peliculas`, `series`, `respaldos-servicios`, `personal`. Reglas `ubicación:prefijo` y `copias_minimas` |
 | **contenido** | tamaño + huella. La misma película en el NAS y en el WD es un contenido con dos copias |
