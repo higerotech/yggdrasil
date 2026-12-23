@@ -276,6 +276,11 @@ class PruebasConfig(Base):
         self.assertEqual({u["host"] for u in c["ubicacion"]}, {"midgard", "nidavellir"})
         self.assertEqual(fafnir.coleccion_de(c, "nas-media", "movies/X/x.mkv")["nombre"], "peliculas")
         self.assertEqual(fafnir.coleccion_de(c, "nas-respaldos", "bragi/r.tar")["huella"], "completa")
+        self.assertEqual(fafnir.coleccion_de(c, "nvme-medios", "peliculas/X/x.mkv")["nombre"], "peliculas")
+        self.assertEqual(fafnir.coleccion_de(c, "nvme-medios", "personal/doc.pdf")["nombre"], "personal")
+        medios = {m["nombre"]: m for m in c["medio"]}
+        self.assertTrue(medios["wd"].get("riesgo"))
+        self.assertFalse(medios["nvme"].get("riesgo"))
 
     def test_tipos(self):
         self.assertEqual(fafnir.tipo_de("a/b.MKV"), "video")

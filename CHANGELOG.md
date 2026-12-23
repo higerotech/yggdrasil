@@ -9,6 +9,24 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Cambiado
+
+- **Fáfnir conoce el NVMe de nidavellir y marca el WD como disco en riesgo** (`deploy/fafnir/fafnir.ejemplo.toml`,
+  HIG-261).
+  - **Qué pasó:** el 2026-12-22, el WD10EZEX pasó de 0 a 245 sectores pendientes. El 2026-12-23, las películas y
+    `personal` se copiaron a un NVMe nuevo de 1 TB en `/srv/medios/nvme` (56 458 ficheros, 0 errores), y Bragi lee
+    de él desde ese día.
+  - **El ejemplo:**
+    - añade el medio `nvme` y la ubicación `nvme-medios`, con `punto_de_montaje`, porque el fstab lo monta con
+      `nofail`;
+    - pone `riesgo = true` en el WD, para que lo que solo esté en él salga «en riesgo»;
+    - añade `punto_de_montaje` a `wd-medios`, como ya tenía la configuración real;
+    - añade reglas `nvme-medios:` a `personal`, `peliculas` y `series`.
+  - **Pruebas:** `test_la_configuracion_de_ejemplo_es_valida` comprueba las colecciones del NVMe y el riesgo de los
+    dos medios.
+  - **Despliegue:** la configuración real (`/etc/fafnir/fafnir.toml`, igual en midgard y nidavellir) no está en el
+    repositorio y se cambia a mano en los dos hosts.
+
 ## [0.5.34] - 2026-12-14
 
 **El guardián de las WAN rescata los adaptadores USB colgados.** Si el adaptador de una WAN se queda sordo (enlace
