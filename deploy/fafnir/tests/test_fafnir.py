@@ -279,7 +279,7 @@ class PruebasConfig(Base):
         self.assertEqual(fafnir.coleccion_de(c, "nvme-medios", "peliculas/X/x.mkv")["nombre"], "peliculas")
         self.assertEqual(fafnir.coleccion_de(c, "nvme-medios", "personal/doc.pdf")["nombre"], "personal")
         medios = {m["nombre"]: m for m in c["medio"]}
-        self.assertTrue(medios["wd"].get("riesgo"))
+        self.assertNotIn("wd", medios, "el WD se retiro el 2026-12-23")
         self.assertFalse(medios["nvme"].get("riesgo"))
 
     def test_tipos(self):

@@ -19,10 +19,10 @@ midgard     fafnir-catalogo.timer (06:00) ─> /var/lib/fafnir/catalogo.db  +  /
 
 | Concepto | Qué es |
 |---|---|
-| **medio** | un soporte físico: `nas`, `wd`, `nvme`, `samsung`, `toshiba`. Con `riesgo = true`, lo que solo esté ahí sale «en riesgo» |
+| **medio** | un soporte físico: `nas`, `nvme`, `samsung`, `toshiba`. Con `riesgo = true`, lo que solo esté ahí sale «en riesgo» |
 | **ubicación** | una raíz de un medio, vista desde un host: `nas-media` es `/mnt/nas/media` en midgard |
 | **colección** | `peliculas`, `series`, `respaldos-servicios`, `personal`. Reglas `ubicación:prefijo` y `copias_minimas` |
-| **contenido** | tamaño + huella. La misma película en el NAS y en el WD es un contenido con dos copias |
+| **contenido** | tamaño + huella. La misma película en el NAS y en el NVMe es un contenido con dos copias |
 
 **Huellas:**
 - `huella = "completa"`: SHA-256 entero, para los respaldos.
@@ -52,8 +52,8 @@ Después, en los dos hosts:
 sudo systemctl start fafnir-escaneo        # inventario ahora (el primero lee la huella de todo)
 sudo systemctl start fafnir-catalogo       # catálogo y métricas (midgard)
 sudo python3 /usr/local/lib/fafnir/fafnir.py informe          # o --json
-sudo python3 /usr/local/lib/fafnir/fafnir.py mover /mnt/nas/media/movies /srv/medios/wd/peliculas
-sudo python3 /usr/local/lib/fafnir/fafnir.py mover /mnt/nas/media/movies /srv/medios/wd/peliculas --borrar-origen
+sudo python3 /usr/local/lib/fafnir/fafnir.py mover /mnt/nas/media/movies /srv/medios/nvme/peliculas
+sudo python3 /usr/local/lib/fafnir/fafnir.py mover /mnt/nas/media/movies /srv/medios/nvme/peliculas --borrar-origen
 ```
 
 **`mover`:**

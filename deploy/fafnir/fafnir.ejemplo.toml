@@ -16,11 +16,6 @@ nombre = "nas"
 descripcion = "NAS 192.168.10.30 (3,6 TB)"
 
 [[medio]]
-nombre = "wd"
-descripcion = "nidavellir: WD10EZEX 1 TB, ext4 en /srv/medios/wd; 245 sectores pendientes desde 2026-12-22"
-riesgo = true
-
-[[medio]]
 nombre = "nvme"
 descripcion = "nidavellir: NVMe 1 TB (PCIe 3.0 x4), ext4 en /srv/medios/nvme, desde 2026-12-23"
 
@@ -47,13 +42,6 @@ host = "midgard"
 medio = "nas"
 ruta = "/mnt/nas/respaldos"
 # excluir = ["temporal"]             # rutas relativas a `ruta` que no se inventarían
-
-[[ubicacion]]
-nombre = "wd-medios"
-host = "nidavellir"
-medio = "wd"
-ruta = "/srv/medios/wd"
-punto_de_montaje = true
 
 [[ubicacion]]
 nombre = "nvme-medios"
@@ -88,14 +76,14 @@ nombre = "personal"
 descripcion = "Respaldos personales: documentos, proyectos, fotos"
 copias_minimas = 2
 huella = "completa"
-reglas = ["wd-medios:personal/", "nvme-medios:personal/", "toshiba-externo:"]
+reglas = ["nvme-medios:personal/", "toshiba-externo:"]
 
 [[coleccion]]
 nombre = "peliculas"
 copias_minimas = 1
-reglas = ["nas-media:movies/", "wd-medios:peliculas/", "nvme-medios:peliculas/"]
+reglas = ["nas-media:movies/", "nvme-medios:peliculas/"]
 
 [[coleccion]]
 nombre = "series"
 copias_minimas = 1
-reglas = ["nas-media:TV/", "wd-medios:series/", "nvme-medios:series/"]
+reglas = ["nas-media:TV/", "nvme-medios:series/"]

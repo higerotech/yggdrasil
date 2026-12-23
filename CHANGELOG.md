@@ -26,6 +26,16 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     dos medios.
   - **Despliegue:** la configuración real (`/etc/fafnir/fafnir.toml`, igual en midgard y nidavellir) no está en el
     repositorio y se cambia a mano en los dos hosts.
+- **El WD de nidavellir se retira; los medios viven en el NVMe** (HIG-261).
+  - **Decisión:** las películas se quedan con una sola copia sana, la del NVMe (`copias_minimas = 1`). `personal`
+    mantiene dos, en el NAS y en el NVMe. El WD se borra y se guarda como repuesto.
+  - **Fáfnir** (`fafnir.ejemplo.toml`, README y prueba): quita el medio `wd`, la ubicación `wd-medios` y sus reglas.
+    Los ejemplos de `mover` apuntan al NVMe.
+  - **Hlidskjalf** (`tablero.js` y flujo regenerado): `/srv/medios/nvme` se llama «Medios». Las tarjetas sin datos
+    de nidavellir esperan `sda` y `nvme0n1` (antes `sdb` y `sdc`) y el volumen del NVMe.
+  - **Thor** (`deploy/cd/README.md`): el ejemplo de nidavellir vigila el NVMe en `THOR_DISCOS` y `THOR_PUNTOS`.
+  - **Despliegue:** `/etc/fafnir/fafnir.toml`, `/etc/default/yggdrasil-thor`, `/etc/default/yggdrasil-baldr` y el
+    fstab de nidavellir se cambian a mano. El tablero llega con la próxima versión.
 
 ## [0.5.34] - 2026-12-14
 

@@ -209,9 +209,9 @@ test("resumen: otro host con Thor va aparte y no se mezcla con midgard (los dos 
         s("yggdrasil_smart_lectura_ok", { ...n, disco: "sda" }, 1), s("yggdrasil_smart_salud", { ...n, disco: "sda" }, 1),
         s("yggdrasil_smart_atributo", { ...n, disco: "sda", id: "197", nombre: "Current_Pending_Sector" }, 8),
         s("yggdrasil_disco_rotacional", { ...n, disco: "sda" }, 1),
-        s("yggdrasil_fs_montado", { ...n, punto: "/srv/medios/wd" }, 1),
-        s("yggdrasil_fs_tamano_bytes", { ...n, punto: "/srv/medios/wd" }, 1e12),
-        s("yggdrasil_fs_libre_bytes", { ...n, punto: "/srv/medios/wd" }, 7.5e11),
+        s("yggdrasil_fs_montado", { ...n, punto: "/srv/medios/nvme" }, 1),
+        s("yggdrasil_fs_tamano_bytes", { ...n, punto: "/srv/medios/nvme" }, 1e12),
+        s("yggdrasil_fs_libre_bytes", { ...n, punto: "/srv/medios/nvme" }, 7.5e11),
         s("yggdrasil_servicio_ok", { ...n, tipo: "unidad", nombre: "docker.service" }, 0),
     ]);
     const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series }) }).ejecutar({});
@@ -227,7 +227,7 @@ test("resumen: otro host con Thor va aparte y no se mezcla con midgard (los dos 
     casi(h.arranque_hace_s, 7 * 3600, "arranque de nidavellir");
     assert.equal(h.cpu_temperatura_c, 42);
     assert.deepEqual(h.discos.map((d) => [d.disco, d.pendientes, d.rotacional]), [["sda", 8, 1]]);
-    assert.deepEqual(h.fs.map((f) => [f.punto, f.libre_bytes]), [["/srv/medios/wd", 7.5e11]]);
+    assert.deepEqual(h.fs.map((f) => [f.punto, f.libre_bytes]), [["/srv/medios/nvme", 7.5e11]]);
     assert.deepEqual(h.servicios, [{ tipo: "unidad", nombre: "docker.service", ok: 0 }]);
 });
 
@@ -1287,7 +1287,7 @@ test("tablero: NIDAVELLIR, encendido, CPU y servicios, la CPU de 24 h, sus volú
         nombre: "nidavellir", up: 1, thor_hace_s: 20, arranque_hace_s: 7 * 3600, cpu_temperatura_c: 41,
         discos: [{ disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 46 },
             { disco: "sdc", lectura_ok: 1, salud: 1, rotacional: 1, pendientes: 1, temperatura_c: 41 }],
-        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }, { punto: "/srv/medios/wd", montado: 1, tamano_bytes: 1e12, libre_bytes: 2.5e11 },
+        fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }, { punto: "/srv/medios/nvme", montado: 1, tamano_bytes: 1e12, libre_bytes: 2.5e11 },
             { punto: "/mnt/nas/media", montado: 0 }],
         servicios: [{ tipo: "unidad", nombre: "docker.service", ok: 1 }, { tipo: "unidad", nombre: "cd-receiver.service", ok: 0 }],
     };
@@ -1302,7 +1302,7 @@ test("tablero: NIDAVELLIR, encendido, CPU y servicios, la CPU de 24 h, sus volú
     assert.ok(html.includes(`<div class="cpu-24h"><div class="hist">${cpu}</div>`), "la CPU de nidavellir, no la de midgard");
     assert.match(html, /<span>Temperatura CPU · 24 h<\/span><span>Ahora<\/span>/);
     assert.match(html, /<div class="vol ok"><span>Raíz<\/span>[^]*?<b>38 %<small> usado<\/small><\/b><svg class="spark ok"[^>]*><polyline/);
-    assert.match(html, /<div class="vol ok"><span>Medios<\/span>[^]*?<b>75 %<small> usado<\/small><\/b><svg class="spark vacio"/, "la maqueta no trae /srv/medios/wd");
+    assert.match(html, /<div class="vol ok"><span>Medios<\/span>[^]*?<b>75 %<small> usado<\/small><\/b><svg class="spark vacio"/, "la maqueta no trae /srv/medios/nvme");
     assert.match(html, /<div class="vol critico"><span>NAS<\/span>[^]*?no montado/);
     assert.ok(html.endsWith("<p class=\"pie-discos\"><span class=\"ok\">SSD sdb 46 °C</span><span class=\"aviso\">HDD sdc 41 °C · 1 pendiente</span>" +
         "<span class=\"critico\">Zeta: NO RESPONDE</span></p>"), "los discos y, si hay más hosts, su estado");
