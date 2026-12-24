@@ -310,8 +310,8 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "Acceso: tokens y rutas (por 10 min)",
-      "description": "Rechazos y frenos de /oauth/token y rutas denegadas, en ventanas de 10 min como las alertas: HiveTokenRechazosRepetidos avisa desde 10, HiveTokenFrenado desde 1 y HiveRutasDenegadas desde 5.",
+      "title": "Acceso: tokens, rutas y claves (por 10 min)",
+      "description": "Rechazos y frenos de /oauth/token, rutas denegadas y claves de firma añadidas, en ventanas de 10 min como las alertas: HiveTokenRechazosRepetidos avisa desde 10, HiveTokenFrenado desde 1, HiveRutasDenegadas desde 5 y HiveClaveAnadida desde 1.",
       "datasource": {
         "type": "prometheus",
         "uid": "mimir"
@@ -328,7 +328,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "sum by (evento) (increase(hive_seguridad_eventos_total{evento=~\"token_rechazado|token_frenado|ruta_denegada\"}[10m]))",
+          "expr": "sum by (evento) (increase(hive_seguridad_eventos_total{evento=~\"token_rechazado|token_frenado|ruta_denegada|clave_anadida\"}[10m]))",
           "legendFormat": "{{evento}}",
           "refId": "A",
           "format": "time_series"
