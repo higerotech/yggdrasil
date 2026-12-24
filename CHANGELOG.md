@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.36] - 2026-12-24
+
+**Thor vigila los discos NVMe.** Publica la temperatura, el desgaste, la reserva y los errores de medio del NVMe
+de nidavellir; avisa si suben sus errores de medio o si llega al 80 % de vida útil, y la tablet enseña su
+temperatura (HIG-266). Thor ya está instalado en los dos hosts: esta versión trae las alertas y el tablero.
+
 ### Añadido
 
 - **Thor publica la temperatura y el desgaste de los discos NVMe** (`deploy/cd/yggdrasil-thor.sh`, HIG-266).
@@ -1738,7 +1744,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...HEAD
+[0.5.36]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...v0.5.36
 [0.5.35]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...v0.5.35
 [0.5.34]: https://github.com/higerotech/yggdrasil/compare/v0.5.33...v0.5.34
 [0.5.33]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...v0.5.33
