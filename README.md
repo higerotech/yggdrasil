@@ -18,7 +18,7 @@ tablero de pared es **Hlidskjalf**: una tablet que enseña de un vistazo qué es
 
 ## Estado
 
-- **Versión publicada:** `0.5.34` (2026-12-14), en producción con despliegue continuo desde la `0.4.0`.
+- **Versión publicada:** `0.5.35` (2026-12-24), en producción con despliegue continuo desde la `0.4.0`.
 - **Gate 4 (Deployment):** abierto desde el 2026-10-19 con su checklist (`.ai-dlc/gates/gate-4-deployment.md`). Su
   cierre cortará la `0.6.0`.
 - **Hlidskjalf V2**, el Observability Wallboard: su Gate 0 (PRD) y su Gate 1 (diseño) se cerraron el 2026-12-06. La
@@ -68,6 +68,7 @@ El detalle de cada una está en el [CHANGELOG](CHANGELOG.md).
 | `0.5.30`–`0.5.32` | 2026-12-06 | Apagones sin datos del UPS (ADR-0014), nidavellir se apaga en orden y la tablet nueva de Hlidskjalf |
 | `0.5.33` | 2026-12-08 | Hlidskjalf V2: estado global, incidentes correlacionados, historia (ADR-0015) y protección de datos |
 | `0.5.34` | 2026-12-14 | El guardián de las WAN rescata los adaptadores USB colgados |
+| `0.5.35` | 2026-12-24 | Los medios de nidavellir pasan al NVMe y el WD se retira |
 
 ## Mapa del repo
 
