@@ -9,6 +9,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.35] - 2026-12-24
+
+**Los medios de nidavellir viven en el NVMe y el WD se retira.** Fáfnir y el ejemplo de Thor conocen el NVMe
+nuevo de 1 TB, y el tablero de Hlidskjalf llama «Medios» a `/srv/medios/nvme` y espera `sda` y `nvme0n1` en
+nidavellir (HIG-261). Las configuraciones reales de los hosts ya se cambiaron a mano: esta versión solo trae el
+tablero.
+
 ### Cambiado
 
 - **Fáfnir conoce el NVMe de nidavellir y marca el WD como disco en riesgo** (`deploy/fafnir/fafnir.ejemplo.toml`,
@@ -1712,7 +1719,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...HEAD
+[0.5.35]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...v0.5.35
 [0.5.34]: https://github.com/higerotech/yggdrasil/compare/v0.5.33...v0.5.34
 [0.5.33]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...v0.5.33
 [0.5.32]: https://github.com/higerotech/yggdrasil/compare/v0.5.31...v0.5.32
