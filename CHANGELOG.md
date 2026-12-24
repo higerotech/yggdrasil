@@ -9,6 +9,25 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **Thor publica la temperatura y el desgaste de los discos NVMe** (`deploy/cd/yggdrasil-thor.sh`, HIG-266).
+  - **Qué pasó:** el NVMe de nidavellir, donde viven las películas sin otra copia, solo publicaba su salud. Thor
+    leía la tabla de atributos ATA, que un NVMe no tiene, y el tablero lo pintaba como «SSD nvme0n1 —».
+  - **Métricas nuevas** (`{disco}`), sacadas del registro de salud NVMe de `smartctl -A`:
+    `yggdrasil_nvme_temperatura_celsius`, `_desgaste_porcentaje` (Percentage Used), `_reserva_porcentaje`
+    (Available Spare), `_errores_medio` (Media and Data Integrity Errors) y `_horas`.
+  - **Alertas** (`thor-alertas.yml`):
+    - `NvmeErroresDeMedio`: suben los errores de medio respecto al mínimo de 24 h, como `DiscoEmpeora`;
+    - `NvmeDesgastado`: el desgaste llega al 80 %.
+  - **Hlidskjalf:** la tarjeta de un disco sin atributos ATA toma la temperatura y las horas del NVMe, y la
+    historia de temperatura de los discos incluye los NVMe (consulta probada contra Mimir).
+  - **Pruebas:** 13 aserciones nuevas en `prueba-thor.sh` con la salida real de `smartctl` del NVMe (también con
+    dos NVMe, cada familia seguida), un grupo en `thor-alertas.test.yml` y una prueba del resumen en
+    `hlidskjalf.test.mjs`.
+  - **Despliegue:** Thor es código de host y se instala a mano en nidavellir (y en midgard, aunque allí no hay
+    NVMe). Las alertas y el tablero llegan con la próxima versión.
+
 ## [0.5.35] - 2026-12-24
 
 **Los medios de nidavellir viven en el NVMe y el WD se retira.** Fáfnir y el ejemplo de Thor conocen el NVMe

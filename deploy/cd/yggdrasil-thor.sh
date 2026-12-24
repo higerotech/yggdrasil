@@ -3,7 +3,8 @@
 # Lo lanza yggdrasil-thor.timer cada minuto; el servicio `thor` del Compose lo sirve a Mimir.
 #
 #   - SMART del disco (THOR_DISCOS): atributos que anuncian su muerte. smartctl se ejecuta como
-#     mucho cada THOR_SMART_CADA_S; entre medias se reutiliza la ultima lectura.
+#     mucho cada THOR_SMART_CADA_S; entre medias se reutiliza la ultima lectura. De un NVMe, que no
+#     tiene atributos ATA, su registro de salud: temperatura, desgaste, reserva y errores de medio.
 #   - Espacio de los sistemas de ficheros (THOR_PUNTOS): sobre todo el share de respaldos del NAS.
 #     `df` va con timeout: un NFS `hard` colgado bloquearia el proceso para siempre. Si el punto
 #     no esta montado, df devuelve el sistema de ficheros padre: se detecta y se marca como no
@@ -111,6 +112,17 @@ echo "# HELP yggdrasil_smart_salud 1 si smartctl -H da PASSED, 0 si no."
 echo "# TYPE yggdrasil_smart_salud gauge"
 echo "# HELP yggdrasil_smart_lectura_ok 1 si la ultima lectura de smartctl funciono."
 echo "# TYPE yggdrasil_smart_lectura_ok gauge"
+echo "# HELP yggdrasil_nvme_temperatura_celsius Temperatura de un disco NVMe."
+echo "# TYPE yggdrasil_nvme_temperatura_celsius gauge"
+echo "# HELP yggdrasil_nvme_desgaste_porcentaje Vida util consumida de un NVMe (Percentage Used)."
+echo "# TYPE yggdrasil_nvme_desgaste_porcentaje gauge"
+echo "# HELP yggdrasil_nvme_reserva_porcentaje Bloques de reserva que le quedan a un NVMe (Available Spare)."
+echo "# TYPE yggdrasil_nvme_reserva_porcentaje gauge"
+echo "# HELP yggdrasil_nvme_errores_medio Errores de medio e integridad de datos de un NVMe."
+echo "# TYPE yggdrasil_nvme_errores_medio gauge"
+echo "# HELP yggdrasil_nvme_horas Horas encendido de un NVMe."
+echo "# TYPE yggdrasil_nvme_horas gauge"
+nvme=""   # las series NVMe de todos los discos: se escriben juntas tras el bucle
 for disco in $DISCOS; do
     nombre=$(basename "$(readlink -f "$disco")")
     cache="$CACHE/smart-$nombre"
@@ -128,10 +140,34 @@ for disco in $DISCOS; do
             $1 ~ /^[0-9]+$/ && index(lista, " " $1 " ") && $10 ~ /^[0-9]+$/ {
                 printf "yggdrasil_smart_atributo{disco=\"%s\",id=\"%s\",nombre=\"%s\"} %s\n", d, $1, $2, $10
             }' "$cache"
+        # Un NVMe no tiene tabla de atributos ATA: smartctl -A da el registro de salud NVMe, con lineas
+        # "Clave:   valor". Se publican la temperatura, el desgaste (Percentage Used, puede pasar de
+        # 100), la reserva disponible, los errores de medio y las horas. Los miles llevan coma.
+        nvme+="$(awk -v d="$nombre" '
+            /^SMART\/Health Information/ { nvme = 1; next }
+            !nvme { next }
+            {
+                i = index($0, ":"); if (!i) next
+                clave = substr($0, 1, i - 1); v = substr($0, i + 1)
+                sub(/^[ \t]+/, "", v); sub(/[ %].*$/, "", v); gsub(/,/, "", v)
+                if (v !~ /^[0-9]+$/) next
+                if (clave == "Temperature") m = "temperatura_celsius"
+                else if (clave == "Percentage Used") m = "desgaste_porcentaje"
+                else if (clave == "Available Spare") m = "reserva_porcentaje"
+                else if (clave == "Media and Data Integrity Errors") m = "errores_medio"
+                else if (clave == "Power On Hours") m = "horas"
+                else next
+                printf "yggdrasil_nvme_%s{disco=\"%s\"} %s\n", m, d, v
+            }' "$cache")"
+        nvme+="
+"
     else
         echo "yggdrasil_smart_lectura_ok{disco=\"$nombre\"} 0"
     fi
 done
+# Formato de texto de Prometheus: las muestras de una familia van seguidas. Con dos NVMe, el bucle
+# las intercalaria; sort -s por el nombre las agrupa sin desordenar los discos.
+printf '%s' "$nvme" | grep -v '^$' | sort -s -t '{' -k1,1
 
 # --- Tipo de disco y errores del kernel ------------------------------------------------------
 # El puerto ATA sale de la ruta del dispositivo en /sys (.../ataN/...); sin el (NVMe, USB) solo se
