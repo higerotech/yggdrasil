@@ -371,6 +371,7 @@ por Nornas con la etiqueta `servicio: hive`:
 | `HiveTokenRechazosRepetidos` | warning | 10 o más rechazos de `/oauth/token` en 10 min |
 | `HiveTokenFrenado` | warning | El límite de `/oauth/token` frena a alguien |
 | `HiveRutasDenegadas` | warning | 5 o más rutas denegadas en 10 min |
+| `HiveClaveAnadida` | critical | Un cliente, o el operador por él, añade una clave de firma (HIG-259 de Hive) |
 | `HiveWebhookRechazado` | warning | Un aviso al webhook sin firma de Meta o una verificación con el `verifyToken` equivocado |
 | `HiveBotEnError` | critical | Meta rechaza el token de un bot, que pasa a ERR |
 | `HiveDependenciaFallando` | critical | Hive no puede usar Andvari, Bifröst o MongoDB: fallos en cada ventana de 5 min durante 6 min |

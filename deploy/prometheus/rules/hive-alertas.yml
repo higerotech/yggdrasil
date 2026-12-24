@@ -144,6 +144,24 @@ groups:
             Cinco o más en 10 min: un analista, el motor o un cliente pide lo que su rol no le deja. En
             nidavellir, `docker logs hive-api --since 15m 2>&1 | grep 'was denied'` dice el rol y el cliente.
 
+      # HIG-259: quien roba una clave de firma puede añadir otra suya y seguir entrando aunque se quite la
+      # robada. El simulacro del 2026-12-09 lo hizo sin que nada avisara. Hoy no hay clientes externos, así que
+      # cualquier alta es rara y avisa a la primera; con clientes, el umbral se decide con datos. Es critical
+      # porque una clave que nadie reconoce es una clave robada en uso.
+      - alert: HiveClaveAnadida
+        expr: sum(increase(hive_seguridad_eventos_total{evento="clave_anadida"}[10m])) > 0
+        labels:
+          severity: critical
+          servicio: hive
+        annotations:
+          titulo: "Clave nueva en Hive"
+          resumen: "Un cliente de Hive tiene una clave de firma nueva"
+          descripcion: >-
+            La añadió el cliente o el operador por él. Si nadie la reconoce, es el escenario A del runbook de
+            Hive: quitarla, y las demás que no se reconozcan. En nidavellir, `docker logs hive-api --since 15m
+            2>&1 | grep 'Signing key .* added to client'` dice la clave y el cliente, y la auditoría del cliente
+            (`GET /audit?resource=<kid>`), con qué clave se añadió.
+
       # Meta firma todos sus avisos y no repite la verificación: uno solo ya es de otro.
       - alert: HiveWebhookRechazado
         expr: >-
