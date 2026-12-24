@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.37] - 2026-12-24
+
+**Una clave nueva en Hive avisa.** Cuando un cliente de Hive añade una clave de firma, salta `HiveClaveAnadida`
+(critical), la alerta que faltó en el simulacro de clave robada (HIG-259 de Hive). El contador de nidavellir ya
+cuenta el evento desde el 2026-12-24 17:06 UTC: esta versión trae la alerta y el tablero.
+
 ### Añadido
 
 - **`HiveClaveAnadida`: avisa cuando un cliente de Hive añade una clave de firma** (`hive-alertas.yml`, HIG-259 de
@@ -21,7 +27,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   - **Su prueba de promtool:** avisa a la primera, no avisa con el contador quieto aunque no esté a cero, y se
     resuelve sola a los 10 min.
   - **El tablero «Hive · seguridad»** suma `clave_anadida` al panel de acceso.
-  - Hasta que nidavellir tenga el contador nuevo de Hive, la serie no existe y la alerta no puede saltar.
+  - El contador nuevo de Hive está instalado en nidavellir desde el 2026-12-24 17:06 UTC y la serie
+    `clave_anadida` ya existe, a 0.
 
 ## [0.5.36] - 2026-12-24
 
@@ -1758,7 +1765,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...HEAD
+[0.5.37]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...v0.5.37
 [0.5.36]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...v0.5.36
 [0.5.35]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...v0.5.35
 [0.5.34]: https://github.com/higerotech/yggdrasil/compare/v0.5.33...v0.5.34
