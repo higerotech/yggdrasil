@@ -79,6 +79,34 @@ groups:
           titulo: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }} con errores CRC"
           resumen: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }}: {{ $value }} errores CRC nuevos del cable SATA en 24 h"
 
+      # Un NVMe no tiene atributos ATA (HIG-266): sus errores de medio e integridad de datos hacen el
+      # papel de los reasignados y pendientes. Misma regla que DiscoEmpeora.
+      - alert: NvmeErroresDeMedio
+        expr: >-
+          yggdrasil_nvme_errores_medio
+            - min_over_time(yggdrasil_nvme_errores_medio[24h]) > 0
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }} empeora"
+          resumen: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }}: {{ $value }} errores de medio nuevos en 24 h"
+          descripcion: >-
+            El NVMe ya no lee o escribe bien algunos datos: planificar el cambio y comprobar que lo que
+            guarda tiene copia. Detalle: `sudo smartctl -A /dev/{{ $labels.disco }}`{{ with $labels.host }}
+            en {{ . }}{{ end }}.
+
+      # Percentage Used es la vida consumida según el fabricante. Al 100 % el disco sigue funcionando,
+      # pero fuera de garantía de escrituras: el 80 % deja margen para comprar y copiar.
+      - alert: NvmeDesgastado
+        expr: yggdrasil_nvme_desgaste_porcentaje >= 80
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }} desgastado"
+          resumen: "Disco {{ $labels.disco }}{{ with $labels.host }} de {{ . }}{{ end }}: {{ $value }} % de su vida útil consumida"
+
       - alert: DiscoSmartFalla
         expr: yggdrasil_smart_salud == 0 or yggdrasil_smart_lectura_ok == 0
         for: 30m

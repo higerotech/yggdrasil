@@ -271,6 +271,8 @@ Alertas del host (Thor, `thor-alertas.yml`):
 | `WanCaidaEnRuta` | critical | WAN caída que sigue en la ruta, con el hogar arriba, durante 10 min |
 | `DiscoEmpeora` | warning | sube algún atributo SMART 5, 187, 197 o 198 respecto a su mínimo de 24 h |
 | `DiscoErroresDeCable` | warning | sube el atributo SMART 199 (errores CRC del cable) respecto a 24 h |
+| `NvmeErroresDeMedio` | warning | suben los errores de medio e integridad de un NVMe respecto a su mínimo de 24 h |
+| `NvmeDesgastado` | warning | un NVMe llega al 80 % de vida útil consumida |
 | `DiscoSmartFalla` | critical | SMART da fallo o no se puede leer durante 30 min |
 | `DiscoErroresKernel` | critical | errores del enlace o de E/S en el kernel en los últimos 15 min |
 | `NasSeLlena` | warning | al ritmo de 7 días, el NAS se llena en menos de 14 días |

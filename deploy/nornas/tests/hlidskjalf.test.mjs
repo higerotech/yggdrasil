@@ -231,6 +231,27 @@ test("resumen: otro host con Thor va aparte y no se mezcla con midgard (los dos 
     assert.deepEqual(h.servicios, [{ tipo: "unidad", nombre: "docker.service", ok: 0 }]);
 });
 
+test("resumen: un NVMe toma la temperatura y las horas de su registro de salud (HIG-266)", async () => {
+    const n = { job: "thor", host: "nidavellir" };
+    const series = SERIES.concat([
+        s("up", { ...n, instance: "192.168.10.2:9471" }, 1),
+        s("yggdrasil_thor_timestamp_seconds", n, AHORA - 20),
+        s("yggdrasil_smart_lectura_ok", { ...n, disco: "sda" }, 1), s("yggdrasil_smart_salud", { ...n, disco: "sda" }, 1),
+        s("yggdrasil_smart_atributo", { ...n, disco: "sda", id: "194", nombre: "Temperature_Celsius" }, 45),
+        s("yggdrasil_smart_atributo", { ...n, disco: "sda", id: "9", nombre: "Power_On_Hours" }, 1423),
+        s("yggdrasil_smart_lectura_ok", { ...n, disco: "nvme0n1" }, 1), s("yggdrasil_smart_salud", { ...n, disco: "nvme0n1" }, 1),
+        s("yggdrasil_nvme_temperatura_celsius", { ...n, disco: "nvme0n1" }, 41),
+        s("yggdrasil_nvme_horas", { ...n, disco: "nvme0n1" }, 12),
+        // la de otro disco no se cuela: el filtro es por disco
+        s("yggdrasil_nvme_temperatura_celsius", { ...n, disco: "nvme1n1" }, 60),
+    ]);
+    const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series }) }).ejecutar({});
+    const [h] = r.hosts;
+    assert.deepEqual(h.discos.map((d) => [d.disco, d.temperatura_c, d.horas, d.pendientes]),
+        [["nvme0n1", 41, 12, null], ["sda", 45, 1423, null]]);
+    assert.equal(r.host.discos.find((d) => d.disco === "sda").temperatura_c, null, "midgard no recibe la del NVMe de nidavellir");
+});
+
 test("resumen: un host colgado sigue en la lista por su up, sin datos viejos", async () => {
     const series = SERIES.concat([s("up", { job: "thor", host: "nidavellir", instance: "192.168.10.2:9471" }, 0)]);
     const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series }) }).ejecutar({});

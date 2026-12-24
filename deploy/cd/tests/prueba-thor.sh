@@ -34,7 +34,31 @@ cat > "$T/bin/smartctl" <<'EOF'
 #!/usr/bin/env bash
 echo llamada >> "$STUB/smartctl.log"
 [ -f "$STUB/smartctl-falla" ] && exit 2
+case "${*: -1}" in *nvme*) cat "$STUB/smart-nvme.txt"; exit 0 ;; esac
 cat "$STUB/smart.txt"; exit 64
+EOF
+# smartctl -H -A de un NVMe (el de nidavellir, 2026-12-24) con contadores distintos de cero y miles
+# con coma: no hay tabla de atributos ATA, solo el registro de salud NVMe
+cat > "$T/smart-nvme.txt" <<'EOF'
+smartctl 7.5 2025-04-30 r5714 [x86_64-linux-7.0.0-48-generic] (local build)
+=== START OF SMART DATA SECTION ===
+SMART overall-health self-assessment test result: PASSED
+
+SMART/Health Information (NVMe Log 0x02, NSID 0xffffffff)
+Critical Warning:                   0x00
+Temperature:                        41 Celsius
+Available Spare:                    97%
+Available Spare Threshold:          1%
+Percentage Used:                    3%
+Data Units Read:                    54,748 [28.0 GB]
+Data Units Written:                 1,435,051 [734 GB]
+Power Cycles:                       4
+Power On Hours:                     1,234
+Unsafe Shutdowns:                   3
+Media and Data Integrity Errors:    2
+Error Information Log Entries:      0
+Temperature Sensor 1:               41 Celsius
+Temperature Sensor 2:               44 Celsius
 EOF
 cat > "$T/bin/timeout" <<'EOF'
 #!/usr/bin/env bash
@@ -382,6 +406,27 @@ tiene "punto de acceso caido: testigo a 0" 'yggdrasil_corriente_testigo_up 0'
 THOR_CORRIENTE_CANARIOS="enchufe-sala=192.0.2.11" THOR_CORRIENTE_TESTIGO="192.0.2.1 x" pasada
 no_tiene "testigo mal formado: no se publica" 'yggdrasil_corriente_testigo_up'
 tiene "testigo mal formado: los canarios siguen" 'yggdrasil_corriente_canario_up{canario="enchufe-sala"} 0'
+
+# NVMe (HIG-266): el registro de salud sustituye a los atributos ATA
+touch "$T/dev/nvme0n1"; rm -f "$T/smartctl-falla"   # la prueba de smartctl roto lo dejo puesto
+THOR_DISCOS="/dev/sda $T/dev/nvme0n1" pasada
+tiene "NVMe: salud PASSED" 'yggdrasil_smart_salud{disco="nvme0n1"} 1'
+tiene "NVMe: temperatura (Temperature, no los sensores)" 'yggdrasil_nvme_temperatura_celsius{disco="nvme0n1"} 41'
+tiene "NVMe: desgaste sin el %" 'yggdrasil_nvme_desgaste_porcentaje{disco="nvme0n1"} 3'
+tiene "NVMe: reserva (Available Spare, no su umbral)" 'yggdrasil_nvme_reserva_porcentaje{disco="nvme0n1"} 97'
+tiene "NVMe: errores de medio" 'yggdrasil_nvme_errores_medio{disco="nvme0n1"} 2'
+tiene "NVMe: horas sin la coma de los miles" 'yggdrasil_nvme_horas{disco="nvme0n1"} 1234'
+no_tiene "NVMe: sin atributos ATA" 'yggdrasil_smart_atributo{disco="nvme0n1"'
+no_tiene "NVMe: el umbral de la reserva no se cuela" 'yggdrasil_nvme_reserva_porcentaje{disco="nvme0n1"} 1'
+[ "$(grep -c 'yggdrasil_nvme_temperatura_celsius{' "$T/pub/host.prom")" = 1 ] && ok "NVMe: una sola temperatura por disco" || mal "NVMe: una sola temperatura por disco"
+no_tiene "disco ATA: sin series NVMe" 'yggdrasil_nvme_temperatura_celsius{disco="sda"}'
+tiene "disco ATA: sus atributos siguen" 'yggdrasil_smart_atributo{disco="sda",id="194",nombre="Temperature_Celsius"} 38'
+touch "$T/dev/nvme1n1"
+THOR_DISCOS="$T/dev/nvme0n1 /dev/sda $T/dev/nvme1n1" pasada
+partidas=$(awk '!/^#/ { m = $0; sub(/[{ ].*/, "", m); if (m ~ /^yggdrasil_nvme_/ && m != ultima && (m in vista)) print m; vista[m] = 1; ultima = m }' "$T/pub/host.prom")
+[ -z "$partidas" ] && ok "dos NVMe: cada familia NVMe en un solo grupo" || mal "dos NVMe: familias partidas: $partidas"
+[ "$(grep 'yggdrasil_nvme_temperatura_celsius{' "$T/pub/host.prom" | tr '\n' ' ')" = 'yggdrasil_nvme_temperatura_celsius{disco="nvme0n1"} 41 yggdrasil_nvme_temperatura_celsius{disco="nvme1n1"} 41 ' ] \
+    && ok "dos NVMe: los discos en el orden de THOR_DISCOS" || mal "dos NVMe: los discos en el orden de THOR_DISCOS"
 
 echo
 [ "$fallos" -eq 0 ] && echo "todas las pruebas pasan" || { echo "$fallos prueba(s) fallan"; exit 1; }

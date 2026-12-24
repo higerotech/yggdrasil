@@ -9,6 +9,31 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.36] - 2026-12-24
+
+**Thor vigila los discos NVMe.** Publica la temperatura, el desgaste, la reserva y los errores de medio del NVMe
+de nidavellir; avisa si suben sus errores de medio o si llega al 80 % de vida útil, y la tablet enseña su
+temperatura (HIG-266). Thor ya está instalado en los dos hosts: esta versión trae las alertas y el tablero.
+
+### Añadido
+
+- **Thor publica la temperatura y el desgaste de los discos NVMe** (`deploy/cd/yggdrasil-thor.sh`, HIG-266).
+  - **Qué pasó:** el NVMe de nidavellir, donde viven las películas sin otra copia, solo publicaba su salud. Thor
+    leía la tabla de atributos ATA, que un NVMe no tiene, y el tablero lo pintaba como «SSD nvme0n1 —».
+  - **Métricas nuevas** (`{disco}`), sacadas del registro de salud NVMe de `smartctl -A`:
+    `yggdrasil_nvme_temperatura_celsius`, `_desgaste_porcentaje` (Percentage Used), `_reserva_porcentaje`
+    (Available Spare), `_errores_medio` (Media and Data Integrity Errors) y `_horas`.
+  - **Alertas** (`thor-alertas.yml`):
+    - `NvmeErroresDeMedio`: suben los errores de medio respecto al mínimo de 24 h, como `DiscoEmpeora`;
+    - `NvmeDesgastado`: el desgaste llega al 80 %.
+  - **Hlidskjalf:** la tarjeta de un disco sin atributos ATA toma la temperatura y las horas del NVMe, y la
+    historia de temperatura de los discos incluye los NVMe (consulta probada contra Mimir).
+  - **Pruebas:** 13 aserciones nuevas en `prueba-thor.sh` con la salida real de `smartctl` del NVMe (también con
+    dos NVMe, cada familia seguida), un grupo en `thor-alertas.test.yml` y una prueba del resumen en
+    `hlidskjalf.test.mjs`.
+  - **Despliegue:** Thor es código de host y se instala a mano en nidavellir (y en midgard, aunque allí no hay
+    NVMe). Las alertas y el tablero llegan con la próxima versión.
+
 ## [0.5.35] - 2026-12-24
 
 **Los medios de nidavellir viven en el NVMe y el WD se retira.** Fáfnir y el ejemplo de Thor conocen el NVMe
@@ -1719,7 +1744,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...HEAD
+[0.5.36]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...v0.5.36
 [0.5.35]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...v0.5.35
 [0.5.34]: https://github.com/higerotech/yggdrasil/compare/v0.5.33...v0.5.34
 [0.5.33]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...v0.5.33
