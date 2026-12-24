@@ -9,6 +9,41 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.35] - 2026-12-24
+
+**Los medios de nidavellir viven en el NVMe y el WD se retira.** Fáfnir y el ejemplo de Thor conocen el NVMe
+nuevo de 1 TB, y el tablero de Hlidskjalf llama «Medios» a `/srv/medios/nvme` y espera `sda` y `nvme0n1` en
+nidavellir (HIG-261). Las configuraciones reales de los hosts ya se cambiaron a mano: esta versión solo trae el
+tablero.
+
+### Cambiado
+
+- **Fáfnir conoce el NVMe de nidavellir y marca el WD como disco en riesgo** (`deploy/fafnir/fafnir.ejemplo.toml`,
+  HIG-261).
+  - **Qué pasó:** el 2026-12-22, el WD10EZEX pasó de 0 a 245 sectores pendientes. El 2026-12-23, las películas y
+    `personal` se copiaron a un NVMe nuevo de 1 TB en `/srv/medios/nvme` (56 458 ficheros, 0 errores), y Bragi lee
+    de él desde ese día.
+  - **El ejemplo:**
+    - añade el medio `nvme` y la ubicación `nvme-medios`, con `punto_de_montaje`, porque el fstab lo monta con
+      `nofail`;
+    - pone `riesgo = true` en el WD, para que lo que solo esté en él salga «en riesgo»;
+    - añade `punto_de_montaje` a `wd-medios`, como ya tenía la configuración real;
+    - añade reglas `nvme-medios:` a `personal`, `peliculas` y `series`.
+  - **Pruebas:** `test_la_configuracion_de_ejemplo_es_valida` comprueba las colecciones del NVMe y el riesgo de los
+    dos medios.
+  - **Despliegue:** la configuración real (`/etc/fafnir/fafnir.toml`, igual en midgard y nidavellir) no está en el
+    repositorio y se cambia a mano en los dos hosts.
+- **El WD de nidavellir se retira; los medios viven en el NVMe** (HIG-261).
+  - **Decisión:** las películas se quedan con una sola copia sana, la del NVMe (`copias_minimas = 1`). `personal`
+    mantiene dos, en el NAS y en el NVMe. El WD se borra y se guarda como repuesto.
+  - **Fáfnir** (`fafnir.ejemplo.toml`, README y prueba): quita el medio `wd`, la ubicación `wd-medios` y sus reglas.
+    Los ejemplos de `mover` apuntan al NVMe.
+  - **Hlidskjalf** (`tablero.js` y flujo regenerado): `/srv/medios/nvme` se llama «Medios». Las tarjetas sin datos
+    de nidavellir esperan `sda` y `nvme0n1` (antes `sdb` y `sdc`) y el volumen del NVMe.
+  - **Thor** (`deploy/cd/README.md`): el ejemplo de nidavellir vigila el NVMe en `THOR_DISCOS` y `THOR_PUNTOS`.
+  - **Despliegue:** `/etc/fafnir/fafnir.toml`, `/etc/default/yggdrasil-thor`, `/etc/default/yggdrasil-baldr` y el
+    fstab de nidavellir se cambian a mano. El tablero llega con la próxima versión.
+
 ## [0.5.34] - 2026-12-14
 
 **El guardián de las WAN rescata los adaptadores USB colgados.** Si el adaptador de una WAN se queda sordo (enlace
@@ -1684,7 +1719,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...HEAD
+[0.5.35]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...v0.5.35
 [0.5.34]: https://github.com/higerotech/yggdrasil/compare/v0.5.33...v0.5.34
 [0.5.33]: https://github.com/higerotech/yggdrasil/compare/v0.5.32...v0.5.33
 [0.5.32]: https://github.com/higerotech/yggdrasil/compare/v0.5.31...v0.5.32

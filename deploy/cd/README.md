@@ -515,8 +515,8 @@ La configuración de nidavellir, con los discos por `by-id` (llevan el número d
 
 ```sh
 # /etc/default/yggdrasil-thor (root, 644)
-THOR_DISCOS="/dev/disk/by-id/ata-ADATA_SU650_<serie> /dev/disk/by-id/ata-WDC_WD10EZEX-<serie>"
-THOR_PUNTOS="/ /srv/medios/wd"
+THOR_DISCOS="/dev/disk/by-id/ata-ADATA_SU650_<serie> /dev/disk/by-id/nvme-<modelo>_<serie>"
+THOR_PUNTOS="/ /srv/medios/nvme"
 THOR_WANS=""
 THOR_UNIDADES="docker.service cd-receiver.service smartmontools.service yggdrasil-thor.timer hive-idp-vigia.timer hive-idp-respaldo.timer"
 THOR_CONTENEDORES="cd-socket-proxy deploy-service-tunnel bragi bragi-tunel hive-idp hive-idp-db hive-idp-login hive-idp-proxy hive-idp-tunel andvari-openbao bifrost-nats hermod-rabbitmq hive-api hive-webhook hive-ingest hive-docs hive-tunel hive-portal hive-classifier hive-coordinator hive-responder hive-evaluator hive-notifier yggdrasil-saga-rele yggdrasil-gna yggdrasil-gna-docker"

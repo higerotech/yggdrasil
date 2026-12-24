@@ -42,7 +42,7 @@
         "hermod-rabbitmq": "Hermod"
     };
     // Los de la maqueta (/srv/ssd, /srv/medios) también, para que los fixtures se lean igual que midgard
-    var PUNTOS = { "/": "Raíz", "/srv/rapido": "SSD", "/srv/medios/wd": "Medios", "/srv/ssd": "SSD", "/srv/medios": "Medios" };
+    var PUNTOS = { "/": "Raíz", "/srv/rapido": "SSD", "/srv/medios/nvme": "Medios", "/srv/ssd": "SSD", "/srv/medios": "Medios" };
     var RESPALDOS = { yggdrasil: "Yggdrasil", bifrost: "Bifröst", hermod: "Hermod", andvari: "Andvari" };
 
     function esc(v) {
@@ -798,8 +798,8 @@
     var ESQUELETO_HOST = {
         midgard: { discos: [{ disco: "sda", rotacional: 1 }, { disco: "sdb", rotacional: 0 }],
             fs: [{ punto: "/" }, { punto: "/mnt/nas/respaldos" }, { punto: "/srv/rapido" }] },
-        nidavellir: { discos: [{ disco: "sdb", rotacional: 0 }, { disco: "sdc", rotacional: 1 }],
-            fs: [{ punto: "/" }, { punto: "/srv/medios/wd" }] }
+        nidavellir: { discos: [{ disco: "sda", rotacional: 0 }, { disco: "nvme0n1", rotacional: 0 }],
+            fs: [{ punto: "/" }, { punto: "/srv/medios/nvme" }] }
     };
     function serieHost(h, bloque, host, clave, valor) {
         var s = seriesNivel(h, "24h", bloque).filter(function (x) { return x.host === host && (!clave || x[clave] === valor); })[0];
