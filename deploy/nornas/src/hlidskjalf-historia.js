@@ -45,7 +45,7 @@ const NIVELES = {
                 q: "max by (wan, direccion) (last_over_time(wan_throughput_mbps[30m]) and on (wan) (changes(wan_throughput_ultima_medicion_timestamp_seconds[30m]) > 0))",
                 etiquetas: ["wan", "direccion"], redondeo: r1,
             },
-            disco_temperatura_c: { q: 'avg by (host, disco) (avg_over_time(yggdrasil_smart_atributo{id="194"}[30m]))', etiquetas: ["host", "disco"], redondeo: r1 },
+            disco_temperatura_c: { q: 'avg by (host, disco) (avg_over_time(yggdrasil_smart_atributo{id="194"}[30m])) or avg by (host, disco) (avg_over_time(yggdrasil_nvme_temperatura_celsius[30m]))', etiquetas: ["host", "disco"], redondeo: r1 },
             cpu_temperatura_c: { q: "avg by (host) (avg_over_time(yggdrasil_cpu_temperatura_celsius[30m]))", etiquetas: ["host"], redondeo: r1 },
             fs_uso: { q: "1 - max by (host, punto) (yggdrasil_fs_libre_bytes) / max by (host, punto) (yggdrasil_fs_tamano_bytes)", etiquetas: ["host", "punto"], redondeo: r4 },
             servicio_ok: { q: "min by (host, tipo, nombre) (min_over_time(yggdrasil_servicio_ok[30m]))", etiquetas: ["host", "tipo", "nombre"], redondeo: entero },

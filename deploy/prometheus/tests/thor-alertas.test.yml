@@ -143,6 +143,45 @@ tests:
         alertname: DiscoEmpeora
         exp_alerts: []
 
+  - name: NVMe con errores de medio y desgaste (HIG-266)
+    interval: 1h
+    input_series:
+      # nvme0n1 de nidavellir: 0 errores 25 h, sube a 2 y se queda; el desgaste llega al 80 % a las 3 h
+      - series: 'yggdrasil_nvme_errores_medio{host="nidavellir",disco="nvme0n1"}'
+        values: '0x24 2x30'
+      - series: 'yggdrasil_nvme_desgaste_porcentaje{host="nidavellir",disco="nvme0n1"}'
+        values: '78 79 79 80x10'
+      # otro NVMe sano, con errores antiguos que no suben: nada
+      - series: 'yggdrasil_nvme_errores_medio{host="nidavellir",disco="nvme1n1"}'
+        values: '5x60'
+      - series: 'yggdrasil_nvme_desgaste_porcentaje{host="nidavellir",disco="nvme1n1"}'
+        values: '12x60'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: NvmeDesgastado
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: NvmeDesgastado
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, host: nidavellir, disco: nvme0n1}
+            exp_annotations:
+              titulo: "Disco nvme0n1 de nidavellir desgastado"
+              resumen: "Disco nvme0n1 de nidavellir: 80 % de su vida útil consumida"
+      - eval_time: 24h
+        alertname: NvmeErroresDeMedio
+        exp_alerts: []
+      - eval_time: 26h
+        alertname: NvmeErroresDeMedio
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, host: nidavellir, disco: nvme0n1}
+            exp_annotations:
+              titulo: "Disco nvme0n1 de nidavellir empeora"
+              resumen: "Disco nvme0n1 de nidavellir: 2 errores de medio nuevos en 24 h"
+              descripcion: "El NVMe ya no lee o escribe bien algunos datos: planificar el cambio y comprobar que lo que guarda tiene copia. Detalle: `sudo smartctl -A /dev/nvme0n1` en nidavellir."
+      - eval_time: 50h           # 24 h sin nuevas subidas: se resuelve sola
+        alertname: NvmeErroresDeMedio
+        exp_alerts: []
+
   - name: el NAS se llena
     interval: 1h
     input_series:

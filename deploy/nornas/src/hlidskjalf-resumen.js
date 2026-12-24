@@ -21,6 +21,7 @@ const SERIES = [
     "wan_throughput_mbps", "wan_throughput_ultima_medicion_timestamp_seconds", "wan_throughput_medicion_en_curso",
     "yggdrasil_wan_en_ruta", "yggdrasil_thor_timestamp_seconds",
     "yggdrasil_smart_atributo", "yggdrasil_smart_salud", "yggdrasil_smart_lectura_ok",
+    "yggdrasil_nvme_temperatura_celsius", "yggdrasil_nvme_horas",
     "yggdrasil_fs_montado", "yggdrasil_fs_tamano_bytes", "yggdrasil_fs_libre_bytes",
     "yggdrasil_disco_rotacional", "yggdrasil_disco_errores_kernel_15m",
     "yggdrasil_servicio_ok", "yggdrasil_respaldo_ultimo_exito_timestamp_seconds",
@@ -81,6 +82,9 @@ const discosDe = (host) => [...new Set(de("yggdrasil_smart_lectura_ok", { host }
     const f = { host, disco: d };
     const disco = { disco: d, lectura_ok: valor("yggdrasil_smart_lectura_ok", f), salud: valor("yggdrasil_smart_salud", f) };
     for (const [id, clave] of Object.entries(SMART)) disco[clave] = valor("yggdrasil_smart_atributo", { ...f, id });
+    // Un NVMe no tiene atributos ATA: su temperatura y sus horas salen de su registro de salud (HIG-266)
+    if (disco.temperatura_c === null) disco.temperatura_c = valor("yggdrasil_nvme_temperatura_celsius", f);
+    if (disco.horas === null) disco.horas = valor("yggdrasil_nvme_horas", f);
     disco.rotacional = valor("yggdrasil_disco_rotacional", f);
     disco.errores_kernel = valor("yggdrasil_disco_errores_kernel_15m", f);
     return disco;
