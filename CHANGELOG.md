@@ -9,6 +9,20 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **`HiveClaveAnadida`: avisa cuando un cliente de Hive añade una clave de firma** (`hive-alertas.yml`, HIG-259 de
+  Hive).
+  - **Qué pasó:** en el simulacro de clave robada del 2026-12-09, el atacante añadió una clave suya con la robada
+    y nada avisó. Las alertas llegaron después de contener, por sus reintentos con claves ya quitadas.
+  - **La alerta:** el contador de seguridad de Hive cuenta un evento nuevo, `clave_anadida`, y la alerta salta con
+    el primero, como `HiveTokenFrenado`. Hoy no hay clientes externos, así que cualquier alta es rara; con clientes,
+    el umbral se decide con datos. Es `critical` porque una clave que nadie reconoce es una clave robada en uso.
+  - **Su prueba de promtool:** avisa a la primera, no avisa con el contador quieto aunque no esté a cero, y se
+    resuelve sola a los 10 min.
+  - **El tablero «Hive · seguridad»** suma `clave_anadida` al panel de acceso.
+  - Hasta que nidavellir tenga el contador nuevo de Hive, la serie no existe y la alerta no puede saltar.
+
 ## [0.5.36] - 2026-12-24
 
 **Thor vigila los discos NVMe.** Publica la temperatura, el desgaste, la reserva y los errores de medio del NVMe

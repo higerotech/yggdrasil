@@ -248,6 +248,28 @@ tests:
               resumen: "Hive deniega rutas a un rol que no las tiene"
               descripcion: "Cinco o más en 10 min: un analista, el motor o un cliente pide lo que su rol no le deja. En nidavellir, `docker logs hive-api --since 15m 2>&1 | grep 'was denied'` dice el rol y el cliente."
 
+  # HIG-259. El contador ya viene de 2 (dos claves añadidas antes): quieto no avisa, y la tercera sí.
+  - name: una clave añadida avisa a la primera, y un contador quieto no
+    interval: 1m
+    input_series:
+      - series: 'hive_seguridad_eventos_total{job="hive_seguridad", instance="i", host="nidavellir", evento="clave_anadida", contenedor="hive-api"}'
+        values: '2x5 3x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HiveClaveAnadida
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: HiveClaveAnadida
+        exp_alerts:
+          - exp_labels: {severity: critical, servicio: hive}
+            exp_annotations:
+              titulo: "Clave nueva en Hive"
+              resumen: "Un cliente de Hive tiene una clave de firma nueva"
+              descripcion: "La añadió el cliente o el operador por él. Si nadie la reconoce, es el escenario A del runbook de Hive: quitarla, y las demás que no se reconozcan. En nidavellir, `docker logs hive-api --since 15m 2>&1 | grep 'Signing key .* added to client'` dice la clave y el cliente, y la auditoría del cliente (`GET /audit?resource=<kid>`), con qué clave se añadió."
+      - eval_time: 16m
+        alertname: HiveClaveAnadida
+        exp_alerts: []
+
   - name: una firma mala del webhook avisa con su evento; la verificación a cero, no
     interval: 1m
     input_series:
