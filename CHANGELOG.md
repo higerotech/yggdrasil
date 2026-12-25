@@ -9,6 +9,37 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.40] - 2026-12-25
+
+**Vanaheim, una Raspberry Pi 3B (hostname `nodepi`), entra en la vigilancia.** Mimir lee su Thor con `host: vanaheim`, que mide la temperatura, la subtensión y
+si la frecuencia va limitada; avisan `HostSubtension` y `CpuCaliente`. El Pi está preparado e instalado desde el
+2026-12-25 18:40 UTC: sin escritorio, solo por cable con reserva DHCP en la .171, y con la actualización semanal
+de los domingos a las 03:50.
+
+### Añadido
+
+- **nodepi, una Raspberry Pi 3B, entra como host vigilado** (HIG-269). Es la base de Urd y de un servicio propio
+  que vendrá después.
+  - **Thor en una Pi:**
+    - lee la temperatura de `cpu_thermal`;
+    - publica la subtensión: `yggdrasil_subtension_activa`, con la alarma de `rpi_volt`, y
+      `yggdrasil_subtension_eventos_15m`, con las caídas del kernel;
+    - publica si la frecuencia va limitada: `yggdrasil_cpu_limitada`, con `vcgencmd get_throttled`.
+
+    `THOR_DISCOS=""` ahora significa «sin discos»; la SD no tiene SMART, y antes volvía a `/dev/sda`.
+  - **Alertas nuevas:**
+    - `HostSubtension`: caídas de tensión durante 10 min;
+    - `CpuCaliente`: más de 80 °C durante 15 min. En 30 días midgard llegó como mucho a 76 °C y nidavellir a
+      61 °C.
+  - **Mimir** recoge su Thor en el job `thor` con `host: vanaheim`: la etiqueta lleva el nombre del mundo, como
+    `host: nidavellir`, y no el hostname.
+  - **La actualización semanal** tiene su propio ajuste de hora en el Pi: domingos a las 03:50, entre nidavellir y
+    midgard.
+    Su autoremove reconoce también los núcleos de Raspberry Pi OS (`linux-image-6.6.20+rpt-rpi-v8`); antes los
+    tomaba por ajenos y se saltaba cada semana.
+  - **Al incorporarla**, la Pi registró 18 caídas de tensión en 33 min y llegó a 81,7 °C. Hacen falta una fuente
+    de 5,1 V y 2,5 A y un disipador.
+
 ## [0.5.39] - 2026-12-25
 
 **Actualizar nftables ya no vacía el firewall de midgard.** Hasta ahora, una actualización del paquete por el apt
@@ -1819,7 +1850,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.39...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.40...HEAD
+[0.5.40]: https://github.com/higerotech/yggdrasil/compare/v0.5.39...v0.5.40
 [0.5.39]: https://github.com/higerotech/yggdrasil/compare/v0.5.38...v0.5.39
 [0.5.38]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...v0.5.38
 [0.5.37]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...v0.5.37

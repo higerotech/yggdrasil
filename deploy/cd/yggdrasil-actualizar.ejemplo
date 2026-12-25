@@ -10,6 +10,10 @@ ACT_GUARDIAN=/usr/local/sbin/wan-watchdog.sh
 # ACT_HOST=hgtech002
 # ACT_GUARDIAN=            # sin wan-balancer: si no hay internet, falla apt-get update y llega el aviso
 
+# ---------------------------------------------------------------------------------------------- nodepi (Raspberry Pi, HIG-269)
+# ACT_HOST=nodepi
+# ACT_LIMPIAR_DOCKER=0     # sin Docker
+
 # Opcionales, con su valor por defecto:
 # ACT_OCUPADOS="yggdrasil-respaldo.service"   # unidades que no deben estar en marcha
 # ACT_LIMPIAR_DOCKER=1                        # 0: no limpia imagenes ni cache de compilacion
