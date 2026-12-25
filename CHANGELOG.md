@@ -9,6 +9,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.40] - 2026-12-25
+
+**nodepi, una Raspberry Pi 3B, entra en la vigilancia.** Mimir lee su Thor, que mide la temperatura, la subtensión y
+si la frecuencia va limitada; avisan `HostSubtension` y `CpuCaliente`. El Pi está preparado e instalado desde el
+2026-12-25 18:40 UTC: sin escritorio, solo por cable con reserva DHCP en la .171, y con la actualización semanal
+de los domingos a las 03:50.
+
 ### Añadido
 
 - **nodepi, una Raspberry Pi 3B, entra como host vigilado** (HIG-269). Es la base de Urd y de un servicio propio
@@ -1842,7 +1849,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.39...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.40...HEAD
+[0.5.40]: https://github.com/higerotech/yggdrasil/compare/v0.5.39...v0.5.40
 [0.5.39]: https://github.com/higerotech/yggdrasil/compare/v0.5.38...v0.5.39
 [0.5.38]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...v0.5.38
 [0.5.37]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...v0.5.37
