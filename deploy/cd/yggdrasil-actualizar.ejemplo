@@ -1,0 +1,16 @@
+# /etc/default/yggdrasil-actualizar — configuracion de la actualizacion semanal en cada host (HIG-267).
+# root, 644. Sin secretos: el aviso sale con AVISO_URL de /etc/yggdrasil-aviso.env.
+
+# ---------------------------------------------------------------------------------------------- midgard
+ACT_HOST=hgtech001
+# Sin ruta por defecto o sin DNS no se actualiza. Una sola WAN basta: no hay reinicio.
+ACT_GUARDIAN=/usr/local/sbin/wan-watchdog.sh
+
+# ---------------------------------------------------------------------------------------------- nidavellir
+# ACT_HOST=hgtech002
+# ACT_GUARDIAN=            # sin wan-balancer: si no hay internet, falla apt-get update y llega el aviso
+
+# Opcionales, con su valor por defecto:
+# ACT_OCUPADOS="yggdrasil-respaldo.service"   # unidades que no deben estar en marcha
+# ACT_LIMPIAR_DOCKER=1                        # 0: no limpia imagenes ni cache de compilacion
+# ACT_EDAD_DOCKER=168h                        # antiguedad minima de lo que se limpia

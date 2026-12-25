@@ -211,6 +211,37 @@ groups:
             El respaldo salió con error. Revisar `journalctl -u yggdrasil-respaldo` en el host. La copia
             anterior sigue en el NAS; se reintenta en la próxima ejecución del temporizador.
 
+      # --- Actualización semanal de paquetes (HIG-267) --------------------------------------------
+      # El último intento falló o abortó (simulación que quitaba paquetes, sin ruta, apt roto...). El
+      # aviso por ntfy lo manda el propio script con el motivo, así que `push: "no"`, como RespaldoFallido;
+      # la alerta lo lleva al tablero hasta la siguiente actualización buena, normalmente el domingo siguiente.
+      - alert: ActualizacionFallida
+        expr: yggdrasil_actualizacion_resultado == 0
+        labels:
+          severity: warning
+          servicio: thor
+          push: "no"
+        annotations:
+          titulo: "Actualización semanal fallida{{ with $labels.host }} en {{ . }}{{ end }}"
+          resumen: "La última actualización semanal de paquetes{{ with $labels.host }} de {{ . }}{{ end }} no terminó bien"
+          descripcion: >-
+            El motivo está en el aviso de ntfy y en `journalctl -u yggdrasil-actualizar`. No se reinicia nada;
+            se reintenta el próximo domingo, o a mano con `sudo systemctl start yggdrasil-actualizar`.
+
+      # Semanal y sin Persistent: perder un domingo (un apagón de madrugada) es normal; dos seguidos, no.
+      # 15 días cubren también un temporizador que dejó de dispararse.
+      - alert: ActualizacionAtrasada
+        expr: time() - yggdrasil_actualizacion_ultimo_exito_timestamp_seconds > 15 * 86400
+        for: 1h
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "Actualización semanal atrasada{{ with $labels.host }} en {{ . }}{{ end }}"
+          resumen: "Más de 15 días sin una actualización semanal correcta{{ with $labels.host }} en {{ . }}{{ end }}"
+          descripcion: >-
+            Revisar `systemctl list-timers yggdrasil-actualizar.timer` y `journalctl -u yggdrasil-actualizar`.
+
       # --- Túnel PIA (ADR-0009) -------------------------------------------------------------------
       # Con el túnel sin respuesta, pia-tunel.sh retira el desvío y los equipos de PIA_MACS salen directo:
       # siguen teniendo internet, pero por la IP del ISP y con su DNS. 5 min: el servicio reintenta cada 60 s.

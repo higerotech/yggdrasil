@@ -330,6 +330,53 @@ tests:
                 El respaldo salió con error. Revisar `journalctl -u yggdrasil-respaldo` en el host. La copia
                 anterior sigue en el NAS; se reintenta en la próxima ejecución del temporizador.
 
+  - name: la actualización semanal falla y la siguiente sale bien (HIG-267)
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_actualizacion_resultado{host="nidavellir", job="thor", instance="192.0.2.2:9471"}'
+        values: '1x9 0x9 1x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ActualizacionFallida
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ActualizacionFallida
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, push: "no", host: nidavellir, job: thor, instance: "192.0.2.2:9471"}
+            exp_annotations:
+              titulo: "Actualización semanal fallida en nidavellir"
+              resumen: "La última actualización semanal de paquetes de nidavellir no terminó bien"
+              descripcion: >-
+                El motivo está en el aviso de ntfy y en `journalctl -u yggdrasil-actualizar`. No se reinicia nada;
+                se reintenta el próximo domingo, o a mano con `sudo systemctl start yggdrasil-actualizar`.
+      - eval_time: 25m
+        alertname: ActualizacionFallida
+        exp_alerts: []
+
+  - name: dos domingos sin actualización correcta
+    # Cada 4 min, como mucho: con muestras más espaciadas que la ventana de 5 min la serie desaparece
+    # entre una y otra, y el `for` vuelve a empezar.
+    interval: 4m
+    input_series:
+      # midgard: último éxito en el instante 0 y nada más; nidavellir: se actualiza cada semana (168 h = 2520 muestras)
+      - series: 'yggdrasil_actualizacion_ultimo_exito_timestamp_seconds{job="thor", instance="thor:9471"}'
+        values: '0x5500'
+      - series: 'yggdrasil_actualizacion_ultimo_exito_timestamp_seconds{host="nidavellir", job="thor", instance="192.0.2.2:9471"}'
+        values: '0x2519 604800x2520 1209600x500'
+    alert_rule_test:
+      - eval_time: 14d
+        alertname: ActualizacionAtrasada
+        exp_alerts: []
+      - eval_time: 362h
+        alertname: ActualizacionAtrasada
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "thor:9471"}
+            exp_annotations:
+              titulo: "Actualización semanal atrasada"
+              resumen: "Más de 15 días sin una actualización semanal correcta"
+              descripcion: >-
+                Revisar `systemctl list-timers yggdrasil-actualizar.timer` y `journalctl -u yggdrasil-actualizar`.
+
   - name: Thor deja de publicar
     interval: 1m
     input_series:

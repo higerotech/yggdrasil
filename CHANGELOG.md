@@ -9,6 +9,26 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **Actualización semanal de paquetes en midgard y nidavellir, sin reinicio** (`deploy/cd/yggdrasil-actualizar.sh`,
+  HIG-267).
+  - **Cuándo:** los domingos de madrugada, hora de la casa. nidavellir a las 03:30 y midgard a las 04:15, porque
+    nidavellir necesita internet, y por tanto a midgard, para actualizarse.
+  - **Qué hace:** `dist-upgrade` no interactivo. Antes comprueba el host, el respaldo, un despliegue a medias, la
+    ruta en midgard y el apt automático. Si la simulación quitaría algún paquete, no instala nada.
+  - **nftables:** un `policy-rc.d` temporal impide que el postinst de nftables haga `try-restart`, que en midgard
+    vaciaría el ruleset con las reglas de Docker y de `yggdrasil_pia` (lección de la actualización manual del
+    2026-12-24). Al terminar se comparan las tablas. needrestart solo lista.
+  - **Limpieza:** `autoremove` solo si se lleva núcleos viejos, más imágenes de Docker sin uso y caché de
+    compilación de más de 7 días.
+  - **No reinicia nunca:** si queda `/run/reboot-required` o servicios con librerías viejas, avisa por ntfy y el
+    reinicio lo decide el operador. Si falla, el aviso lleva el motivo.
+  - **Vigilancia:** Thor publica `yggdrasil_actualizacion_*`, y avisan `ActualizacionFallida` y
+    `ActualizacionAtrasada` (más de 15 días sin una buena).
+  - **Pruebas:** `prueba-actualizar.sh` simula apt, docker, nft, systemctl, needrestart y curl. El modo `--seco` se
+    ensayó contra apt real en los dos hosts el 2026-12-25.
+
 ## [0.5.37] - 2026-12-24
 
 **Una clave nueva en Hive avisa.** Cuando un cliente de Hive añade una clave de firma, salta `HiveClaveAnadida`

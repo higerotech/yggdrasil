@@ -236,6 +236,62 @@ Ajustes por entorno de la unidad: `VIGIA_UNIDADES`, `VIGIA_UMBRAL`, `VIGIA_GRACI
 `VIGIA_RECORDAR_H`. Estado en `/var/lib/yggdrasil-vigia` (un fichero por servicio en fallo).
 Pruebas: `bash deploy/cd/tests/prueba-vigia-servicios.sh` (dobles de docker, systemctl y curl).
 
+## Actualización semanal de paquetes (HIG-267)
+
+`yggdrasil-actualizar.timer` lanza `yggdrasil-actualizar.sh` los domingos de madrugada, hora de la casa:
+**nidavellir a las 03:30 y midgard a las 04:15**. nidavellir va primero porque necesita internet, y por
+tanto a midgard, para actualizarse. **No reinicia nunca**: si hace falta, llega un aviso y el reinicio lo
+decides tú.
+
+| Paso | Qué hace |
+|---|---|
+| Comprobaciones | Revisa que el host sea el de `ACT_HOST`, que no haya un `/usr/sbin/policy-rc.d` ajeno y que no estén en marcha el respaldo ni un despliegue (`yggdrasil-sync-host`). En midgard, además, el guardián tiene que ver ruta y DNS (`ruta_main=1 dns=1`; con una WAN basta). Espera hasta 30 min a que acabe el apt automático. |
+| Simulación | `apt-get update --error-on=any` y `apt-get -s dist-upgrade`. Si iría a **quitar** algún paquete, no instala nada y avisa. |
+| Actualización | `dist-upgrade` no interactivo, que conserva la configuración local (`--force-confold`). |
+| Limpieza | `autoremove` solo si quita paquetes versionados de núcleo (`linux-image-6.8.0-155-generic`, cabeceras, módulos); si quitara otra cosa, lo salta y avisa. También borra las imágenes de Docker sin uso y la caché de compilación con más de 7 días (`ACT_EDAD_DOCKER`). |
+| Lo pendiente | Mira `/run/reboot-required` y `needrestart -b` (servicios con librerías viejas). |
+
+Durante la actualización:
+- **Las reglas de nftables quedan protegidas.** El postinst de nftables hace `try-restart`, y su `ExecStop` es `nft flush ruleset`: en midgard borraría las reglas de Docker y de `yggdrasil_pia`. Mientras dura la actualización, un `/usr/sbin/policy-rc.d` temporal niega **solo** las acciones sobre nftables; Docker y el resto se reinician con normalidad. Al terminar se comparan las tablas de nftables, y si falta alguna el aviso lo dice en mayúsculas.
+- **needrestart solo lista** (`NEEDRESTART_MODE=l`): no reinicia dnsmasq ni wan-balancer a mitad.
+- **Los contenedores siguen en marcha si se actualiza Docker**, porque los dos hosts tienen `live-restore`.
+
+Es la misma lección de la actualización manual de midgard del 2026-12-24.
+
+**Avisos por ntfy**, directos del host como los del respaldo:
+
+| Aviso | Cuándo |
+|---|---|
+| **Actualizacion semanal FALLO** (alta) | abortó o falló, con el motivo; no se ha reiniciado nada |
+| **Actualizacion semanal: falta reiniciar** | existe `/run/reboot-required`; nombra los paquetes que lo piden y los servicios con librerías viejas |
+| **Actualizacion semanal: revisar** | sin reinicio pendiente, pero con servicios con librerías viejas o un autoremove saltado |
+
+Una semana sin nada pendiente no manda aviso. El estado queda en `/var/lib/yggdrasil-actualizar/`:
+- `ultimo-intento`, con `<inicio> <1|0> <duración_s> <paquetes>`;
+- `ultimo-exito`, en epoch.
+
+Thor lo publica (`yggdrasil_actualizacion_*`) y avisan `ActualizacionFallida` y `ActualizacionAtrasada`.
+
+Instalación. En midgard la hace `bootstrap-midgard.sh` (paso 5j). En nidavellir, a mano, con el drop-in que
+adelanta la hora:
+
+```sh
+sudo install -m 0755 deploy/cd/yggdrasil-actualizar.sh /usr/local/sbin/yggdrasil-actualizar.sh
+sudo install -m 0644 deploy/cd/yggdrasil-actualizar.service deploy/cd/yggdrasil-actualizar.timer /etc/systemd/system/
+sudo install -D -m 0644 deploy/cd/yggdrasil-actualizar-nidavellir.conf /etc/systemd/system/yggdrasil-actualizar.timer.d/hora.conf
+sudo systemctl daemon-reload && sudo systemctl enable --now yggdrasil-actualizar.timer
+```
+
+Configuración: `/etc/default/yggdrasil-actualizar`, a partir de `yggdrasil-actualizar.ejemplo`, que trae la de los
+dos hosts.
+
+Comprobación:
+- el próximo disparo: `systemctl list-timers yggdrasil-actualizar.timer`;
+- la última pasada: `journalctl -u yggdrasil-actualizar`;
+- ensayo sin tocar nada: `sudo yggdrasil-actualizar.sh --seco`, que hace las comprobaciones y la simulación, pero no instala, no escribe estado y no avisa.
+
+Pruebas: `bash deploy/cd/tests/prueba-actualizar.sh`.
+
 ## Thor: métricas del host
 
 `yggdrasil-thor.timer` ejecuta cada minuto `yggdrasil-thor.sh`, que escribe
@@ -255,6 +311,8 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_servicio_ok{tipo,nombre}` | 1 si el contenedor permanente está en marcha y sano (`tipo="contenedor"`, inventario del vigía más los del proyecto) o la unidad del host activa (`tipo="unidad"`); solo para el tablero, el aviso es del vigía |
 | `yggdrasil_respaldo_ultimo_exito_timestamp_seconds{respaldo}` | último respaldo completado de cada respaldo de `THOR_RESPALDOS`; por defecto solo `yggdrasil` (`/var/lib/yggdrasil-respaldo/ultimo-exito`) |
 | `yggdrasil_respaldo_ultimo_intento_timestamp_seconds`, `_resultado`, `_duracion_seconds{respaldo}` | inicio, resultado (1 éxito, 0 fallo) y duración del último intento, del fichero `ultimo-intento` junto al `ultimo-exito` de cada respaldo; si no existe o está mal formado, no se publica. Alimenta la tira de 30 d de Hlidskjalf |
+| `yggdrasil_actualizacion_ultimo_intento_timestamp_seconds`, `_resultado`, `_duracion_seconds`, `_paquetes` | inicio, resultado (1 bien, 0 fallo o aborto), duración y paquetes de la última actualización semanal (`/var/lib/yggdrasil-actualizar/ultimo-intento`); sin el fichero o mal formado, no se publica |
+| `yggdrasil_actualizacion_ultimo_exito_timestamp_seconds` | fin de la última actualización semanal correcta (`ultimo-exito`) |
 | `yggdrasil_arranque_timestamp_seconds` | cuándo arrancó el host (`btime` de `/proc/stat`) |
 | `yggdrasil_cpu_temperatura_celsius` | temperatura del procesador (`k10temp` o `coretemp`); sin sensor, no se publica |
 | `yggdrasil_corriente_canario_up{canario}` | 1 si responde a ping un equipo enchufado a la pared, fuera del UPS (`THOR_CORRIENTE_CANARIOS`, ADR-0014); sin canarios, no se publica |
@@ -279,6 +337,8 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salv
 | `PuntoNoMontado` | un punto de datos (ni `/` ni el NAS, p. ej. el SSD) no está montado, 5 min (crítica) |
 | `RespaldoAtrasado` | un respaldo lleva más de 30 h sin completarse, 30 min; el aviso principal sigue siendo la vigía de cada respaldo |
 | `RespaldoFallido` | el último intento de un respaldo salió con error, al momento; lleva `push: "no"`: el aviso por ntfy ya es el de `OnFailure`, y la alerta lo lleva a la tablet y a Grafana. Se apaga con el siguiente intento bueno |
+| `ActualizacionFallida` | la última actualización semanal falló o abortó, al momento; `push: "no"`: el aviso con el motivo lo manda el propio script. Se apaga con la siguiente buena |
+| `ActualizacionAtrasada` | más de 15 días sin una actualización semanal correcta, 1 h: dos domingos perdidos o un temporizador que no se dispara |
 | `ServicioDeHostCaido` | un servicio de otro host (nidavellir) lleva 5 min caído, crítica: allí no hay vigía de servicios |
 | `HostReiniciado` | el host arrancó hace menos de 15 min: un apagón o un cuelgue que resolvió el watchdog |
 | `BaldrConPendientes` | Baldr terminó dejando algo pendiente tras el último arranque; caduca a las 12 h, cuando ya avisan las alertas de cada cosa |
