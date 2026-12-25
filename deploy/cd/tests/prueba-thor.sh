@@ -396,6 +396,39 @@ tiene "actualizacion: el ultimo exito se publica aparte" 'yggdrasil_actualizacio
 pasada
 no_tiene "actualizacion sin instalar: no se publica" 'yggdrasil_actualizacion_'
 
+# --- Raspberry Pi: temperatura, subtension, frecuencia limitada y sin discos SMART (HIG-269) ---
+mkdir -p "$T/sys/class/hwmon/hwmon5" "$T/sys/class/hwmon/hwmon6"
+echo cpu_thermal > "$T/sys/class/hwmon/hwmon5/name"; echo 76312 > "$T/sys/class/hwmon/hwmon5/temp1_input"
+echo rpi_volt > "$T/sys/class/hwmon/hwmon6/name"; echo 1 > "$T/sys/class/hwmon/hwmon6/in0_lcrit_alarm"
+cp "$T/kernel" "$T/kernel.antes"
+printf '%s\n' "hwmon hwmon1: Undervoltage detected!" "hwmon hwmon1: Voltage normalised" "hwmon hwmon1: Undervoltage detected!" > "$T/kernel"
+printf '%s\n' '#!/usr/bin/env bash' 'cat "$STUB/throttled"' > "$T/bin/vcgencmd"; chmod +x "$T/bin/vcgencmd"
+echo "throttled=0x70002" > "$T/throttled"
+THOR_DISCOS="" pasada
+tiene "Pi: temperatura de cpu_thermal" 'yggdrasil_cpu_temperatura_celsius 76.3'
+tiene "Pi: subtension activa" 'yggdrasil_subtension_activa 1'
+tiene "Pi: caidas de tension en 15 min" 'yggdrasil_subtension_eventos_15m 2'
+tiene "Pi: frecuencia limitada ahora (bit 1)" 'yggdrasil_cpu_limitada 1'
+no_tiene "THOR_DISCOS vacia: ninguna lectura SMART" 'yggdrasil_smart_lectura_ok{'
+no_tiene "THOR_DISCOS vacia: ningun disco" 'yggdrasil_disco_errores_kernel_15m{'
+echo "throttled=0x70000" > "$T/throttled"; echo 0 > "$T/sys/class/hwmon/hwmon6/in0_lcrit_alarm"; : > "$T/kernel"
+THOR_DISCOS="" pasada
+tiene "Pi: solo bits historicos, no limitada ahora" 'yggdrasil_cpu_limitada 0'
+tiene "Pi: sin subtension ahora" 'yggdrasil_subtension_activa 0'
+tiene "Pi: sin caidas en 15 min" 'yggdrasil_subtension_eventos_15m 0'
+touch "$T/journal-falla"
+THOR_DISCOS="" pasada
+rm "$T/journal-falla"
+no_tiene "Pi: journalctl falla, no publica un 0 de caidas" 'yggdrasil_subtension_eventos_15m'
+echo "basura" > "$T/throttled"
+THOR_DISCOS="" pasada
+no_tiene "Pi: vcgencmd ilegible, no se publica" 'yggdrasil_cpu_limitada'
+rm -rf "$T/sys/class/hwmon/hwmon5" "$T/sys/class/hwmon/hwmon6" "$T/bin/vcgencmd" "$T/throttled"
+mv "$T/kernel.antes" "$T/kernel"
+pasada
+no_tiene "un PC: sin metricas de Raspberry Pi" 'yggdrasil_subtension_'
+no_tiene "un PC sin vcgencmd: sin frecuencia limitada" 'yggdrasil_cpu_limitada'
+
 # --- Corriente de la red (ADR-0014) ---
 # Direcciones de documentacion (RFC 5737): el repositorio es publico.
 rm -f "$T/ping.log"

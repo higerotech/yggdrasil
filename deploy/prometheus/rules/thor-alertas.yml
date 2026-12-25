@@ -242,6 +242,36 @@ groups:
           descripcion: >-
             Revisar `systemctl list-timers yggdrasil-actualizar.timer` y `journalctl -u yggdrasil-actualizar`.
 
+      # --- Salud de la placa (HIG-269) -------------------------------------------------------------
+      # Una Raspberry Pi con la fuente justa registra caídas de tensión, y la subtensión corrompe la SD.
+      # 10 min: una caída suelta al arrancar algo pesado no basta para avisar; si sigue, es la fuente.
+      - alert: HostSubtension
+        expr: yggdrasil_subtension_eventos_15m > 0
+        for: 10m
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "Subtensión{{ with $labels.host }} en {{ . }}{{ end }}"
+          resumen: "La placa{{ with $labels.host }} de {{ . }}{{ end }} registra caídas de tensión: la fuente no da lo suficiente"
+          descripcion: >-
+            {{ $value }} caídas en los últimos 15 min. Un Raspberry Pi 3B necesita 5,1 V y 2,5 A con un cable corto
+            y grueso. Con subtensión baja la frecuencia y la tarjeta SD se puede corromper.
+
+      # 80 °C sostenidos: una Raspberry Pi empieza ahí a bajar la frecuencia. En 30 días midgard llegó como
+      # mucho a 76 °C (p99 69) y nidavellir a 61 °C (p99 48): no salta por su carga normal.
+      - alert: CpuCaliente
+        expr: yggdrasil_cpu_temperatura_celsius > 80
+        for: 15m
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "Procesador caliente{{ with $labels.host }} en {{ . }}{{ end }}"
+          resumen: "El procesador{{ with $labels.host }} de {{ . }}{{ end }} lleva 15 min por encima de 80 °C"
+          descripcion: >-
+            Está a {{ $value | printf "%.0f" }} °C. Revisar la ventilación, el polvo y qué proceso lo está cargando.
+
       # --- Túnel PIA (ADR-0009) -------------------------------------------------------------------
       # Con el túnel sin respuesta, pia-tunel.sh retira el desvío y los equipos de PIA_MACS salen directo:
       # siguen teniendo internet, pero por la IP del ISP y con su DNS. 5 min: el servicio reintenta cada 60 s.

@@ -314,7 +314,9 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_actualizacion_ultimo_intento_timestamp_seconds`, `_resultado`, `_duracion_seconds`, `_paquetes` | inicio, resultado (1 bien, 0 fallo o aborto), duración y paquetes de la última actualización semanal (`/var/lib/yggdrasil-actualizar/ultimo-intento`); sin el fichero o mal formado, no se publica |
 | `yggdrasil_actualizacion_ultimo_exito_timestamp_seconds` | fin de la última actualización semanal correcta (`ultimo-exito`) |
 | `yggdrasil_arranque_timestamp_seconds` | cuándo arrancó el host (`btime` de `/proc/stat`) |
-| `yggdrasil_cpu_temperatura_celsius` | temperatura del procesador (`k10temp` o `coretemp`); sin sensor, no se publica |
+| `yggdrasil_cpu_temperatura_celsius` | temperatura del procesador (`k10temp`, `coretemp` o, en una Raspberry Pi, `cpu_thermal`); sin sensor, no se publica |
+| `yggdrasil_subtension_activa`, `yggdrasil_subtension_eventos_15m` | en una Raspberry Pi: si la tensión está ahora bajo el mínimo (`rpi_volt`) y cuántos `Undervoltage detected` dejó el kernel en 15 min; en un PC no se publican |
+| `yggdrasil_cpu_limitada` | en una Raspberry Pi: 1 si va ahora con la frecuencia limitada por tensión o temperatura (`vcgencmd get_throttled`, bits 1-3) |
 | `yggdrasil_corriente_canario_up{canario}` | 1 si responde a ping un equipo enchufado a la pared, fuera del UPS (`THOR_CORRIENTE_CANARIOS`, ADR-0014); sin canarios, no se publica |
 | `yggdrasil_corriente_testigo_up` | 1 si responde el testigo, un equipo en el UPS al que se llega por el mismo camino que a los canarios (`THOR_CORRIENTE_TESTIGO`; desde la ADR-0014 1.2.0, nidavellir) |
 | `yggdrasil_thor_timestamp_seconds` | última recolección |
@@ -348,6 +350,8 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salv
 | `CorrienteCaida` | ningún canario responde y el testigo sí, dos pasadas (crítica): se fue la luz y todo va con el UPS (ADR-0014). Ya disparada, sigue aunque el testigo calle después (nidavellir apagado por la fase 2), hasta que responde un canario |
 | `CorrienteCanarioMudo` | un canario no responde mientras otro sí, 30 min: el detector pierde una señal |
 | `CorrienteTestigoCaido` | el testigo no responde, 15 min: sin él, `CorrienteCaida` no puede concluir nada. Calla durante un `CorrienteCaida` y cuenta desde que vuelve la luz |
+| `HostSubtension` | la placa registra caídas de tensión 10 min seguidos: la fuente no da lo suficiente (Raspberry Pi) |
+| `CpuCaliente` | el procesador lleva 15 min por encima de 80 °C |
 | `ThorSinMetricas` | Mimir no recibe métricas frescas de Thor, 5 min; en otro host, que está colgado, apagado o sin red |
 
 ### Configuración del host
@@ -602,6 +606,47 @@ THOR_CONTENEDORES="cd-socket-proxy deploy-service-tunnel bragi bragi-tunel hive-
 
 Comprobación desde midgard: `curl -s http://192.168.10.2:9471/host.prom | head`. Desde otro equipo de la LAN
 no debe responder.
+
+### Thor en una Raspberry Pi (nodepi, HIG-269)
+
+`nodepi` es una Raspberry Pi 3 Model B (1 GB de RAM, Raspberry Pi OS 12 de 64 bits, sin escritorio), conectada
+solo por cable y con su IP en la reserva DHCP de midgard. Thor corre igual que en nidavellir, servido por
+`yggdrasil-thor-http.service` en el puerto 9471, con tres diferencias:
+
+- **Sin discos SMART.** La tarjeta SD no tiene SMART: `THOR_DISCOS=""` (vacía, no ausente) no publica ningún disco.
+- **La temperatura sale de `cpu_thermal`.**
+- **La salud de la placa.** Lo que mata a una Pi es la subtensión, que corrompe la SD, y el calor:
+  - `yggdrasil_subtension_activa`: la alarma de `rpi_volt`;
+  - `yggdrasil_subtension_eventos_15m`: los `Undervoltage detected` del kernel en 15 min;
+  - `yggdrasil_cpu_limitada`: los bits 1 a 3 del momento de `vcgencmd get_throttled`.
+
+  Avisan `HostSubtension` y `CpuCaliente`.
+
+Instalación, con `busybox` (ya viene en Raspberry Pi OS):
+
+```sh
+sudo install -m 0755 deploy/cd/yggdrasil-thor.sh /usr/local/sbin/yggdrasil-thor.sh
+sudo install -m 0644 deploy/cd/yggdrasil-thor.service deploy/cd/yggdrasil-thor.timer \
+    deploy/cd/yggdrasil-thor-http.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now yggdrasil-thor.timer yggdrasil-thor-http.service
+```
+
+```sh
+# /etc/default/yggdrasil-thor (root, 644)
+THOR_DISCOS=""
+THOR_PUNTOS="/"
+THOR_WANS=""
+THOR_UNIDADES="ssh.service yggdrasil-thor.timer yggdrasil-actualizar.timer"
+```
+
+La actualización semanal se instala como en nidavellir, con su propio drop-in de hora
+(`yggdrasil-actualizar-nodepi.conf`, domingos a las 03:50) y `ACT_HOST=nodepi` más `ACT_LIMPIAR_DOCKER=0` en
+`/etc/default/yggdrasil-actualizar`.
+
+**Hardware al incorporarla (2026-12-25):**
+- **Subtensión:** registró 18 caídas en sus primeros 33 minutos. Necesita una fuente de 5,1 V y 2,5 A.
+- **Calor:** llegó a 81,7 °C con la frecuencia limitada mientras instalaba paquetes. Conviene un disipador.
 
 ## Corriente: apagar nidavellir en un apagón (ADR-0014, fase 2)
 

@@ -23,6 +23,8 @@
 #     se cayo asi el 2026-10-19 con SMART limpio.
 #   - El tunel a PIA (ADR-0009), si pia-tunel.sh esta en marcha: si responde, si los equipos de
 #     PIA_MACS salen por el, cuantos son, el ultimo handshake y la region.
+#   - En una Raspberry Pi, si le falta tension (alarma de rpi_volt y caidas del kernel en 15 min) y si va con
+#     la frecuencia limitada (vcgencmd get_throttled).
 #   - Cuando arranco el host y la temperatura del procesador. Un reinicio que nadie pidio delata un
 #     cuelgue: nidavellir se congelaba sin dejar rastro en el registro (2026-10-25) y ahora la
 #     reinicia su watchdog.
@@ -42,7 +44,7 @@ set -uo pipefail
 
 DIR=${THOR_DIR:-/var/lib/yggdrasil-thor}          # se sirve entero por HTTP: solo host.prom
 CACHE=${THOR_CACHE:-/var/cache/yggdrasil-thor}    # salida de smartctl (lleva el n.o de serie): fuera de DIR
-DISCOS=${THOR_DISCOS:-/dev/sda}
+DISCOS=${THOR_DISCOS-/dev/sda}                    # vacia (no ausente): un host sin discos SMART (la SD de un Pi)
 PUNTOS=${THOR_PUNTOS:-/ /mnt/nas/respaldos}
 WANS=${THOR_WANS-wan1 wan2}                       # vacia en un host sin wan-balancer (nidavellir)
 SMART_CADA_S=${THOR_SMART_CADA_S:-600}
@@ -96,10 +98,10 @@ if [[ "$arranque" =~ ^[0-9]+$ ]]; then
     echo "# TYPE yggdrasil_arranque_timestamp_seconds gauge"
     echo "yggdrasil_arranque_timestamp_seconds $arranque"
 fi
-# El sensor del procesador: k10temp en AMD, coretemp en Intel (su temp1 es el encapsulado). Sin el,
-# no se publica.
+# El sensor del procesador: k10temp en AMD, coretemp en Intel (su temp1 es el encapsulado), cpu_thermal en
+# una Raspberry Pi. Sin el, no se publica.
 for h in "$SYS"/class/hwmon/hwmon*; do
-    case "$(cat "$h/name" 2>/dev/null)" in k10temp|coretemp|zenpower) ;; *) continue ;; esac
+    case "$(cat "$h/name" 2>/dev/null)" in k10temp|coretemp|zenpower|cpu_thermal) ;; *) continue ;; esac
     t=$(cat "$h/temp1_input" 2>/dev/null)
     [[ "$t" =~ ^-?[0-9]+$ ]] || continue
     echo "# HELP yggdrasil_cpu_temperatura_celsius Temperatura del procesador."
@@ -198,6 +200,36 @@ for disco in $DISCOS; do
     errores=$(printf '%s\n' "$kernel" | grep -c -E "$patron" || true)
     echo "yggdrasil_disco_errores_kernel_15m{disco=\"$nombre\"} ${errores:-0}"
 done
+
+# --- Raspberry Pi: subtension y frecuencia limitada (HIG-269) --------------------------------
+# rpi_volt: in0_lcrit_alarm vale 1 mientras la tension esta por debajo del minimo, y el kernel deja un
+# "Undervoltage detected" en cada caida (con una fuente justa, decenas por hora). La subtension corrompe la
+# SD. Sin rpi_volt (un PC) no se publica nada.
+for h in "$SYS"/class/hwmon/hwmon*; do
+    [ "$(cat "$h/name" 2>/dev/null)" = rpi_volt ] || continue
+    alarma=$(cat "$h/in0_lcrit_alarm" 2>/dev/null)
+    [[ "$alarma" =~ ^[01]$ ]] || break
+    echo "# HELP yggdrasil_subtension_activa 1 si la tension de la placa esta ahora por debajo del minimo (Raspberry Pi)."
+    echo "# TYPE yggdrasil_subtension_activa gauge"
+    echo "yggdrasil_subtension_activa $alarma"
+    if [ "$journal_ok" = 1 ]; then
+        caidas=$(printf '%s\n' "$kernel" | grep -c 'Undervoltage detected' || true)
+        echo "# HELP yggdrasil_subtension_eventos_15m Caidas de tension que registro el kernel en 15 min (Raspberry Pi)."
+        echo "# TYPE yggdrasil_subtension_eventos_15m gauge"
+        echo "yggdrasil_subtension_eventos_15m ${caidas:-0}"
+    fi
+    break
+done
+# vcgencmd get_throttled: bits 1 (frecuencia limitada), 2 (throttling) y 3 (limite blando de temperatura) del
+# momento. Los bits altos (16-19) dicen lo mismo desde el arranque y no se publican: no se borran nunca.
+if command -v vcgencmd >/dev/null 2>&1 && limitado=$(timeout 5 vcgencmd get_throttled 2>/dev/null); then
+    limitado=${limitado#throttled=}
+    if [[ "$limitado" =~ ^0x[0-9a-fA-F]+$ ]]; then
+        echo "# HELP yggdrasil_cpu_limitada 1 si el procesador va ahora con la frecuencia limitada por tension o temperatura (Raspberry Pi)."
+        echo "# TYPE yggdrasil_cpu_limitada gauge"
+        echo "yggdrasil_cpu_limitada $(( ((limitado >> 1) & 7) != 0 ))"
+    fi
+fi
 
 # --- Espacio en disco ------------------------------------------------------------------------
 echo "# HELP yggdrasil_fs_montado 1 si el punto esta montado y respondio a df a tiempo."

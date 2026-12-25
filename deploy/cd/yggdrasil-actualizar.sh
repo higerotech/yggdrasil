@@ -181,8 +181,9 @@ fi
 sim_ar=$(apt-get -s autoremove 2>&1) || aborta "la simulacion de autoremove fallo"
 sobran=$(awk '/^Remv /{print $2}' <<<"$sim_ar")
 if [ -n "$sobran" ]; then
-    # Solo paquetes versionados de nucleo: linux-image-6.8.0-155-generic, linux-headers-6.8.0-151...
-    ajenos=$(grep -Ev '^linux-[a-z0-9.-]*[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' <<<"$sobran" | tr '\n' ' ')
+    # Solo paquetes versionados de nucleo: linux-image-6.8.0-155-generic, linux-headers-6.8.0-151 (Ubuntu) o
+    # linux-image-6.6.20+rpt-rpi-v8, linux-kbuild-6.6.20+rpt (Raspberry Pi OS)
+    ajenos=$(grep -Ev '^linux-[a-z0-9.+-]*[0-9]+\.[0-9]+\.[0-9]+[-+]' <<<"$sobran" | tr '\n' ' ')
     if [ -n "$ajenos" ]; then
         notas+=("autoremove saltado: quitaria tambien $ajenos")
         log "autoremove saltado: $ajenos"

@@ -90,9 +90,14 @@ SIM_QUITA="$SIM_NORMAL
 Remv ubuntu-minimal [1.539.2]"
 AR_NUCLEO='Remv linux-headers-6.8.0-151 [6.8.0-151.151]
 Remv linux-image-6.8.0-155-generic [6.8.0-155.155]
-Remv linux-modules-extra-6.8.0-155-generic [6.8.0-155.155]'
+Remv linux-modules-extra-6.8.0-155-generic [6.8.0-155.155]
+Remv linux-image-6.6.20+rpt-rpi-v8 [1:6.6.20-1+rpt1]
+Remv linux-kbuild-6.6.20+rpt [1:6.6.20-1+rpt1]'
 AR_AJENO="$AR_NUCLEO
 Remv libfoo1 [1.0-1]"
+# Parecidos a un nucleo, pero no versionados: no se quitan
+AR_CASI="Remv linux-libc-dev [6.8.0-1]
+Remv linux-image-generic [6.8.0.163]"
 
 fallos=0
 ok()  { echo "ok   $1"; }
@@ -217,6 +222,10 @@ prepara "$SIM_NORMAL" "$AR_AJENO"
 ejecuta
 comprueba "autoremove ajeno: resultado 1 sin autoremove" '[ "$res" = 1 ] && ! grep -q -- "-y -q .* autoremove" "$T/apt.log"'
 comprueba "autoremove ajeno: aviso que nombra el paquete" 'grep -q "autoremove saltado: quitaria tambien libfoo1" "$T/curl.log"'
+
+prepara "$SIM_NORMAL" "$AR_CASI"
+ejecuta
+comprueba "autoremove de metapaquetes de nucleo: se salta" '! grep -q -- "-y -q .* autoremove" "$T/apt.log" && grep -q "linux-libc-dev linux-image-generic" "$T/curl.log"'
 
 # --- --seco: no instala, no escribe estado, no avisa -------------------------------------------
 prepara "$SIM_NORMAL" "$AR_NUCLEO"
