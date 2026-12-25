@@ -170,6 +170,16 @@ install -m 0644 "$APP_DIR/deploy/cd/yggdrasil-baldr.service" /etc/systemd/system
 systemctl daemon-reload
 systemctl enable yggdrasil-baldr.service >/dev/null 2>&1 && echo "   yggdrasil-baldr.service habilitada (corre en el próximo arranque)"
 [ -r /etc/default/yggdrasil-baldr ] || echo "   sin /etc/default/yggdrasil-baldr: copiar deploy/cd/yggdrasil-baldr.ejemplo y ajustarlo"
+echo "== 5j. Actualización semanal de paquetes, sin reinicio (HIG-267)"
+# /etc/default/yggdrasil-actualizar (host esperado y guardián de las WAN) lo escribe el operador a partir de
+# deploy/cd/yggdrasil-actualizar.ejemplo. Sin él se actualiza igual, pero sin comprobar el host ni la ruta.
+install -m 0755 "$APP_DIR/deploy/cd/yggdrasil-actualizar.sh" /usr/local/sbin/yggdrasil-actualizar.sh
+for u in yggdrasil-actualizar.service yggdrasil-actualizar.timer; do
+  install -m 0644 "$APP_DIR/deploy/cd/$u" "/etc/systemd/system/$u"
+done
+systemctl daemon-reload
+systemctl enable --now yggdrasil-actualizar.timer >/dev/null 2>&1 && echo "   yggdrasil-actualizar.timer habilitado (domingos 04:15 hora de la casa)"
+[ -r /etc/default/yggdrasil-actualizar ] || echo "   sin /etc/default/yggdrasil-actualizar: copiar deploy/cd/yggdrasil-actualizar.ejemplo y ajustarlo"
 echo "== 6. nftables (proyecto de routing, /etc/nftables.conf): comprobación"
 if nft list chain inet router input 2>/dev/null | grep -q 'dport { 9115, 9469 }'; then
   echo "   regla de sondas presente (ip saddr DKR_NET tcp dport { 9115, 9469 } accept)"
