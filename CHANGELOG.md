@@ -9,6 +9,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.39] - 2026-12-25
+
+**Actualizar nftables ya no vacía el firewall de midgard.** Hasta ahora, una actualización del paquete por el apt
+automático diario, un `apt upgrade` manual o un `systemctl restart nftables` borraba las reglas de Docker y de PIA.
+Desde esta versión, nftables solo recarga las tablas del router. Está instalado y probado en midgard desde el
+2026-12-25 17:53 UTC, con un `try-restart` real que dejó las 8 tablas idénticas.
+
 ### Corregido
 
 - **Una actualización de nftables ya no vacía el firewall de midgard** (`deploy/host/nftables-sin-flush.conf`,
@@ -25,6 +32,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     Demuestra que sin el drop-in `try-restart` se lleva una tabla ajena, y que con él la respetan `try-restart`,
     `reload` y `stop`, y la del router no se duplica.
   - **El respaldo nocturno** guarda también `/etc/systemd/system/nftables.service.d` en `host.tar`.
+  - **Instalado en midgard el 2026-12-25.** Un `systemctl try-restart nftables` real a las 17:53 UTC dejó las 8
+    tablas con las mismas cadenas y reglas; los contenedores siguieron con salida y PIA con sus 6 equipos.
 
 ## [0.5.38] - 2026-12-25
 
@@ -1810,7 +1819,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.38...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.39...HEAD
+[0.5.39]: https://github.com/higerotech/yggdrasil/compare/v0.5.38...v0.5.39
 [0.5.38]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...v0.5.38
 [0.5.37]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...v0.5.37
 [0.5.36]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...v0.5.36
