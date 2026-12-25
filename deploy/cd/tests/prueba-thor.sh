@@ -166,7 +166,8 @@ echo 1792180000 > "$T/ultimo-exito"
 export STUB="$T" PATH="$T/bin:$PATH" THOR_DIR="$T/pub" THOR_CACHE="$T/cache" THOR_SMART_CADA_S=600 \
     THOR_INVENTARIO="$T/inventario" THOR_RESPALDO_MARCA="$T/ultimo-exito" THOR_SYS="$T/sys" THOR_PROC="$T/proc" \
     THOR_DISCOS="/dev/sda $T/dev/disk/by-id/ata-SSD_DE_PRUEBA" \
-    THOR_PIA_ESTADO="$T/sin-pia" THOR_BALDR_ESTADO="$T/sin-baldr"   # hermetica: en midgard existen los reales
+    THOR_PIA_ESTADO="$T/sin-pia" THOR_BALDR_ESTADO="$T/sin-baldr" \
+    THOR_ACTUALIZAR_ESTADO="$T/sin-actualizar"   # hermetica: en midgard existen los reales
 fallos=0
 ok()  { echo "ok   $1"; }
 mal() { echo "FALLO $1"; fallos=$((fallos + 1)); }
@@ -378,6 +379,22 @@ THOR_BALDR_ESTADO="$T/baldr-estado" pasada
 no_tiene "estado de Baldr ilegible: no se publica" 'yggdrasil_baldr_fase'
 THOR_BALDR_ESTADO="$T/no-existe" pasada
 no_tiene "Baldr sin instalar: no se publica" 'yggdrasil_baldr_'
+
+# --- Actualizacion semanal (HIG-267) ---
+mkdir -p "$T/actualizar"
+echo "1793500000 1 412 7" > "$T/actualizar/ultimo-intento"; echo 1793500412 > "$T/actualizar/ultimo-exito"
+THOR_ACTUALIZAR_ESTADO="$T/actualizar" pasada
+tiene "actualizacion: inicio del intento" 'yggdrasil_actualizacion_ultimo_intento_timestamp_seconds 1793500000'
+tiene "actualizacion: resultado" 'yggdrasil_actualizacion_resultado 1'
+tiene "actualizacion: duracion" 'yggdrasil_actualizacion_duracion_seconds 412'
+tiene "actualizacion: paquetes" 'yggdrasil_actualizacion_paquetes 7'
+tiene "actualizacion: ultimo exito" 'yggdrasil_actualizacion_ultimo_exito_timestamp_seconds 1793500412'
+echo "1793600000 0 5" > "$T/actualizar/ultimo-intento"
+THOR_ACTUALIZAR_ESTADO="$T/actualizar" pasada
+no_tiene "actualizacion: intento mal formado no se publica" 'yggdrasil_actualizacion_resultado'
+tiene "actualizacion: el ultimo exito se publica aparte" 'yggdrasil_actualizacion_ultimo_exito_timestamp_seconds 1793500412'
+pasada
+no_tiene "actualizacion sin instalar: no se publica" 'yggdrasil_actualizacion_'
 
 # --- Corriente de la red (ADR-0014) ---
 # Direcciones de documentacion (RFC 5737): el repositorio es publico.

@@ -26,6 +26,8 @@
 #   - Cuando arranco el host y la temperatura del procesador. Un reinicio que nadie pidio delata un
 #     cuelgue: nidavellir se congelaba sin dejar rastro en el registro (2026-10-25) y ahora la
 #     reinicia su watchdog.
+#   - La ultima actualizacion semanal de paquetes (yggdrasil-actualizar.sh, HIG-267): cuando, si salio bien
+#     y cuantos paquetes.
 #   - Si hay corriente en la red (ADR-0014): si responden los equipos enchufados a la pared, fuera del UPS
 #     (THOR_CORRIENTE_CANARIOS), y el equipo en el UPS por el que pasan (THOR_CORRIENTE_TESTIGO).
 #
@@ -65,6 +67,7 @@ SYS=${THOR_SYS:-/sys}
 PROC=${THOR_PROC:-/proc}
 PIA_ESTADO=${THOR_PIA_ESTADO:-/run/yggdrasil-pia/estado}   # lo escribe pia-tunel.sh (ADR-0009)
 BALDR_ESTADO=${THOR_BALDR_ESTADO:-/var/lib/yggdrasil-baldr/estado}   # lo escribe yggdrasil-baldr.sh (ADR-0011)
+ACTUALIZAR_ESTADO=${THOR_ACTUALIZAR_ESTADO:-/var/lib/yggdrasil-actualizar}   # lo escribe yggdrasil-actualizar.sh (HIG-267)
 # Deteccion de apagones (ADR-0014): "nombre=ip" de equipos enchufados a la pared, y la IP del equipo en el
 # UPS por el que pasan. Vacios (por defecto, y en nidavellir), no se mira nada.
 CANARIOS=${THOR_CORRIENTE_CANARIOS:-}
@@ -440,6 +443,32 @@ printf '%s' "$resultados"
 echo "# HELP yggdrasil_respaldo_duracion_seconds Duracion del ultimo intento de respaldo."
 echo "# TYPE yggdrasil_respaldo_duracion_seconds gauge"
 printf '%s' "$duraciones"
+
+# --- Actualizacion semanal (HIG-267) ---------------------------------------------------------
+# ultimo-intento: "<inicio> <1|0> <duracion_s> <paquetes>"; ultimo-exito: epoch. Sin ficheros (la
+# actualizacion sin instalar, o aun sin correr) no se publica nada.
+a_ts=""; a_res=""; a_dur=""; a_paq=""
+{ read -r a_ts a_res a_dur a_paq < "$ACTUALIZAR_ESTADO/ultimo-intento"; } 2>/dev/null
+if [[ "$a_ts" =~ ^[0-9]+$ && "$a_res" =~ ^[01]$ && "$a_dur" =~ ^[0-9]+$ && "$a_paq" =~ ^[0-9]+$ ]]; then
+    echo "# HELP yggdrasil_actualizacion_ultimo_intento_timestamp_seconds Inicio de la ultima actualizacion semanal, saliera bien o mal."
+    echo "# TYPE yggdrasil_actualizacion_ultimo_intento_timestamp_seconds gauge"
+    echo "yggdrasil_actualizacion_ultimo_intento_timestamp_seconds $a_ts"
+    echo "# HELP yggdrasil_actualizacion_resultado 1 si la ultima actualizacion semanal salio bien, 0 si fallo o aborto."
+    echo "# TYPE yggdrasil_actualizacion_resultado gauge"
+    echo "yggdrasil_actualizacion_resultado $a_res"
+    echo "# HELP yggdrasil_actualizacion_duracion_seconds Duracion de la ultima actualizacion semanal."
+    echo "# TYPE yggdrasil_actualizacion_duracion_seconds gauge"
+    echo "yggdrasil_actualizacion_duracion_seconds $a_dur"
+    echo "# HELP yggdrasil_actualizacion_paquetes Paquetes que instalo o iba a instalar la ultima actualizacion semanal."
+    echo "# TYPE yggdrasil_actualizacion_paquetes gauge"
+    echo "yggdrasil_actualizacion_paquetes $a_paq"
+fi
+a_exito=$(cat "$ACTUALIZAR_ESTADO/ultimo-exito" 2>/dev/null)
+if [[ "$a_exito" =~ ^[0-9]+$ ]]; then
+    echo "# HELP yggdrasil_actualizacion_ultimo_exito_timestamp_seconds Fin de la ultima actualizacion semanal correcta."
+    echo "# TYPE yggdrasil_actualizacion_ultimo_exito_timestamp_seconds gauge"
+    echo "yggdrasil_actualizacion_ultimo_exito_timestamp_seconds $a_exito"
+fi
 } > "$tmp"
 
 chmod 0644 "$tmp"

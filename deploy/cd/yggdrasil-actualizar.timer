@@ -1,0 +1,15 @@
+[Unit]
+Description=Yggdrasil: actualizacion semanal de paquetes
+
+[Timer]
+# Hora de la CASA (el host va en UTC). Esta es la de midgard: domingo 04:15. nidavellir la adelanta a las
+# 03:30 con yggdrasil-actualizar-nidavellir.conf, porque necesita internet, y por tanto a midgard, para
+# actualizarse. Lejos del respaldo (22:30) y del apt automatico (~02:15, con hasta 1 h de retraso).
+OnCalendar=Sun *-*-* 04:15 America/Caracas
+RandomizedDelaySec=5min
+# Sin Persistent: tras un apagon no se actualiza a cualquier hora. Una semana perdida la recoge la
+# siguiente, y ActualizacionAtrasada avisa si se pierden dos.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

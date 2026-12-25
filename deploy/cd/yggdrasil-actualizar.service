@@ -1,0 +1,20 @@
+[Unit]
+Description=Yggdrasil: actualizacion semanal de paquetes del host (sin reinicio)
+Documentation=https://github.com/higerotech/yggdrasil/blob/main/deploy/cd/README.md
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# El host esperado y, en midgard, el guardian de las WAN (ACT_HOST, ACT_GUARDIAN). Ver
+# yggdrasil-actualizar.ejemplo. Sin el fichero no se comprueba ni el host ni la ruta.
+EnvironmentFile=-/etc/default/yggdrasil-actualizar
+ExecStart=/usr/local/sbin/yggdrasil-actualizar.sh
+# Sin endurecimiento (ProtectSystem, PrivateTmp): apt escribe en todo el sistema. Holgado: espera hasta
+# 30 min al apt automatico y una subida de nucleo con DKMS tarda. Matarlo a mitad dejaria dpkg a medias.
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+StateDirectory=yggdrasil-actualizar
+StateDirectoryMode=0755

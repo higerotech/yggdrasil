@@ -9,6 +9,34 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.38] - 2026-12-25
+
+**Los hosts se actualizan solos cada semana.** midgard y nidavellir instalan sus paquetes los domingos de
+madrugada, sin reiniciar: si hace falta un reinicio, llega un aviso. Ya está instalado en los dos desde el
+2026-12-25, y esta versión lleva a Mimir sus alertas, `ActualizacionFallida` y `ActualizacionAtrasada`.
+
+### Añadido
+
+- **Actualización semanal de paquetes en midgard y nidavellir, sin reinicio** (`deploy/cd/yggdrasil-actualizar.sh`,
+  HIG-267).
+  - **Cuándo:** los domingos de madrugada, hora de la casa. nidavellir a las 03:30 y midgard a las 04:15, porque
+    nidavellir necesita internet, y por tanto a midgard, para actualizarse.
+  - **Qué hace:** `dist-upgrade` no interactivo. Antes comprueba el host, el respaldo, un despliegue a medias, la
+    ruta en midgard y el apt automático. Si la simulación quitaría algún paquete, no instala nada.
+  - **nftables:** un `policy-rc.d` temporal impide que el postinst de nftables haga `try-restart`, que en midgard
+    vaciaría el ruleset con las reglas de Docker y de `yggdrasil_pia` (lección de la actualización manual del
+    2026-12-24). Al terminar se comparan las tablas. needrestart solo lista.
+  - **Limpieza:** `autoremove` solo si se lleva núcleos viejos, más imágenes de Docker sin uso y caché de
+    compilación de más de 7 días.
+  - **No reinicia nunca:** si queda `/run/reboot-required` o servicios con librerías viejas, avisa por ntfy y el
+    reinicio lo decide el operador. Si falla, el aviso lleva el motivo.
+  - **Vigilancia:** Thor publica `yggdrasil_actualizacion_*`, y avisan `ActualizacionFallida` y
+    `ActualizacionAtrasada` (más de 15 días sin una buena).
+  - **Pruebas:** `prueba-actualizar.sh` simula apt, docker, nft, systemctl, needrestart y curl. El modo `--seco` se
+    ensayó contra apt real en los dos hosts el 2026-12-25.
+  - **Instalado el 2026-12-25 en los dos hosts**, con el Thor nuevo. La primera pasada es el domingo 2026-12-27:
+    07:30 UTC en nidavellir y 08:15 UTC en midgard.
+
 ## [0.5.37] - 2026-12-24
 
 **Una clave nueva en Hive avisa.** Cuando un cliente de Hive añade una clave de firma, salta `HiveClaveAnadida`
@@ -1765,7 +1793,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.38...HEAD
+[0.5.38]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...v0.5.38
 [0.5.37]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...v0.5.37
 [0.5.36]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...v0.5.36
 [0.5.35]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...v0.5.35
