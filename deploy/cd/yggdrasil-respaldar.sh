@@ -73,7 +73,8 @@ echo "respaldo: Mimir, Odin y Gjallarhorn congelados $(( $(date +%s) - t0 )) s"
 tar -C "$APP_DIR" --numeric-owner -cpf "$tmp/r/despliegue.tar" deploy
 cp -p /var/lib/cd-receiver/yggdrasil.json "$tmp/r/"
 tar -C / --numeric-owner -cpf "$tmp/r/host/host.tar" --ignore-failed-read \
-    etc/nftables.conf etc/sysctl.d/90-yggdrasil.conf etc/netplan etc/cd-receiver/apps.yml \
+    etc/nftables.conf etc/systemd/system/nftables.service.d \
+    etc/sysctl.d/90-yggdrasil.conf etc/netplan etc/cd-receiver/apps.yml \
     etc/systemd/system/yggdrasil-arranque.service \
     etc/systemd/system/yggdrasil-respaldo.service etc/systemd/system/yggdrasil-respaldo.timer \
     etc/systemd/system/wan-balancer.service \

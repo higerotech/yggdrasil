@@ -9,6 +9,23 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Corregido
+
+- **Una actualización de nftables ya no vacía el firewall de midgard** (`deploy/host/nftables-sin-flush.conf`,
+  HIG-268).
+  - **El riesgo:** el `nftables.service` de Ubuntu se para con `nft flush ruleset`, y el postinst del paquete hace
+    `try-restart`. Cualquier actualización de nftables borraba las tablas de Docker (NAT y forward de los
+    contenedores) y la de PIA hasta reiniciarlos. Pasaba con el apt automático diario, que en midgard no solo
+    instala parches de seguridad, con un `apt upgrade` manual o con un `systemctl restart nftables`. Solo la
+    actualización semanal (HIG-267) estaba protegida.
+  - **El arreglo:** un drop-in que deja `ExecStop=` vacío; lo instala `install-host.sh`. `/etc/nftables.conf` ya
+    borra y recrea solo sus tablas, así que reiniciar el servicio pasa a ser una recarga que no toca lo de los
+    demás, y `systemctl stop nftables` deja de abrir el firewall.
+  - **La prueba:** `prueba-nftables-sin-flush.sh` usa systemd y nft reales en el CI, en un espacio de red propio.
+    Demuestra que sin el drop-in `try-restart` se lleva una tabla ajena, y que con él la respetan `try-restart`,
+    `reload` y `stop`, y la del router no se duplica.
+  - **El respaldo nocturno** guarda también `/etc/systemd/system/nftables.service.d` en `host.tar`.
+
 ## [0.5.38] - 2026-12-25
 
 **Los hosts se actualizan solos cada semana.** midgard y nidavellir instalan sus paquetes los domingos de
