@@ -184,6 +184,35 @@ El firewall vive en `/etc/nftables.conf` (proyecto de routing, con copia de trab
 Comprobación: `nft list chain inet router mss_reenvio` (los contadores suben) y un SYN capturado
 en wan2 con `mss 1440`. Si el ISP2 cambia, volver a medir con `ping -M do -s <n> -I <ip de wan2>`.
 
+## nftables se para sin `flush ruleset` (HIG-268)
+
+El `nftables.service` de Ubuntu se para con `nft flush ruleset`, y eso vacía **todas** las tablas:
+
+- las del router;
+- las de Docker, con el NAT y el forward de los contenedores;
+- `yggdrasil_pia`, la del túnel PIA.
+
+El postinst del paquete nftables hace `try-restart` del servicio. Por eso cualquier actualización de nftables
+(un `apt upgrade` manual o el apt automático diario, que en midgard no solo instala parches de seguridad)
+dejaba a midgard sin las reglas de Docker y de PIA hasta reiniciarlos. Un `systemctl restart nftables` hecho a
+mano tenía el mismo efecto.
+
+`/etc/nftables.conf` ya es idempotente: borra y recrea solo sus tablas (`inet router`, `ip routernat`).
+`install-host.sh` instala el drop-in `nftables-sin-flush.conf` en
+`/etc/systemd/system/nftables.service.d/sin-flush.conf`, que deja `ExecStop=` vacío. Con él:
+
+- `restart` y `try-restart` son una recarga de `/etc/nftables.conf` que no toca lo de los demás;
+- `systemctl stop nftables` deja de abrir el firewall.
+
+La actualización semanal (`deploy/cd/yggdrasil-actualizar.sh`) mantiene además su `policy-rc.d` temporal,
+como defensa en profundidad.
+
+Comprobación: `systemctl show -p ExecStop --value nftables` no imprime nada. La prueba
+`tests/prueba-nftables-sin-flush.sh` lo demuestra con systemd y nft reales, en un espacio de red propio:
+
+- sin el drop-in, `try-restart` se lleva una tabla ajena;
+- con él, `try-restart`, `reload` y `stop` la respetan.
+
 ## Relación con la alerta `HogarSinRuta`
 
 Son complementarios y el orden importa. El guardián corre cada minuto y remedia en ~20 s;

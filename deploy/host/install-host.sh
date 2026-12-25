@@ -72,6 +72,13 @@ else
 fi
 
 echo
+echo "== nftables: sin flush ruleset al pararse (HIG-268) =="
+# Nunca reinicia nftables: solo cambia como se para. daemon-reload no toca el ruleset cargado.
+ejecutar install -d -m 0755 "$DESTINO_UNIDADES/nftables.service.d"
+copiar_si_cambia "$ORIGEN/nftables-sin-flush.conf" "$DESTINO_UNIDADES/nftables.service.d/sin-flush.conf" 0644 \
+    && ejecutar systemctl daemon-reload || true
+
+echo
 echo "== Tunel PIA (pia-tunel, ADR-0009) =="
 cambio_pia=0
 ejecutar install -d -m 0755 /usr/local/share/yggdrasil
@@ -99,6 +106,11 @@ if [[ $DRY_RUN == 1 ]]; then
 else
     systemctl is-active wan-balancer >/dev/null && echo "  wan-balancer: activo" || echo "  wan-balancer: NO ACTIVO"
     systemctl is-active wan-watchdog.timer >/dev/null && echo "  wan-watchdog.timer: activo" || echo "  wan-watchdog.timer: NO ACTIVO"
+    if [[ -z "$(systemctl show -p ExecStop --value nftables.service)" ]]; then
+        echo "  nftables: se para sin flush ruleset"
+    else
+        echo "  nftables: SIGUE PARANDOSE CON FLUSH RULESET"
+    fi
     if [[ -f /etc/yggdrasil-pia.env ]]; then
         systemctl is-active pia-tunel >/dev/null && echo "  pia-tunel: activo" || echo "  pia-tunel: NO ACTIVO"
     fi
