@@ -11,7 +11,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [0.5.40] - 2026-12-25
 
-**nodepi, una Raspberry Pi 3B, entra en la vigilancia.** Mimir lee su Thor, que mide la temperatura, la subtensión y
+**Vanaheim, una Raspberry Pi 3B (hostname `nodepi`), entra en la vigilancia.** Mimir lee su Thor con `host: vanaheim`, que mide la temperatura, la subtensión y
 si la frecuencia va limitada; avisan `HostSubtension` y `CpuCaliente`. El Pi está preparado e instalado desde el
 2026-12-25 18:40 UTC: sin escritorio, solo por cable con reserva DHCP en la .171, y con la actualización semanal
 de los domingos a las 03:50.
@@ -31,7 +31,8 @@ de los domingos a las 03:50.
     - `HostSubtension`: caídas de tensión durante 10 min;
     - `CpuCaliente`: más de 80 °C durante 15 min. En 30 días midgard llegó como mucho a 76 °C y nidavellir a
       61 °C.
-  - **Mimir** recoge su Thor en el job `thor` con `host: nodepi`.
+  - **Mimir** recoge su Thor en el job `thor` con `host: vanaheim`: la etiqueta lleva el nombre del mundo, como
+    `host: nidavellir`, y no el hostname.
   - **La actualización semanal** tiene su propio ajuste de hora en el Pi: domingos a las 03:50, entre nidavellir y
     midgard.
     Su autoremove reconoce también los núcleos de Raspberry Pi OS (`linux-image-6.6.20+rpt-rpi-v8`); antes los

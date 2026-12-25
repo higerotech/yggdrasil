@@ -4,7 +4,7 @@
 * **Fecha:** 2026-09-01
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 00-project
-* **Versión:** 0.6.0
+* **Versión:** 0.7.0
 * **Tema:** Mitología nórdica (sucesor espiritual de Centinela)
 
 ## Regla
@@ -15,6 +15,7 @@ Cada servicio recibe un nombre del universo nórdico cuya función mitológica r
 |---|---|
 | **Yggdrasil** | La plataforma completa (el árbol que conecta todos los mundos) |
 | **Midgard** | Tier edge: el appliance en la pared (captura y datos crudos) |
+| **Vanaheim** | El centro de control y captura del mundo físico: la Raspberry Pi 3B (`nodepi`, alias DNS `vanaheim.casa.lan`), junto a midgard y en el UPS. El mundo de los Vanir, dioses de la naturaleza, el clima y la cosecha, del que viene Freyja → agua, clima, puertas, consumo y radio; repo `higerotech/vanaheim` (2026-12-25) |
 | **Nidavellir** | El taller: segundo servidor de la LAN (`hgtech002`, 192.168.10.2, alias DNS `nidavellir.casa.lan`). El reino de los enanos herreros que forjaron Mjölnir y Gungnir → compilación, contenedores y cómputo con GPU (2026-10-25) |
 | **Asgard** | Tier nube (futuro): dashboards y notificaciones escalables |
 | **Bifrost** | El puente edge ↔ nube (hoy WireGuard). Ojo: «Bifröst» nombra también el bus de eventos de `/srv/infra/bifrost` (abajo) |
@@ -32,6 +33,8 @@ Cada servicio recibe un nombre del universo nórdico cuya función mitológica r
 | **Ratatosk** | Mosquitto (MQTT) | La ardilla mensajera que recorre Yggdrasil → bus de eventos |
 | **Thor** | Métricas del host (recolector + httpd de busybox) | La fuerza de la máquina → salud del disco, espacio del NAS, qué WAN lleva el balanceador en la ruta (2026-10-16), estado de los servicios y último respaldo |
 | **Hlidskjalf** | Tablero de pared (página servida por Nornas + app Android kiosco en una tablet) | Hliðskjálf, el trono desde el que Odín ve todos los mundos → el Observability Wallboard de YGGDRASIL: qué está mal en los nodos, sus servicios y sus datos, de un vistazo (ADR-0007, 2026-10-16; 2.0.0, 2026-12-06) |
+| **Vör** | Terminal tipo Glances en Vanaheim (Rust y ratatui), repo `higerotech/vanaheim` | La diosa a la que nada se le puede ocultar → el estado de la casa en una pantalla de terminal, con acciones protegidas por PIN. Segunda interfaz, junto a Hlidskjalf; usa su mismo resumen (2026-12-25) |
+| **Urd** | Monitor del tanque de agua (Arduino Mega y servicio en Rust, en Vanaheim) | Urðarbrunnr, el pozo bajo la raíz de Yggdrasil del que las Nornas sacan agua → nivel, consumo y llegadas de agua del tanque. Nació en `higerotech/urd` (2026-10-18) y se fusionó en `higerotech/vanaheim` (2026-12-25) |
 | **Fáfnir** | Catálogo del almacenamiento (script de Python + SQLite, en midgard y nidavellir) | El dragón que guarda el tesoro y sabe cada pieza que hay en él → inventaría el NAS y los discos, cuenta las copias de cada colección y avisa de lo que solo vive en un disco que falla (ADR-0010, 2026-10-25) |
 | **Baldr** | Protocolo tras el arranque (script + unidad de systemd, en midgard y nidavellir) | El dios que vuelve del reino de los muertos → tras un apagón espera al NAS, reintenta lo que no volvió, relanza los jobs perdidos y da el parte (ADR-0011, 2026-10-28) |
 | **Saga** | Grafana Tempo (trazas) | La diosa de la historia, que cada día bebe con Odín en Sökkvabekkr → guarda la historia de cada mensaje y se consulta desde Odín (ADR-0008, 2026-10-19) |
@@ -122,3 +125,8 @@ Nota feliz: el ecosistema Grafana ya usa nombres nórdicos (Loki, Mimir), así q
 > **Revisión 2026-12-06 (0.6.0).** Nueva sección «Identidad visual (Hlidskjalf V2)»: YGGDRASIL, HLIDSKJALF y los
 > nodos en la interfaz, con la tabla de lo que cambia y de lo que no cambia nunca por la identidad visual
 > (ADR-0007 2.0.0, HIG-225).
+
+> **Revisión 2026-12-25 (0.7.0).** Nuevo mundo **Vanaheim** para la Raspberry Pi 3B (`nodepi`), y entran **Vör**, su
+> terminal, y **Urd**, que se registra al fusionarse en el repo de Vanaheim (decisiones de Jeremi; alternativas
+> descartadas: Alfheim y Jotunheim para el nodo, y Valaskjálf y Veðrfölnir para la terminal). Freyja sigue reservada.
+> En Mimir el nodo lleva `host: vanaheim`: la etiqueta es el nombre del mundo, no el hostname.

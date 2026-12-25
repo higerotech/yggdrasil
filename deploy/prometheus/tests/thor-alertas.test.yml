@@ -377,11 +377,11 @@ tests:
               descripcion: >-
                 Revisar `systemctl list-timers yggdrasil-actualizar.timer` y `journalctl -u yggdrasil-actualizar`.
 
-  - name: subtensión sostenida en nodepi (HIG-269)
+  - name: subtensión sostenida en vanaheim (HIG-269)
     interval: 1m
     input_series:
       # una caída suelta que dura menos que el `for`, y después caídas sostenidas
-      - series: 'yggdrasil_subtension_eventos_15m{host="nodepi", job="thor", instance="192.0.2.171:9471"}'
+      - series: 'yggdrasil_subtension_eventos_15m{host="vanaheim", job="thor", instance="192.0.2.171:9471"}'
         values: '0x4 1x5 0x10 3x20'
     alert_rule_test:
       - eval_time: 9m
@@ -390,10 +390,10 @@ tests:
       - eval_time: 32m
         alertname: HostSubtension
         exp_alerts:
-          - exp_labels: {severity: warning, servicio: thor, host: nodepi, job: thor, instance: "192.0.2.171:9471"}
+          - exp_labels: {severity: warning, servicio: thor, host: vanaheim, job: thor, instance: "192.0.2.171:9471"}
             exp_annotations:
-              titulo: "Subtensión en nodepi"
-              resumen: "La placa de nodepi registra caídas de tensión: la fuente no da lo suficiente"
+              titulo: "Subtensión en vanaheim"
+              resumen: "La placa de vanaheim registra caídas de tensión: la fuente no da lo suficiente"
               descripcion: >-
                 3 caídas en los últimos 15 min. Un Raspberry Pi 3B necesita 5,1 V y 2,5 A con un cable corto
                 y grueso. Con subtensión baja la frecuencia y la tarjeta SD se puede corromper.
@@ -401,10 +401,10 @@ tests:
   - name: procesador caliente
     interval: 1m
     input_series:
-      # midgard en su máximo de 30 días (76 °C) no avisa; nodepi a 82 °C sostenidos sí
+      # midgard en su máximo de 30 días (76 °C) no avisa; vanaheim a 82 °C sostenidos sí
       - series: 'yggdrasil_cpu_temperatura_celsius{job="thor", instance="thor:9471"}'
         values: '76x30'
-      - series: 'yggdrasil_cpu_temperatura_celsius{host="nodepi", job="thor", instance="192.0.2.171:9471"}'
+      - series: 'yggdrasil_cpu_temperatura_celsius{host="vanaheim", job="thor", instance="192.0.2.171:9471"}'
         values: '82x30'
     alert_rule_test:
       - eval_time: 10m
@@ -413,10 +413,10 @@ tests:
       - eval_time: 20m
         alertname: CpuCaliente
         exp_alerts:
-          - exp_labels: {severity: warning, servicio: thor, host: nodepi, job: thor, instance: "192.0.2.171:9471"}
+          - exp_labels: {severity: warning, servicio: thor, host: vanaheim, job: thor, instance: "192.0.2.171:9471"}
             exp_annotations:
-              titulo: "Procesador caliente en nodepi"
-              resumen: "El procesador de nodepi lleva 15 min por encima de 80 °C"
+              titulo: "Procesador caliente en vanaheim"
+              resumen: "El procesador de vanaheim lleva 15 min por encima de 80 °C"
               descripcion: >-
                 Está a 82 °C. Revisar la ventilación, el polvo y qué proceso lo está cargando.
 
