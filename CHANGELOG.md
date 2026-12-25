@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.38] - 2026-12-25
+
+**Los hosts se actualizan solos cada semana.** midgard y nidavellir instalan sus paquetes los domingos de
+madrugada, sin reiniciar: si hace falta un reinicio, llega un aviso. Ya está instalado en los dos desde el
+2026-12-25, y esta versión lleva a Mimir sus alertas, `ActualizacionFallida` y `ActualizacionAtrasada`.
+
 ### Añadido
 
 - **Actualización semanal de paquetes en midgard y nidavellir, sin reinicio** (`deploy/cd/yggdrasil-actualizar.sh`,
@@ -28,6 +34,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
     `ActualizacionAtrasada` (más de 15 días sin una buena).
   - **Pruebas:** `prueba-actualizar.sh` simula apt, docker, nft, systemctl, needrestart y curl. El modo `--seco` se
     ensayó contra apt real en los dos hosts el 2026-12-25.
+  - **Instalado el 2026-12-25 en los dos hosts**, con el Thor nuevo. La primera pasada es el domingo 2026-12-27:
+    07:30 UTC en nidavellir y 08:15 UTC en midgard.
 
 ## [0.5.37] - 2026-12-24
 
@@ -1785,7 +1793,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.38...HEAD
+[0.5.38]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...v0.5.38
 [0.5.37]: https://github.com/higerotech/yggdrasil/compare/v0.5.36...v0.5.37
 [0.5.36]: https://github.com/higerotech/yggdrasil/compare/v0.5.35...v0.5.36
 [0.5.35]: https://github.com/higerotech/yggdrasil/compare/v0.5.34...v0.5.35
