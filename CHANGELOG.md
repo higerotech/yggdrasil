@@ -9,6 +9,15 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Cambiado
+
+- **El balanceador saca a wan2 con 5 ping perdidos de 48, no con 3 (HIG-323).** Del 24 al 26 de diciembre wan2 salió de
+  la ruta 151 veces (308 min) por 3-4 perdidos con TCP sano; la pérdida estaba en la red de NetUno, no en el módem, y la
+  casa no la notaba. Con las sondas ICMP de Heimdall de esos días, la ventana de wan2 no pasó de 4 perdidos: con 5 no
+  habría salido ninguna vez. wan1 se queda en 3, su calibración de octubre. `PERDIDA_SALIDA` pasa a
+  `PERDIDA_SALIDA_WAN1` y `PERDIDA_SALIDA_WAN2`, y `prueba-perdida.sh` pasa de 42 a 50 comprobaciones. Es código de host:
+  se instala a mano en midgard con un reinicio de `wan-balancer`.
+
 ## [0.5.40] - 2026-12-25
 
 **Vanaheim, una Raspberry Pi 3B (hostname `nodepi`), entra en la vigilancia.** Mimir lee su Thor con `host: vanaheim`, que mide la temperatura, la subtensión y

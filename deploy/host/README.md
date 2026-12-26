@@ -144,13 +144,20 @@ Desde entonces, en cada chequeo (cada 5 s) `wan-balancer`:
 
 | Decisión | Antes | Ahora |
 |---|---|---|
-| Sacar la WAN | 3 chequeos TCP seguidos sin mayoría (15 s) | 2 chequeos TCP seguidos sin mayoría (10 s) **o** ≥ 3 ping perdidos de 48 en la ventana (~6 %) |
+| Sacar la WAN | 3 chequeos TCP seguidos sin mayoría (15 s) | 2 chequeos TCP seguidos sin mayoría (10 s) **o** demasiados ping perdidos en la ventana: wan1 ≥ 3 de 48 (~6 %), wan2 ≥ 5 de 48 (~10 %, desde HIG-323) |
 | Devolverla | 3 chequeos TCP con mayoría (15 s) | 6 chequeos TCP con mayoría (30 s) **y** ≤ 1 perdido con la ventana llena |
 | Las dos fuera | se conservaba la última ruta | la menos mala: la que responde por TCP; si responden las dos, la que pierde menos (solo se cambia si la otra pierde 2 ping menos); en un corte de las dos, la actual |
 
 Umbrales calibrados con 7 días de sondas ICMP de Heimdall, que van al mismo ritmo de 5 s. wan1
 sana tiene ≤ 1 perdido en el 99,77 % de las ventanas y ≥ 3 en el 0,18 %, cortes reales incluidos.
 wan2 el 21 de octubre tenía una mediana de 8 perdidos y un mínimo de 2.
+
+**Umbral propio de wan2 (HIG-323, 2026-12-26).** Del 24 al 26 de diciembre wan2 salió de la ruta 151
+veces (308 min) por 3 o 4 perdidos de 48 con TCP sano. El módem no perdía nada: la pérdida estaba en
+la red de NetUno, y la casa no lo notaba. Con las mismas sondas de Heimdall, la ventana de wan2 no
+pasó de 4 perdidos en esos días: con 5 no habría salido ninguna vez. Una degradación como la de
+octubre (mediana 8, p10 5) la sigue sacando, unos 25 s más tarde que con 3. wan1 se queda en 3: sus
+ventanas de 5 o más son cortes reales.
 
 El journal dice por qué entra o sale cada WAN
 (`wan2: fuera (TCP 9 ok/0 fallos seguidos, perdidos 4/48 ping en la ventana)`), y cuándo la ruta va
