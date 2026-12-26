@@ -114,12 +114,27 @@ directo_redes() {
     printf '%s' "$lista"
 }
 
-# directo: las excepciones como "macs|puertos|redes", para la tabla y para saber si cambiaron. Vacia sin MAC.
+# directo_wan: los destinos de PIA_DIRECTO_WAN validos (red:puerto:wan1|wan2), que salen directo y siempre por
+# esa WAN. La replica del tunel de Hive reparte asi las dos regiones de Cloudflare entre las dos WAN (HIG-326).
+directo_wan() {
+    local d lista=""
+    for d in $(leer_clave "$CONF" PIA_DIRECTO_WAN | tr ',' ' '); do
+        if [[ "$d" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}:[0-9]{1,5}:wan[12]$ ]]; then
+            lista+="${lista:+ }$d"
+        else
+            log "PIA_DIRECTO_WAN: '$d' no es red:puerto:wan1|wan2, se ignora"
+        fi
+    done
+    printf '%s' "$lista"
+}
+
+# directo: las excepciones como "macs|puertos|redes|destinos con WAN", para la tabla y para saber si cambiaron.
+# Vacia sin MAC.
 directo() {
     local dm
     dm=$(directo_macs)
     [[ -n "$dm" ]] || return 0
-    printf '%s|%s|%s' "$dm" "$(directo_puertos)" "$(directo_redes)"
+    printf '%s|%s|%s|%s' "$dm" "$(directo_puertos)" "$(directo_redes)" "$(directo_wan)"
 }
 
 pedir_token() {  # deja el token en `token`; 0 si lo consiguio
@@ -259,8 +274,8 @@ destino_dns() {  # adonde va el DNS de los equipos: el reenviador si vive, si no
 # directo, por la ruta por defecto. Las redes van en un set con auto-merge: una red que se solapa con otra
 # no hace que nft rechace la tabla, lo que dejaria al equipo entero fuera del tunel.
 reglas_nft() {
-    local dm="" dp="" dr=""
-    IFS='|' read -r dm dp dr <<< "${3:-}"
+    local dm="" dp="" dr="" dw="" d red puerto wan
+    IFS='|' read -r dm dp dr dw <<< "${3:-}"
     cat <<EOF
 table inet $TABLA_NFT
 delete table inet $TABLA_NFT
@@ -278,6 +293,15 @@ EOF
         printf '        elements = { %s }\n    }\n' "$dr"
     fi
     printf '    chain marcar {\n        type filter hook prerouting priority mangle + 1; policy accept;\n'
+    # Con WAN fija: la marca 1 o 2 lleva a la tabla de esa WAN (reglas 95 de wan-balancer), no al tunel. Van
+    # primero, para que un puerto o una red directos no se las lleven por la ruta por defecto. Solo TCP.
+    if [[ -n "$dm" ]]; then
+        for d in $dw; do
+            IFS=: read -r red puerto wan <<< "$d"
+            printf '        iifname "%s" ether saddr @directos ip daddr %s tcp dport %s meta mark set 0x%s accept\n' \
+                "$LAN_IF" "$red" "$puerto" "${wan#wan}"
+        done
+    fi
     if [[ -n "$dm" && -n "$dp" ]]; then
         printf '        iifname "%s" ether saddr @directos meta nfproto ipv4 tcp dport { %s } accept\n' "$LAN_IF" "$dp"
     fi
