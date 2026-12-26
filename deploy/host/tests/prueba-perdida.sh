@@ -75,12 +75,16 @@ for d in "${PERDIDA_ICMP[@]}"; do for i in $(seq 5); do registrar_ping wanX "$d"
 for i in $(seq 5); do registrar_ping wanX 8.8.8.8 1; done
 registrar_ping wanX 1.1.1.1 1
 es "perdidos: descarta el peor objetivo" "$(perdidos wanX)" 1
-es "estado_wan: 2 fallos TCP seguidos -> fuera" "$(estado_wan 1 2 0 0 1)" 0
-es "estado_wan: 1 fallo TCP -> sigue dentro" "$(estado_wan 1 1 0 0 1)" 1
-es "estado_wan: 3 perdidos -> fuera" "$(estado_wan 1 0 9 3 1)" 0
-es "estado_wan: TCP bien pero 2 perdidos -> sigue fuera" "$(estado_wan 0 0 9 2 1)" 0
-es "estado_wan: ventana sin llenar -> sigue fuera" "$(estado_wan 0 0 9 0 0)" 0
-es "estado_wan: 6 TCP bien y ventana limpia -> dentro" "$(estado_wan 0 0 6 1 1)" 1
+es "estado_wan: 2 fallos TCP seguidos -> fuera" "$(estado_wan 1 2 0 0 1 3)" 0
+es "estado_wan: 1 fallo TCP -> sigue dentro" "$(estado_wan 1 1 0 0 1 3)" 1
+es "estado_wan: 3 perdidos con umbral 3 -> fuera" "$(estado_wan 1 0 9 3 1 3)" 0
+es "estado_wan: 4 perdidos con umbral 5 -> sigue dentro" "$(estado_wan 1 0 9 4 1 5)" 1
+es "estado_wan: 5 perdidos con umbral 5 -> fuera" "$(estado_wan 1 0 9 5 1 5)" 0
+es "umbral de wan1: 3 perdidos (calibrado en octubre)" "$PERDIDA_SALIDA_WAN1" 3
+es "umbral de wan2: 5 perdidos (HIG-323)" "$PERDIDA_SALIDA_WAN2" 5
+es "estado_wan: TCP bien pero 2 perdidos -> sigue fuera" "$(estado_wan 0 0 9 2 1 3)" 0
+es "estado_wan: ventana sin llenar -> sigue fuera" "$(estado_wan 0 0 9 0 0 3)" 0
+es "estado_wan: 6 TCP bien y ventana limpia -> dentro" "$(estado_wan 0 0 6 1 1 3)" 1
 es "menos_mala: solo una con TCP -> esa" "$(menos_mala 1 0 9 0 1)" 2
 es "menos_mala: ninguna con TCP -> la actual" "$(menos_mala 2 0 0 0 0)" 2
 es "menos_mala: la otra pierde 1 menos -> no cambia" "$(menos_mala 1 3 2 1 1)" 1
@@ -103,6 +107,18 @@ rondas 12 1 1 000 000
 es "12 vueltas limpias: aun fuera (la ventana conserva la perdida)" "$last_state" 10
 rondas 13 1 1 000 000
 es "ventana limpia: wan2 vuelve" "$last_state" 11
+
+# --- Caso del 2026-12-24 al 26 (HIG-323): wan2 pierde 3-4 de 48 con TCP sano -------------------
+reiniciar
+ronda 1 1 000 111; ronda 1 1 000 111
+es "4 perdidos de 48 en wan2: sigue en la ruta" "$last_state" 11
+rondas 30 1 1 000 000
+es "y la ventana se limpia sin sacarla" "$last_state" 11
+ronda 1 1 000 111; ronda 1 1 000 111; ronda 1 1 000 111
+es "6 perdidos de 48 en wan2: fuera" "$last_state" 10
+reiniciar
+ronda 1 1 111 000; ronda 1 1 111 000
+es "4 perdidos de 48 en wan1: fuera (wan1 sigue con umbral 3)" "$last_state" 01
 
 # --- Lo que NO debe sacar una WAN -----------------------------------------------------------
 reiniciar

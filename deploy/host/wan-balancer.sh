@@ -3,7 +3,7 @@
 # Balanceo dual-WAN con failover automático.
 # - Mantiene tablas de policy routing (respuestas salen por donde entraron)
 # - Mantiene la ruta default multipath según salud de cada WAN
-# - Hysteresis: FAIL_N fallos TCP seguidos o PERDIDA_SALIDA ping perdidos en la ventana = fuera;
+# - Hysteresis: FAIL_N fallos TCP seguidos o PERDIDA_SALIDA_WANx ping perdidos en la ventana = fuera;
 #   OK_N éxitos TCP seguidos y la ventana limpia = retorno
 # - Con las dos WAN fuera, la ruta va por la menos mala (menos_mala)
 
@@ -63,10 +63,18 @@ OK_N=6                   # chequeos TCP seguidos con mayoría para devolverla (3
 # ritmo que este bucle), ventanas de 24 chequeos y 48 ping de los dos mejores objetivos:
 #   wan1 (sana):      ≤ 1 perdido en el 99,77 % de las ventanas; ≥ 3 en el 0,18 %, cortes reales incluidos
 #   wan2 (21-oct):    mediana 8 perdidos, p10 5, mínimo 2 en las últimas 6 h
+#
+# Umbral propio por WAN (HIG-323, 2026-12-26). Del 24 al 26 de diciembre wan2 salió de la ruta 151
+# veces (308 min) por 3-4 perdidos de 48 con TCP sano; el módem no perdía nada (la pérdida estaba
+# en la red de NetUno) y la casa no lo notaba. Con las mismas sondas de Heimdall, del 23 al 26 de
+# diciembre la ventana de wan2 no pasó nunca de 4 perdidos: con 5 no habría salido ninguna vez, y la
+# degradación de octubre (mediana 8, p10 5) la sigue sacando. wan1 se queda en 3: sus ventanas de
+# 5 o más son cortes reales, y su calibración de octubre sigue valiendo.
 PERDIDA_ICMP=("1.1.1.1" "8.8.8.8" "208.67.222.222")   # los objetivos ICMP de Heimdall
 PERDIDA_TIMEOUT=2        # segundos de espera de cada ping
 VENTANA=24               # chequeos en la ventana de pérdida (2 min a INTERVAL=5)
-PERDIDA_SALIDA=3         # perdidos en la ventana (de 48) para sacar la WAN: ~6 %
+PERDIDA_SALIDA_WAN1=3    # perdidos en la ventana (de 48) para sacar wan1: ~6 %
+PERDIDA_SALIDA_WAN2=5    # perdidos en la ventana (de 48) para sacar wan2: ~10 %
 PERDIDA_RETORNO=1        # como mucho estos perdidos, con la ventana llena, para devolverla
 MARGEN_MENOS_MALA=2      # con las dos fuera, cambiar de WAN solo si la otra pierde 2 ping menos
 
@@ -249,9 +257,10 @@ ventana_llena() {  # ventana_llena <iface>: 0 si todos los objetivos tienen VENT
 }
 
 # estado_wan <up actual> <fallos TCP seguidos> <exitos TCP seguidos> <perdidos> <ventana llena 0|1>
+#            <perdidos para sacarla: PERDIDA_SALIDA_WAN1 o PERDIDA_SALIDA_WAN2>
 # Imprime el estado nuevo: 0 fuera, 1 dentro, o el actual si no hay motivo para cambiar.
 estado_wan() {
-    if (( $2 >= FAIL_N || $4 >= PERDIDA_SALIDA )); then
+    if (( $2 >= FAIL_N || $4 >= $6 )); then
         echo 0
     elif (( $3 >= OK_N && $4 <= PERDIDA_RETORNO && $5 == 1 )); then
         echo 1
@@ -358,8 +367,8 @@ decidir() {
     p1=$(perdidos "$WAN1_IF"); ventana_llena "$WAN1_IF" && l1=1 || l1=0
     p2=$(perdidos "$WAN2_IF"); ventana_llena "$WAN2_IF" && l2=1 || l2=0
 
-    new1=$(estado_wan "$up1" "$fail1" "$ok1" "$p1" "$l1")
-    new2=$(estado_wan "$up2" "$fail2" "$ok2" "$p2" "$l2")
+    new1=$(estado_wan "$up1" "$fail1" "$ok1" "$p1" "$l1" "$PERDIDA_SALIDA_WAN1")
+    new2=$(estado_wan "$up2" "$fail2" "$ok2" "$p2" "$l2" "$PERDIDA_SALIDA_WAN2")
     # Primer arranque: aplica lo que responda al primer chequeo
     [[ $up1 -eq -1 ]] && new1=$(( ok1 > 0 ? 1 : 0 ))
     [[ $up2 -eq -1 ]] && new2=$(( ok2 > 0 ? 1 : 0 ))
