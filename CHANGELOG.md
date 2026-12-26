@@ -9,6 +9,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.41] - 2026-12-26
+
+**midgard queda listo para una segunda réplica del túnel de Hive, y el balanceador deja de sacar a wan2 por pérdidas que
+la casa no nota.** Las dos cosas son código de host: el despliegue continuo no las instala, hay que hacerlo a mano.
+
 ### Añadido
 
 - **`PIA_DIRECTO_WAN`: destinos que salen sin túnel y por una WAN fija (HIG-326, ADR-0009 1.3.0).** Es para la segunda
@@ -1866,7 +1871,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.40...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.41...HEAD
+[0.5.41]: https://github.com/higerotech/yggdrasil/compare/v0.5.40...v0.5.41
 [0.5.40]: https://github.com/higerotech/yggdrasil/compare/v0.5.39...v0.5.40
 [0.5.39]: https://github.com/higerotech/yggdrasil/compare/v0.5.38...v0.5.39
 [0.5.38]: https://github.com/higerotech/yggdrasil/compare/v0.5.37...v0.5.38
