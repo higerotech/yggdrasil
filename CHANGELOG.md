@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Cambiado
+
+- **`ZitadelExternoCaido` manda mirar los dos túneles de Zitadel (HIG-327).** Hive le añade una segunda réplica,
+  `hive-idp-tunel-replica`, que sale por la ruta de `PIA_DIRECTO_WAN` de la 0.5.41. La condición de la alerta no cambia.
+  La lista de Thor de nidavellir en la documentación incluye las dos réplicas, la de Hive y la de Zitadel.
+
 ## [0.5.41] - 2026-12-26
 
 **midgard queda listo para una segunda réplica del túnel de Hive, y el balanceador deja de sacar a wan2 por pérdidas que

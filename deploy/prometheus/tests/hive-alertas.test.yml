@@ -95,7 +95,7 @@ tests:
             exp_annotations:
               titulo: "Zitadel caído desde fuera"
               resumen: "Zitadel (hive-auth.higerotech.com) no responde desde fuera"
-              descripcion: "Las personas no pueden entrar y hive-api no valida sus tokens. En nidavellir: `docker ps --filter name=hive-idp` y `docker logs hive-idp-tunel`. Si nidavellir no responde, salta también ThorSinMetricas."
+              descripcion: "Las personas no pueden entrar y hive-api no valida sus tokens. En nidavellir: `docker ps --filter name=hive-idp` y `docker logs` de los dos túneles, `hive-idp-tunel` y `hive-idp-tunel-replica`. Si nidavellir no responde, salta también ThorSinMetricas."
 
   - name: Zitadel caído con la casa sin ruta no avisa (ya salta HogarSinRuta)
     interval: 15s
