@@ -223,6 +223,17 @@ antes=$(grep -n 'accept$' "$T/nft-tabla" | head -1 | cut -d: -f1)
 marca=$(grep -n 'meta mark set' "$T/nft-tabla" | cut -d: -f1)
 [ -n "$antes" ] && [ "$antes" -lt "$marca" ] && ok "las excepciones van antes de marcar" || mal "las excepciones van antes de marcar"
 hay "el resto del equipo sigue por el tunel" "$T/nft-tabla" 'ether saddr @equipos meta nfproto ipv4 meta mark set 0x10'
+no_hay "sin PIA_DIRECTO_WAN no se fija ninguna WAN" "$T/nft-tabla" "meta mark set 0x1 accept"
+printf 'PIA_DIRECTO_WAN=203.0.113.0/24:7844:wan1,198.51.100.0/24:7844:wan2,203.0.113.0/24:7844:wan3,nada\n' >> "$T/pia.conf"
+: > "$T/log"
+vuelta
+hay "un destino con WAN fija sale por wan1" "$T/nft-tabla" 'ether saddr @directos ip daddr 203.0.113.0/24 tcp dport 7844 meta mark set 0x1 accept'
+hay "y otro por wan2" "$T/nft-tabla" 'ether saddr @directos ip daddr 198.51.100.0/24 tcp dport 7844 meta mark set 0x2 accept'
+hay "una WAN que no existe se ignora y se registra" "$T/log" "'203.0.113.0/24:7844:wan3' no es red:puerto"
+hay "un destino con WAN mal escrito se ignora y se registra" "$T/log" "PIA_DIRECTO_WAN: 'nada'"
+fija=$(grep -n 'meta mark set 0x2 accept' "$T/nft-tabla" | cut -d: -f1)
+redes=$(grep -n 'ip daddr @redes_directas accept' "$T/nft-tabla" | cut -d: -f1)
+[ -n "$fija" ] && [ "$fija" -lt "$redes" ] && ok "la WAN fija va antes que las redes directas" || mal "la WAN fija va antes que las redes directas"
 printf '198.51.100.0/24\n' > "$T/directo.txt"
 vuelta
 no_hay "un cambio en las redes rehace la tabla en la vuelta siguiente" "$T/nft-tabla" "203.0.113.0/25"
@@ -267,11 +278,11 @@ if [ "${NFT_REAL:-0}" = 1 ]; then
         fi
     done
     # Con las excepciones de Hive, y redes que se solapan: auto-merge las fusiona
-    excepciones="aa:bb:cc:dd:ee:01|27015-27017|57.144.0.0/14, 57.144.114.0/24, $(grep -v '^#' "$AQUI/../pia/directo.txt" | paste -sd, - | sed 's/,/, /g')"
+    excepciones="aa:bb:cc:dd:ee:01|27015-27017|57.144.0.0/14, 57.144.114.0/24, $(grep -v '^#' "$AQUI/../pia/directo.txt" | paste -sd, - | sed 's/,/, /g')|198.41.192.0/24:7844:wan1 198.41.200.0/24:7844:wan2"
     if reglas_nft "30:9c:23:e0:fb:a3, aa:bb:cc:dd:ee:01" 192.168.10.1:5354 "$excepciones" | "$NFT_SISTEMA" -c -f -; then
-        ok "nft -c acepta la tabla con las excepciones de Hive (redes de Meta y puertos de Atlas)"
+        ok "nft -c acepta la tabla con las excepciones de Hive (redes de Meta, puertos de Atlas y Cloudflare por WAN)"
     else
-        mal "nft -c acepta la tabla con las excepciones de Hive (redes de Meta y puertos de Atlas)"
+        mal "nft -c acepta la tabla con las excepciones de Hive (redes de Meta, puertos de Atlas y Cloudflare por WAN)"
     fi
 fi
 
