@@ -44,8 +44,8 @@ groups:
           resumen: "Zitadel (hive-auth.higerotech.com) no responde desde fuera"
           descripcion: >-
             Las personas no pueden entrar y hive-api no valida sus tokens. En nidavellir: `docker ps --filter
-            name=hive-idp` y `docker logs hive-idp-tunel`. Si nidavellir no responde, salta también
-            ThorSinMetricas.
+            name=hive-idp` y `docker logs` de los dos túneles, `hive-idp-tunel` y `hive-idp-tunel-replica`. Si
+            nidavellir no responde, salta también ThorSinMetricas.
 
       # El respaldo es diario (03:30 UTC) y Persistent=true lo recupera tras un apagón: 26 h dan dos horas
       # de margen sobre la pasada siguiente.
