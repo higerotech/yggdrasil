@@ -4,7 +4,7 @@
 * **Fecha:** 2026-10-21
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.2.0
+* **Versión:** 1.3.0
 * **ID:** ADR-0009
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A02 (cifrado en tránsito del túnel), A05 (ningún puerto nuevo en midgard), A07 (credenciales de PIA en un fichero de root 600 que escribe Jeremi, nunca en el repo; clave privada y token solo en memoria), A09 (estado del túnel en Heimdall)
@@ -255,6 +255,24 @@ Atlas y Meta.
   - Atlas y Meta ven la IP de la casa en esas conexiones, y PIA deja de ver sus metadatos.
   - El resto del tráfico de nidavellir, como los túneles de Cloudflare o morocota, sigue por PIA.
   - Sin `PIA_DIRECTO_MACS` no cambia nada.
+
+## Enmienda 1.3.0 (2026-12-26): una réplica del túnel de Hive, fuera de PIA y por las dos WAN
+
+La 1.2.0 dejaba los túneles de Cloudflare en PIA. Las cuatro conexiones del túnel de Hive comparten así un solo
+camino: el 25 y el 26 de diciembre cayeron juntas 89 veces. El 25, wan1 tuvo 133 atascos de transmisión, y en las 202 muestras
+malas revisadas de esos días wan2 respondía (HIG-326). Decisión de Jeremi: Hive tiene además una segunda réplica del túnel que no pasa por PIA.
+
+- **`PIA_DIRECTO_WAN`** en `/etc/yggdrasil-pia.conf`: destinos `red:puerto:wan1|wan2`, solo TCP, para los equipos de
+  `PIA_DIRECTO_MACS`. Se marcan con `0x1` o `0x2`, que `wan-balancer` ya lleva a la tabla de cada WAN (prioridad 95).
+- **Reparto:** `cloudflared` abre dos conexiones a cada región de Cloudflare. La región 1 (`198.41.192.0/24`) sale por
+  wan1 y la región 2 (`198.41.200.0/24`) por wan2. Si cae una WAN, la réplica conserva dos conexiones.
+- **Solo la réplica:** usa HTTP/2 (TCP 7844). El túnel principal y los de los demás servicios usan QUIC (UDP 7844) y
+  siguen en PIA. Si uno de ellos pasara a HTTP/2, también saldría directo.
+- **Lo que cambia:** Cloudflare ve la IP de la casa en esa réplica, en las dos WAN.
+- **Lo que no cubre:** la caída de las dos WAN, un corte de luz o nidavellir apagado.
+- **Por medir en producción:** HTTP/2 tarda más que QUIC en dar por muerta una conexión, entre 18 y 29 s en la prueba
+  con cortes de 20 y 40 s. Si Cloudflare sigue mandando peticiones a esas conexiones, parte fallará durante ese rato.
+- **Vuelta atrás:** parar la réplica y quitar `PIA_DIRECTO_WAN`. El servicio relee la configuración cada 5 s.
 
 ## Consecuencias
 

@@ -9,6 +9,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **`PIA_DIRECTO_WAN`: destinos que salen sin túnel y por una WAN fija (HIG-326, ADR-0009 1.3.0).** Es para la segunda
+  réplica del túnel de Hive: la región 1 de Cloudflare por wan1 y la 2 por wan2, solo TCP 7844. Los túneles de hoy, que
+  usan QUIC, siguen en PIA. Sin la clave en `/etc/yggdrasil-pia.conf` no cambia nada. Es código de host: se instala a
+  mano en midgard con un reinicio de `pia-tunel`, que corta la VPN unos segundos.
+
 ### Cambiado
 
 - **El balanceador saca a wan2 con 5 ping perdidos de 48, no con 3 (HIG-323).** Del 24 al 26 de diciembre wan2 salió de

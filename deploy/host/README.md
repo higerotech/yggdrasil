@@ -261,6 +261,10 @@ conexiones abiertas se cortan una vez, porque su NAT cambia, y las aplicaciones 
     puertos y las redes de abajo (ADR-0009 1.2.0). Hoy, nidavellir: Hive, hacia Atlas y Meta.
   - `PIA_DIRECTO_PUERTOS` (opcional): los puertos TCP que salen directo, `n` o `n-m`, separados por comas. Para
     Atlas, `27015-27017`.
+  - `PIA_DIRECTO_WAN` (opcional): destinos TCP que salen directo y siempre por una WAN concreta, como
+    `red:puerto:wan1` o `red:puerto:wan2`, separados por comas (ADR-0009 1.3.0). Para la réplica del túnel de Hive,
+    `198.41.192.0/24:7844:wan1,198.41.200.0/24:7844:wan2`. Si esa WAN no responde, ese destino no pasa a la otra:
+    la réplica cuenta con su otra región.
 - **`/etc/yggdrasil-pia-directo.txt`** (644): las redes IPv4 que salen directo para `PIA_DIRECTO_MACS`, una por línea.
   Lo instala `install-host.sh` desde `pia/directo.txt`, con las redes de Meta. El servicio relee los tres en cada
   vuelta, cada 5 s, y rehace la tabla si cambian.
