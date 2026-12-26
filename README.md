@@ -18,7 +18,7 @@ tablero de pared es **Hlidskjalf**: una tablet que enseña de un vistazo qué es
 
 ## Estado
 
-- **Versión publicada:** `0.5.40` (2026-12-25), en producción con despliegue continuo desde la `0.4.0`.
+- **Versión publicada:** `0.5.41` (2026-12-26), en producción con despliegue continuo desde la `0.4.0`.
 - **Gate 4 (Deployment):** abierto desde el 2026-10-19 con su checklist (`.ai-dlc/gates/gate-4-deployment.md`). Su
   cierre cortará la `0.6.0`.
 - **Hlidskjalf V2**, el Observability Wallboard: su Gate 0 (PRD) y su Gate 1 (diseño) se cerraron el 2026-12-06. La
@@ -72,8 +72,9 @@ El detalle de cada una está en el [CHANGELOG](CHANGELOG.md).
 | `0.5.36` | 2026-12-24 | Thor vigila la temperatura y el desgaste de los discos NVMe |
 | `0.5.37` | 2026-12-24 | Una clave de firma nueva en Hive avisa (`HiveClaveAnadida`) |
 | `0.5.38` | 2026-12-25 | midgard y nidavellir se actualizan solos cada semana, sin reiniciar |
-| `0.5.40` | 2026-12-25 | nodepi (Raspberry Pi 3B) entra en la vigilancia, con alertas de subtensión y calor |
 | `0.5.39` | 2026-12-25 | Una actualización de nftables ya no vacía el firewall de midgard |
+| `0.5.40` | 2026-12-25 | nodepi (Raspberry Pi 3B) entra en la vigilancia, con alertas de subtensión y calor |
+| `0.5.41` | 2026-12-26 | Destinos sin VPN y por una WAN fija, para la réplica del túnel de Hive; umbral de pérdida propio para wan2 |
 
 ## Mapa del repo
 
