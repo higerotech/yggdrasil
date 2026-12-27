@@ -4,7 +4,7 @@
 * **Fecha:** 2026-09-01
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.3.1 (revisiones 2026-10-19, 2026-10-21 y 2026-12-06, al pie)
+* **Versión:** 0.4.0 (revisiones 2026-10-19, 2026-10-21, 2026-12-06 y 2026-12-26, al pie)
 * **Gate:** 1
 * **Alcance:** Servicio Monitor SLA (sondas, TSDB, dashboards, puente MQTT), tablero de pared, métricas del host (Thor), despliegue continuo, respaldo y avisos
 * **Metodología:** STRIDE + DREAD
@@ -90,7 +90,7 @@ quadrantChart
 | T12 | PIA ve los metadatos de todo el tráfico del PC (destinos, volumen, horario) | 4 | 9 | 2 | 1 | 3 | 3.8 | Riesgo **aceptado** por Jeremi (HITL 2026-10-21, ADR-0009). El contenido sigue cifrado por cada aplicación (TLS). Puntuación aceptada (HITL 2026-10-21) |
 | T13 | Quien tenga el token pide `/hlidskjalf/historia` en bucle para cargar Mimir y retrasar la evaluación de reglas y alertas | 4 | 8 | 6 | 3 | 4 | 5.0 | Sin parámetros del cliente: consultas, ventanas y pasos fijos en Nornas. Caché por niveles (60 s, 5 min y 1 h) con una sola petición en vuelo por nivel, como mucho 4 consultas a la vez y 5 s de límite: la carga de Mimir queda acotada (≤ 20 consultas de rango por minuto) y no depende de la tasa de peticiones. Límite de memoria de Mimir (768 MiB). Sin limitación por token en Nornas: una petición servida desde la caché no llega a Mimir, y el flujo de Nornas solo es alcanzable desde la LAN. Se mide la CPU de Prometheus antes y después (HIG-245) (ADR-0015) |
 | T14 | La pared enseña datos viejos o una historia incompleta como si fueran actuales y sanos (WebView colgado, Mimir o Gjallarhorn caídos, consulta fallida) | 5 | 4 | 2 | 3 | 3 | 3.4 | La tablet pone SIN DATOS si el último resumen tiene más de 60 s; el servidor, si Gjallarhorn no responde. `frescura` por fuente con los umbrales de las alertas; `generado_en` en cada nivel de la historia; bloque fallido a `null` con `parcial: true`, y los huecos a `null`, nunca a cero ([contratos](hlidskjalf-v2-contratos.md), secciones 4, 6 y 7) |
-| T15 | Un equipo de la LAN usa la puerta de Vanaheim para apagar Mimir (`/-/quit`), leer los logs de Loki o consultar métricas, haciéndose pasar por el Pi | 7 | 4 | 4 | 3 | 5 | 4.6 | nginx deja pasar solo `GET` de `query` y `query_range`, y `POST` de `push`, comparando la petición sin normalizar; el resto, 403 a todos, también al Pi. Solo entra la IP de `VANAHEIM_EMISOR`, y sin ella nadie. La IP del Pi está atada a su MAC en midgard (`vecino-pi`). Solo pasan consultas sencillas (una métrica y, como mucho, una función de tiempo de hasta 1 h), para que ninguna agote Mimir ni bloquee las alertas. A Loki solo le llega JSON sin comprimir, con 2 MB grandes en vuelo como máximo. Redes propias: no alcanza a Odín ni a Gjallarhorn. **Queda:** quien clone IP y MAC puede consultar métricas y escribir registros, no apagar ni leer Loki; mandando cientos de MB de registros seguidos puede tumbar Loki, que Hive comparte: se cierra con límites en Loki antes de que el Pi empiece a enviar (HIG-328, tarea aparte, decisión de Jeremi del 2026-12-26); y cualquiera de la LAN puede dejar al Pi sin puerta mientras la inunde de conexiones, sin afectar a Mimir ni a Loki. Puntuación propuesta (HITL pendiente) |
+| T15 | Un equipo de la LAN usa la puerta de Vanaheim para apagar Mimir (`/-/quit`), leer los logs de Loki o consultar métricas, haciéndose pasar por el Pi | 7 | 4 | 4 | 3 | 5 | 4.6 | nginx deja pasar solo `GET` de `query` y `query_range`, y `POST` de `push`, comparando la petición sin normalizar; el resto, 403 a todos, también al Pi. Solo entra la IP de `VANAHEIM_EMISOR`, y sin ella nadie. La IP del Pi está atada a su MAC en midgard (`vecino-pi`). Solo pasan consultas sencillas (una métrica y, como mucho, una función de tiempo de hasta 1 h), para que ninguna agote Mimir ni bloquee las alertas. A Loki solo le llega JSON sin comprimir, con 2 MB grandes en vuelo como máximo. Redes propias: no alcanza a Odín ni a Gjallarhorn. **Queda:** quien clone IP y MAC puede consultar métricas y escribir registros, no apagar ni leer Loki; mandando cientos de MB de registros seguidos puede tumbar Loki, que Hive comparte: se cierra con límites en Loki antes de que el Pi empiece a enviar (HIG-328, tarea aparte, decisión de Jeremi del 2026-12-26); y cualquiera de la LAN puede dejar al Pi sin puerta mientras la inunde de conexiones, sin afectar a Mimir ni a Loki. Aceptado (HITL 2026-12-26) |
 
 ## Detección en operación (T7-T10)
 
@@ -154,3 +154,7 @@ ejemplo) suben la explotabilidad de T8.
 
 > **Revisión 2026-12-06 (2) — DREAD de T6, T13 y T14 aceptado.** Jeremi acepta las puntuaciones propuestas:
 > T6 5,0, T13 5,0 y T14 3,4.
+
+> **Revisión 2026-12-26 — puerta de Vanaheim (HIG-273).** Entra T15, el abuso de la puerta que da a Vanaheim consultas a
+> Mimir y envíos a Loki. Jeremi acepta su puntuación, 4,6, con lo que queda abierto: el envío masivo a Loki, hasta HIG-328.
+> El límite de memoria que cita T13 es el de Mimir, y pasa de 512 a 768 MiB.

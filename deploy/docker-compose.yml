@@ -6,7 +6,7 @@
 # Presupuesto RNF01 (RAM real del stack ≤ 1.5 GB): el criterio del PRD y de TA-12 es el uso medido
 # con `docker stats`, no la suma de techos. Los `mem_limit` son límites por contenedor, no reservas,
 # y suman 64 + 128 + 16 + 768 + 128 + 512 (Heimdall y Thor) + 64 + 256 (Ratatosk y Nornas, ADR-0006) + 512 (Saga,
-# ADR-0008) + 32 (su puerta) + 512 + 32 (Loki y su puerta, ADR-0013) + 32 (la puerta de Vanaheim) = 3056 MB. Saga en reposo usa 21 MiB (medido en
+# ADR-0008) + 32 (su puerta) + 512 + 32 (Loki y su puerta, ADR-0013) + 64 (la puerta de Vanaheim) = 3088 MB. Saga en reposo usa 21 MiB (medido en
 # local, 2026-10-19); el 2026-11-20 midgard tenía 5 GB disponibles con todo lo que corre en él.
 # Uso real medido en 24 h (TA-12, antes de Thor): 406 MiB de media, 554 de pico — un tercio del presupuesto.
 # Odín pasó de 256 a 512 MB el 2026-09-16: rozaba el 86 % de su techo (220 MiB) y un OOM kill
@@ -268,7 +268,7 @@ services:
     user: "101:101"
     cap_drop: [ALL]
     read_only: true
-    mem_limit: 32m
+    mem_limit: 64m                   # cuentan las respuestas de Mimir a medio leer: con 32 se quedó corta en un ensayo
     pids_limit: 64
     tmpfs:
       - /tmp:size=2m,uid=101,gid=101,mode=0700     # el tamaño protege a Loki: ver nginx.conf
