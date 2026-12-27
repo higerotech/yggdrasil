@@ -77,7 +77,7 @@ quadrantChart
 | ID | Amenaza | D | R | E | A | D | Score | Control / ADR |
 |---|---|---|---|---|---|---|---|---|
 | T1 | Acceso a Grafana con credenciales por defecto | 7 | 9 | 8 | 5 | 7 | 7.2 | Password fuerte + sin anónimo (RS01) |
-| T2 | API de Prometheus alcanzable desde la LAN/IoT | 6 | 8 | 7 | 5 | 6 | 6.4 | No publicar 9090; solo red interna (ADR-0003) |
+| T2 | API de Prometheus alcanzable desde la LAN/IoT | 6 | 8 | 7 | 5 | 6 | 6.4 | No publicar 9090; solo red interna (ADR-0003). Desde HIG-273, la puerta de Vanaheim publica en el 9090 una parte: ver T15 |
 | T3 | Dispositivo IoT publica estado falso en `midgard/wan/#` | 6 | 6 | 5 | 4 | 5 | 5.2 | ACL de Ratatosk por usuario/tópico, control propio desde ADR-0006 |
 | T4 | Webhook Alertmanager→Node-RED falsificado | 5 | 6 | 5 | 4 | 5 | 5.0 | Token Bearer en cabecera + validación en flujo (implementado en Gate 2; el token no queda en logs de acceso) |
 | T5 | Sonda de throughput degrada el servicio del hogar | 4 | 8 | 6 | 6 | 3 | 5.4 | Cada WAN cada 6 h (Sleipnir mide cada 3 h alternando), ~70 s por medición; Hlidskjalf y las reglas descuentan la pérdida que provoca. El «horario valle» previsto en Gate 1 no se implementó |
@@ -90,6 +90,7 @@ quadrantChart
 | T12 | PIA ve los metadatos de todo el tráfico del PC (destinos, volumen, horario) | 4 | 9 | 2 | 1 | 3 | 3.8 | Riesgo **aceptado** por Jeremi (HITL 2026-10-21, ADR-0009). El contenido sigue cifrado por cada aplicación (TLS). Puntuación aceptada (HITL 2026-10-21) |
 | T13 | Quien tenga el token pide `/hlidskjalf/historia` en bucle para cargar Mimir y retrasar la evaluación de reglas y alertas | 4 | 8 | 6 | 3 | 4 | 5.0 | Sin parámetros del cliente: consultas, ventanas y pasos fijos en Nornas. Caché por niveles (60 s, 5 min y 1 h) con una sola petición en vuelo por nivel, como mucho 4 consultas a la vez y 5 s de límite: la carga de Mimir queda acotada (≤ 20 consultas de rango por minuto) y no depende de la tasa de peticiones. Límite de memoria de Prometheus (512 MiB). Sin limitación por token en Nornas: una petición servida desde la caché no llega a Mimir, y el flujo de Nornas solo es alcanzable desde la LAN. Se mide la CPU de Prometheus antes y después (HIG-245) (ADR-0015) |
 | T14 | La pared enseña datos viejos o una historia incompleta como si fueran actuales y sanos (WebView colgado, Mimir o Gjallarhorn caídos, consulta fallida) | 5 | 4 | 2 | 3 | 3 | 3.4 | La tablet pone SIN DATOS si el último resumen tiene más de 60 s; el servidor, si Gjallarhorn no responde. `frescura` por fuente con los umbrales de las alertas; `generado_en` en cada nivel de la historia; bloque fallido a `null` con `parcial: true`, y los huecos a `null`, nunca a cero ([contratos](hlidskjalf-v2-contratos.md), secciones 4, 6 y 7) |
+| T15 | Un equipo de la LAN usa la puerta de Vanaheim para apagar Mimir (`/-/quit`), leer los logs de Loki o consultar métricas, haciéndose pasar por el Pi | 7 | 4 | 4 | 3 | 5 | 4.6 | nginx deja pasar solo `GET` de `query` y `query_range`, y `POST` de `push`, comparando la petición sin normalizar; el resto, 403 a todos, también al Pi. Solo entra la IP de `VANAHEIM_EMISOR`, y sin ella nadie. La IP del Pi está atada a su MAC en midgard (`vecino-pi`). Redes propias: no alcanza a Odín ni a Gjallarhorn. **Queda:** quien clone IP y MAC puede consultar métricas y escribir registros, no apagar ni leer Loki. Puntuación propuesta (HITL pendiente) |
 
 ## Detección en operación (T7-T10)
 
@@ -119,6 +120,7 @@ ejemplo) suben la explotabilidad de T8.
   `deploy/cd/README.md` (avisos por ntfy) y `data-classification.md`. T10 → `deploy/cd/README.md` (Thor).
 - T11, T12 → ADR-0009 · `deploy/host/pia-tunel.sh` · `deploy/host/tests/prueba-pia.sh` · `data-classification.md`.
 - T13 → ADR-0015 (caché por niveles, sin parámetros, presupuesto) · pruebas de la historia en `hlidskjalf.test.mjs` (hito 4) · medida de CPU en HIG-245.
+- T15 → `deploy/puerta-vanaheim/` y su contrato (`tests/README.md`) · `deploy/host/vecino-pi.sh` · en vanaheim, ADR-0006 y THR-013, THR-014 y THR-026.
 - T14 → [contratos de Hlidskjalf V2](hlidskjalf-v2-contratos.md) · fixtures `historia-v1-parcial` y `resumen-v2-sin-gjallarhorn` · PRD F-002, escenarios «Pantalla congelada en verde» e «Historia parcial».
 
 > **Revisión 2026-10-19 — coherencia con la v0.5.13** (auditoría documental).

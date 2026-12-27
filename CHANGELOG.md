@@ -9,6 +9,16 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **La puerta de Vanaheim: el Pi consulta Mimir y envía registros a Loki, y nada más (HIG-273).** Un nginx publica en la
+  LAN de midgard el 9090 (solo `GET` de `query` y `query_range`, 5 por segundo con ráfagas de 10 y 10 s de plazo) y el
+  3101 (solo `POST` de `push`, 1 MB como máximo). Entra una sola IP, `VANAHEIM_EMISOR` del `.env`; sin ella, nadie. Mimir
+  gana una red propia con la puerta, así que se recrea una vez. Los pasos están en `deploy/cd/README.md`.
+- **midgard ata la IP del Pi a su MAC (`vecino-pi`, HIG-273),** para que otro equipo de la LAN no reciba su tráfico
+  contestando por ARP. Toma los datos de la reserva de dnsmasq y no recarga la red; un temporizador lo repone si se
+  pierde. No protege de quien clone también la MAC. Es código de host: se instala a mano con `install-host.sh`.
+
 ### Cambiado
 
 - **`ZitadelExternoCaido` manda mirar los dos túneles de Zitadel (HIG-327).** Hive le añade una segunda réplica,

@@ -562,6 +562,31 @@ Comprobar:
   Bifröst y de Hermod, y ninguno más.
 - En Mimir, `up{job="loki"}` vale 1 y `loki_distributor_lines_received_total` crece.
 
+### La puerta de Vanaheim (HIG-273)
+
+El Pi de Vanaheim consulta Mimir (9090) y envía sus registros a Loki (3101) por `yggdrasil-puerta-vanaheim`, un nginx que
+solo admite la IP de `VANAHEIM_EMISOR`. Todo lo demás recibe 403.
+
+**En midgard, una vez.** Añadir la IP del Pi al `.env` y, como con Loki, levantar a mano lo que trae el compose nuevo:
+
+```bash
+cd /srv/apps/yggdrasil/deploy
+grep -c '^VANAHEIM_EMISOR=' .env                       # 0: aún no está
+echo "VANAHEIM_EMISOR=<IP del Pi>" | sudo tee -a .env > /dev/null
+sudo env IMAGE_TAG=sha-<7> docker compose -f docker-compose.cd.yml -p yggdrasil up -d --no-deps mimir puerta-vanaheim
+```
+
+Mimir se recrea para entrar en la red de la puerta: falta alrededor de un minuto de métricas. El vecino fijo del Pi va
+aparte, con `install-host.sh` (`deploy/host/README.md`).
+
+Comprobar:
+- Desde el Pi, `curl -s -o /dev/null -w '%{http_code}' 'http://<IP de midgard>:9090/api/v1/query?query=up'` da 200.
+- Desde otro equipo de la LAN, el mismo comando da 403.
+- `docker logs yggdrasil-puerta-vanaheim` dice «solo entra VANAHEIM_EMISOR» y lista los rechazos, con la IP de quien los
+  hizo. Si todos salen con la misma IP de Docker, midgard está cambiando el origen y la puerta no distingue al Pi.
+
+Para cerrarla, vaciar `VANAHEIM_EMISOR` y repetir el `up -d` solo de `puerta-vanaheim`.
+
 ### Thor en otro host (nidavellir)
 
 Thor corre igual en un host sin el Compose de Yggdrasil (ADR-0007 1.1.0). Allí no hay contenedor `thor` ni
