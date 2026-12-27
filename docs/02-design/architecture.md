@@ -285,6 +285,9 @@ Alertas del host (Thor, `thor-alertas.yml`):
 | `ServicioDePlataformaCaido` | critical | un contenedor de `/srv/infra` (Andvari, Bifröst, Hermod) caído o no sano durante 5 min |
 | `TunelPiaSinDesvio` | warning | hay equipos en `PIA_MACS` pero salen directo, sin túnel, durante 5 min (ADR-0009) |
 | `TunelPiaCaido` | warning | `pia-tunel.service` parado durante 5 min |
+| `TunelSinConexiones` | warning | un túnel de Cloudflare de `THOR_TUNELES` sin conexiones durante 5 min: el servicio pierde el relevo |
+| `TunelInestable` | warning | algún túnel del host perdió 16 conexiones o más en una hora |
+| `TunelSinLectura` | warning | Thor lleva 15 min sin poder leer las conexiones de un túnel |
 
 Alertas de Bragi (`bragi-alertas.yml`): `BragiCaido` (critical), `BragiExternoCaido`, `BragiSinMetricas`, `BragiRespaldoAtrasado`, `BragiMasDeUnTranscode`, `BragiCpuAltaSinTranscode`, `BragiMemoriaAlta` (warning) y `BragiTranscodeConWanDegradada` (info). El contrato vive en el repo de Bragi.
 
