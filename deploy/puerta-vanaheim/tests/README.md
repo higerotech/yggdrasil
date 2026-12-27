@@ -33,14 +33,16 @@ Corren igual en Git Bash con Docker Desktop. Usan contenedores `prueba-puerta-*`
 ## Contrato de la puerta
 
 Lo marcado **(evaluador)** no estaba decidido en el diseño: es la opción prudente que propuso quien escribió las pruebas.
-Jeremi validó las nueve primeras tal cual el 2026-12-26 (CP-2.1 de T-031). Las que se añadieron después llevan
-**(evaluador, pendiente de validar)** hasta que las confirme.
+Jeremi las validó todas el 2026-12-26: las nueve primeras en el CP-2.1 de T-031 y, después, las seis que se añadieron
+(JSON sin comprimir, que lo permitido no tumbe nada, los cambios en los ficheros, el corte del cable, `dhcp-broadcast` y
+el motivo en el journal). Una regla nueva lleva **(evaluador, pendiente de validar)** hasta que la confirme.
 
 ### Servicio
 
 - `puerta-vanaheim` en `deploy/docker-compose.yml`; contenedor `yggdrasil-puerta-vanaheim`; imagen de nginx fijada con
   `@sha256:`.
-- `read_only`, `cap_drop: ALL` sin `cap_add`, `mem_limit: 32m`, `no-new-privileges`. Ningún proceso corre como root.
+- `read_only`, `cap_drop: ALL` sin `cap_add`, `mem_limit: 64m`, `no-new-privileges`. Ningún proceso corre como root.
+  Jeremi la subió de 32 a 64 MB el 2026-12-26: las respuestas a medio leer cuentan ahí, y con 32 alguna vez se reiniciaba.
 - Vuelve sola tras un reinicio (`restart`) y su log rota, como los demás servicios.
 - Solo monta ficheros de `deploy/puerta-vanaheim/`, y en solo lectura. Ningún secreto del `.env` llega al contenedor.
 - Publica 9090 y 3101 solo en `${HOST_LAN_IP}`. No escucha en ningún otro puerto alcanzable.
@@ -78,7 +80,8 @@ Lo decidió Jeremi el 2026-12-26: solo las sencillas. Sustituye a «cualquier co
 para dejar a Mimir sin memoria, y Mimir es quien avisa a la casa.
 
 - Una métrica con sus etiquetas exactas (`=`) y, como mucho, una función de tiempo: `rate`, `increase`, `avg_over_time`,
-  `max_over_time` o `min_over_time`, con ventana de hasta 1 hora. Por ejemplo, `up`, `up{}`, `up{a="b",c="d"}` o
+  `max_over_time` o `min_over_time`, con ventana de hasta 1 hora, en minutos o en segundos sueltos: `[60m]` y
+  `[3600s]` pasan, `[61m]` y `[3601s]` no. Por ejemplo, `up`, `up{}`, `up{a="b",c="d"}` o
   `max_over_time(up{a="b"}[1h])`. El nombre puede llevar `:`.
 - Los valores de etiqueta admiten letras, cifras, `_ . : / ~ - +`, coma y espacio. Hay espacios donde PromQL los admite
   entre las etiquetas y dentro del paréntesis.
@@ -98,14 +101,15 @@ para dejar a Mimir sin memoria, y Mimir es quien avisa a la casa.
 - Cuerpo de 1 MB como máximo, con `Content-Length` o en trozos. 990 000 bytes entran y 1 100 000 no, valga el MB
   1 000 000 o 1 048 576. El rechazo puede ser 413 o 403 **(evaluador)**.
 - Sin límite de ritmo: 60 envíos normales a la vez dan 60 veces 204.
-- Solo JSON sin comprimir **(evaluador, pendiente de validar)**: `Content-Type: application/json`, solo o con
+- Solo JSON sin comprimir **(evaluador)**: `Content-Type: application/json`, solo o con
   parámetros (`charset`). Con `Content-Encoding`, con otro tipo o sin él, 403. El tope de 1 MB mide lo que llega, no en
   qué se convierte dentro de Loki.
 
 ### Lo permitido no tumba nada
 
-**(evaluador, pendiente de validar)** Ni Mimir ni Loki se paran, se reinician o se quedan sin memoria por lo que la
-puerta deja pasar. El Pi puede acabar en malas manos.
+**(evaluador)** Ni Mimir ni Loki se paran, se reinician o se quedan sin memoria por lo que la puerta deja pasar, y las
+alertas de la casa no se retrasan. El Pi puede acabar en malas manos. Hay una excepción: el envío masivo de registros
+normales, que se cierra en HIG-328.
 
 - Mimir aguanta las consultas permitidas más caras, sin parar y desde 24 conexiones, con la mitad de las respuestas a
   medio leer: 40 o 400 series de una métrica con un dato cada 5 s, hasta 11 000 pasos y ventanas de 1 h.
@@ -114,12 +118,14 @@ puerta deja pasar. El Pi puede acabar en malas manos.
 - Loki aguanta 14 envíos de 1 MB a la vez, sin parar, con el JSON que más memoria le cuesta (`{"streams":[{},{},…]}` y otros).
   Los que no quepan pueden recibir 429 o 5xx.
 - También si el Pi envía cada uno y cuelga sin esperar la respuesta.
+- La propia puerta tampoco se reinicia **(evaluador, pendiente de validar)**. Con 64 MB, lo más que llegó a usar con todo
+  eso a la vez fueron 48.
 - Se mide con el margen de memoria de midgard, donde Mimir ya usa unos 330 MB y Loki unos 190. En la prueba arrancan con
   menos de 50, así que su `mem_limit` se recorta en la diferencia, sin swap, y `GOMEMLIMIT` en la misma proporción.
 
 ### Cambios en los ficheros
 
-**(evaluador, pendiente de validar)** En un despliegue, compose recrea la puerta antes de que lleguen los ficheros
+**(evaluador)** En un despliegue, compose recrea la puerta antes de que lleguen los ficheros
 nuevos.
 
 - Si cambian los ficheros de `deploy/puerta-vanaheim/` con la puerta en marcha, los aplica ella sola en 30 s como mucho.
@@ -165,7 +171,7 @@ nuevos.
 
 networkd no lee el drop-in hasta que arranca, y la instalación no recarga la red. Hasta entonces, si `lan` pierde el
 enlace, networkd borra el vecino que no conoce o repone la MAC que leyó la última vez, y el impostor vuelve a recibir el
-tráfico del Pi. Lo cubren `vecino-pi.service` y `vecino-pi.timer`, en `deploy/host/` **(evaluador, pendiente de validar)**:
+tráfico del Pi. Lo cubren `vecino-pi.service` y `vecino-pi.timer`, en `deploy/host/` **(evaluador)**:
 
 - El timer dispara la unidad cada minuto como mucho, también la primera vez, con 15 s de margen como máximo
   (`AccuracySec`; el de systemd es de 1 min). Se repite con `OnUnitActiveSec` u `OnUnitInactiveSec` y arranca solo con
@@ -184,7 +190,7 @@ tráfico del Pi. Lo cubren `vecino-pi.service` y `vecino-pi.timer`, en `deploy/h
 
 dnsmasq, al contestar a una petición DHCP, escribe él mismo la entrada ARP y el vecino deja de ser fijo. Basta con que
 otro equipo pida la IP en nombre del Pi. Con `dhcp-broadcast` contesta por difusión y no la toca. La prueba lo comprueba
-con el dnsmasq de Ubuntu 24.04, con la opción y sin ella **(evaluador, pendiente de validar)**:
+con el dnsmasq de Ubuntu 24.04, con la opción y sin ella **(evaluador)**:
 
 - Si ningún `.conf` de `DNSMASQ_DIR` lleva `dhcp-broadcast`, `vecino-pi.sh` fija el vecino igual, avisa y sale con 0. El
   aviso lleva las palabras «aviso» y «dhcp-broadcast», y se ve también al ejecutar `install-host.sh`.
@@ -194,8 +200,8 @@ con el dnsmasq de Ubuntu 24.04, con la opción y sin ella **(evaluador, pendient
 
 ### Si la unidad falla
 
-Un fallo de `vecino-pi.service` deja el motivo en el journal, escrito por el propio script **(evaluador, pendiente de
-validar)**. Por ejemplo, sin la interfaz `lan` el mensaje la nombra.
+Un fallo de `vecino-pi.service` deja el motivo en el journal, escrito por el propio script **(evaluador)**. Por
+ejemplo, sin la interfaz `lan` el mensaje la nombra.
 
 ## Privacidad
 
@@ -224,10 +230,8 @@ Los clientes entran por la red de la puerta, con IP fija. Por el puerto publicad
 - Cuánto tiempo deja de atender la puerta mientras aplica unos ficheros nuevos.
 - Que un cambio a medias (un fichero cortado que aun así es válido) no se aplique.
 - Comentarios en la consulta, nombres de métrica entre comillas, `NaN` e `Inf` (parecen nombres de métrica), y ventanas de
-  hasta 1 h escritas de otra forma que en minutos o en segundos sueltos (`3600s`, `1m30s`, `500ms`).
-- La memoria de la propia puerta. Las respuestas grandes a medio leer cuentan en sus 32 MB y alguna vez la reinician.
-  Vuelve sola y solo lo nota el Pi. `prueba-aguante.sh` lo avisa, pero no falla.
-- Que cientos de MB de registros normales seguidos tumben Loki. Jeremi decidió el 2026-12-26 que se cierra en otra tarea.
+  hasta 1 h escritas de otra forma (`1m30s`, `500ms`).
+- Que cientos de MB de registros normales seguidos tumben Loki. Jeremi decidió el 2026-12-26 que se cierra en HIG-328.
 - Llenar el disco de Loki, o su límite de series, con envíos normales.
 - Un valor de `VANAHEIM_EMISOR` que no sea una IPv4 (un nombre, un rango, `all`).
 - El plazo de conexión y el total: se prueba un Mimir que acepta y no contesta, no uno que responda a gotas.
@@ -239,5 +243,6 @@ Los clientes entran por la red de la puerta, con IP fija. Por el puerto publicad
   (`,infinite`), otro orden o un comentario detrás.
 - Lo que networkd recuerda y ya no vale, si hay un corte del cable antes de que vuelva a arrancar. Comprobado con el de
   Ubuntu 24.04: tras un cambio de IP del Pi, repone la IP vieja y `--repone` no la quita; tras `--quitar`, repone el
-  vecino quitado. En los dos casos dura, como mucho, hasta que se reinicia midgard.
+  vecino quitado. En los dos casos dura, como mucho, hasta que se reinicia midgard. Jeremi lo
+  aceptó el 2026-12-26.
 - IPv6: midgard conoce al Pi por IPv4.

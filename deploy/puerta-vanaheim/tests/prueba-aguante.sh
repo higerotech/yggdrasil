@@ -49,12 +49,6 @@ lanza "envíos de 1 MB, 14 a la vez" sonda pi caros-loki "$PUERTA" 14 25
 recoge
 aguanta mimir "las consultas caras"
 aguanta loki "los envíos de 1 MB"
-# La puerta tiene 32 MB, y en ellos cuentan las respuestas a medio leer: alguna vez no le bastan. Vuelve sola y solo lo
-# nota el Pi. Se avisa, sin que sea un fallo (README, «Sin fijar»).
-if [ "$(vida puerta-vanaheim)" != "$vida_puerta" ]; then
-    echo "AVISO la puerta se quedó sin memoria y volvió: $vida_puerta -> $(vida puerta-vanaheim)"
-    vida_puerta=$(vida puerta-vanaheim)
-fi
 
 fase "3. Envíos de 1 MB, colgando sin esperar la respuesta"
 sonda pi caros-loki "$PUERTA" 14 15 corta || mal "envíos caros que cuelgan"

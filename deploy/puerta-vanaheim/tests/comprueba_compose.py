@@ -72,7 +72,7 @@ dice(re.search(r"@sha256:[0-9a-f]{64}$", s.get("image", "")) is not None and "bu
 dice("nginx" in s.get("image", ""), "la imagen es de nginx", s.get("image", ""))
 dice(s.get("read_only") is True, "read_only")
 dice([x.upper() for x in s.get("cap_drop", [])] == ["ALL"] and not s.get("cap_add"), "cap_drop: ALL, sin cap_add")
-dice(int(s.get("mem_limit", 0)) == 32 * 1024 * 1024, "mem_limit 32m", str(s.get("mem_limit")))
+dice(int(s.get("mem_limit", 0)) == 64 * 1024 * 1024, "mem_limit 64m", str(s.get("mem_limit")))
 dice(any(re.fullmatch(r"no-new-privileges([:=]true)?", o) for o in s.get("security_opt", [])), "no-new-privileges")
 dice(not any("unconfined" in o for o in s.get("security_opt", [])), "sin apagar seccomp ni AppArmor")
 dice(not s.get("privileged") and not any(s.get(k) for k in ("devices", "pid", "ipc", "network_mode", "userns_mode", "volumes_from")),

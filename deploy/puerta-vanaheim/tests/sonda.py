@@ -262,7 +262,7 @@ def permitidas(ip, mimir, t):
               ("con una etiqueta", 'prueba:casa{valor="b"}', 'prueba:casa{valor="b"}'), ("con dos", una, una)]
     for f in ("rate", "increase", "avg_over_time", "max_over_time", "min_over_time"):
         formas.append((f, f"{f}({una}[1h])", f"{f}({una}[1h])"))
-    for v in ("60m", "30m", "5m", "90s"):
+    for v in ("60m", "30m", "5m", "1s", "90s", "999s", "1000s", "1800s", "3599s", "3600s"):
         formas.append((f"ventana de {v}", f"max_over_time(prueba:casa[{v}])", f"max_over_time(prueba:casa[{v}])"))
     formas.append(("función sin etiquetas y con llaves", "rate(prueba:casa{}[5m])", "rate(prueba:casa[5m])"))
     for nombre, q, clara in formas:
@@ -319,7 +319,8 @@ def prohibidas(ip, mimir):
         "sin nombre de métrica": ["{}", '{job="mimir"}', '{__name__="up"}', '{__name__=~".+"}', 'rate({job="mimir"}[5m])',
                                   'rate([5m])'],
         "ventanas": ["up[5m]", "up[1h]"] + [f"max_over_time(up[{v}])" for v in (
-            "61m", "2h", "10h", "90m", "100m", "1d", "1w", "1y", "3601s", "99999s", "3600001ms", "1h1s", "1h1m", "60m1s", "1h1ms", "4000",
+            "61m", "2h", "10h", "90m", "100m", "1d", "1w", "1y", "3601s", "3610s", "3700s", "4000s",
+            "9999s", "36000s", "99999s", "0s", "3600001ms", "1h1s", "1h1m", "60m1s", "1h1ms", "4000",
             "0x1000", "1e4", "", "-5m", "1h]offset 1h[", "1h][1h")],
         "comillas y escapes": ["up{job='mimir'}", "up{job=`mimir`}", 'up{job="mi\\"mir"}', 'up{job="\\x6dimir"}', 'up{job="a\\\\"}',
                                'up{job="mimir}', "up{job=mimir}", 'up{job="mimir"', 'up{"job"="mimir"}', 'up{job="a"job="b"}',
