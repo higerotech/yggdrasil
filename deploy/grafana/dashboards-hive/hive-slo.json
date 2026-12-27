@@ -40,7 +40,7 @@
       "id": 1,
       "type": "stat",
       "title": "Disponibilidad en 30 días",
-      "description": "Parte de las sondas que respondieron bien, sin contar los ratos en que midgard no tenía ruta. SLO: 99,5 % (HiveSLOPresupuestoAgotado). Mientras Mimir no tenga 30 días, cuenta lo que tiene.",
+      "description": "Parte de las sondas que respondieron bien, sin contar los fallos de la conexión de midgard. SLO: 99,5 % (HiveSLOPresupuestoAgotado). Mientras Mimir no tenga 30 días, cuenta lo que tiene.",
       "datasource": {
         "type": "prometheus",
         "uid": "mimir"
@@ -447,7 +447,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Sondas y ruta de midgard",
-      "description": "1 si la sonda respondió bien. Sin ruta en midgard (hogar:ruta_up a 0) las sondas no cuentan para el SLO.",
+      "description": "1 si la sonda respondió bien. No cuentan para el SLO las sondas de cuando midgard no tiene ruta (hogar:ruta_up a 0) ni las que fallan sin salir de la casa (sin medir a 1).",
       "datasource": {
         "type": "prometheus",
         "uid": "mimir"
@@ -476,6 +476,15 @@
           "expr": "hogar:ruta_up",
           "legendFormat": "ruta de midgard",
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "hive:sonda_sin_medir",
+          "legendFormat": "sin medir: {{componente}}",
+          "refId": "C"
         }
       ],
       "fieldConfig": {
