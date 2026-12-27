@@ -493,6 +493,65 @@ tests:
               descripcion: "Revisar `docker ps -a --filter name=bifrost-nats` y `docker logs bifrost-nats`. Sin Andvari el gateway no abre claves; sin Bifröst, el webhook responde 503; sin Hermod, el motor no recibe."
 
 
+  # --- Túneles de Cloudflare (HIG-326) ---------------------------------------------------------------
+  # hive-tunel cae a los 10 min y no vuelve; su réplica aguanta. hive-idp-tunel tiene un atasco de 3 min.
+  - name: un túnel sin conexiones avisa a los 5 min, y un atasco corto no
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_tunel_conexiones{job="thor", instance="192.168.10.2:9471", host="nidavellir", nombre="hive-tunel"}'
+        values: '4x9 0x30'
+      - series: 'yggdrasil_tunel_conexiones{job="thor", instance="192.168.10.2:9471", host="nidavellir", nombre="hive-tunel-replica"}'
+        values: '4x9 2x30'
+      - series: 'yggdrasil_tunel_conexiones{job="thor", instance="192.168.10.2:9471", host="nidavellir", nombre="hive-idp-tunel"}'
+        values: '4x9 0x2 4x27'
+    alert_rule_test:
+      - {eval_time: 14m, alertname: TunelSinConexiones, exp_alerts: []}
+      - eval_time: 20m
+        alertname: TunelSinConexiones
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: tunel, job: thor, instance: "192.168.10.2:9471", host: nidavellir, nombre: hive-tunel}
+            exp_annotations:
+              titulo: "Túnel hive-tunel sin conexiones"
+              resumen: "hive-tunel lleva 5 min sin conexión con Cloudflare: no hay relevo"
+              descripcion: "Revisar `docker logs --since 15m hive-tunel` en nidavellir. Si es el de la VPN, `systemctl status pia-tunel` en midgard; si es una réplica, sus rutas por wan1 y wan2 (PIA_DIRECTO_WAN). Si su pareja también está a 0, el servicio no se alcanza desde fuera."
+
+  # Los dos de la VPN se cortan a la vez: un solo aviso, con el peor. Quince cortes no llegan.
+  - name: cuatro caídas completas en una hora avisan una sola vez por host
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_tunel_cortes_1h{job="thor", instance="192.168.10.2:9471", host="nidavellir", nombre="hive-tunel"}'
+        values: '4x4 15x4 16x10'
+      - series: 'yggdrasil_tunel_cortes_1h{job="thor", instance="192.168.10.2:9471", host="nidavellir", nombre="hive-idp-tunel"}'
+        values: '4x4 14x4 20x10'
+      - series: 'yggdrasil_tunel_cortes_1h{job="thor", instance="192.168.10.2:9471", host="nidavellir", nombre="hive-tunel-replica"}'
+        values: '0x20'
+    alert_rule_test:
+      - {eval_time: 8m, alertname: TunelInestable, exp_alerts: []}
+      - eval_time: 12m
+        alertname: TunelInestable
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: tunel, host: nidavellir}
+            exp_annotations:
+              titulo: "Túneles inestables en nidavellir"
+              resumen: "Un túnel de nidavellir perdió 20 conexiones en la última hora"
+              descripcion: "`yggdrasil_tunel_cortes_1h` en Mimir dice cuáles. Si se cortan los de la VPN y no las réplicas, mirar la VPN; si se cortan todos, las WAN de midgard en el tablero de Heimdall. Con las dos réplicas a la vez, Hive y Zitadel siguen respondiendo mientras una aguante."
+
+  - name: un túnel que no dice cuántas conexiones tiene avisa a los 15 min
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_tunel_lectura_ok{job="thor", instance="192.168.10.2:9471", host="nidavellir", nombre="hive-tunel"}'
+        values: '1x4 0x30'
+    alert_rule_test:
+      - {eval_time: 18m, alertname: TunelSinLectura, exp_alerts: []}
+      - eval_time: 25m
+        alertname: TunelSinLectura
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: tunel, job: thor, instance: "192.168.10.2:9471", host: nidavellir, nombre: hive-tunel}
+            exp_annotations:
+              titulo: "Túnel hive-tunel sin vigilar"
+              resumen: "Thor no sabe cuántas conexiones tiene hive-tunel"
+              descripcion: "Thor lee `http://<ip del contenedor>:20241/ready` en nidavellir. Si cloudflared se actualizó, puede haber cambiado su puerto de métricas."
+
   - name: el túnel PIA sin desvío y el servicio parado
     interval: 1m
     input_series:

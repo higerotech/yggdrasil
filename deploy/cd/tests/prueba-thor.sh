@@ -88,10 +88,13 @@ cat > "$T/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 [ -f "$STUB/docker-caido" ] && exit 1
 case "$*" in *status=exited*) awk '{print $1}' "$STUB/salidos" 2>/dev/null; exit 0 ;; esac
+# Tuneles: $STUB/tuneles, "<nombre> <en marcha> <ip> <ip>"; su log, en $STUB/log-<nombre>
+case "$*" in *NetworkSettings*) l=$(grep "^${*: -1} " "$STUB/tuneles") || exit 1; echo "${l#* }"; exit 0 ;; esac
 case "$*" in *ExitCode*) l=$(grep "^${*: -1} " "$STUB/salidos") || exit 1; echo "${l#* }"; exit 0 ;; esac
 case "$1" in
   ps) awk '{print $1}' "$STUB/contenedores" ;;
   inspect) l=$(grep "^${*: -1} " "$STUB/contenedores") || exit 1; echo "${l#* }" ;;
+  logs) echo "$*" >> "$STUB/logs.log"; cat "$STUB/log-${*: -1}" >&2 ;;   # cloudflared escribe en stderr
   # docker exec <andvari> bao status -format=json: $STUB/bao-status, con el codigo de $STUB/bao-rc
   exec) [ -f "$STUB/bao-status" ] || exit 1; cat "$STUB/bao-status"; exit "$(cat "$STUB/bao-rc" 2>/dev/null || echo 0)" ;;
 esac
@@ -118,6 +121,13 @@ cat > "$T/bin/ping" <<'EOF'
 #!/usr/bin/env bash
 echo "${*: -1}" >> "$STUB/ping.log"
 grep -qxF -- "${*: -1}" "$STUB/responden" 2>/dev/null
+EOF
+# curl ... http://<ip>:20241/ready: el cuerpo de $STUB/ready-<ip>; sin fichero, conexion rechazada
+cat > "$T/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+u=${*: -1}; ip=${u#http://}; ip=${ip%%:*}
+[ "$u" = "http://$ip:20241/ready" ] || exit 7
+cat "$STUB/ready-$ip" 2>/dev/null || exit 7
 EOF
 chmod +x "$T/bin/"*
 
@@ -456,6 +466,37 @@ tiene "punto de acceso caido: testigo a 0" 'yggdrasil_corriente_testigo_up 0'
 THOR_CORRIENTE_CANARIOS="enchufe-sala=192.0.2.11" THOR_CORRIENTE_TESTIGO="192.0.2.1 x" pasada
 no_tiene "testigo mal formado: no se publica" 'yggdrasil_corriente_testigo_up'
 tiene "testigo mal formado: los canarios siguen" 'yggdrasil_corriente_canario_up{canario="enchufe-sala"} 0'
+
+# --- Tuneles de Cloudflare (HIG-326) -----------------------------------------------------------
+printf '%s\n' "hive-tunel true 172.22.0.3 " "hive-tunel-replica true 10.0.0.9 172.22.0.7 " "mudo true 172.22.0.8 " \
+    "parado false " "de-host true invalid IP " > "$T/tuneles"
+echo '{"status":200,"readyConnections":4,"connectorId":"x"}' > "$T/ready-172.22.0.3"
+echo '{"status":503,"readyConnections":0,"connectorId":"y"}' > "$T/ready-172.22.0.7"
+printf '%s\n' "2026-12-26T20:31:00Z INF Registered tunnel connection connIndex=0" \
+    "2026-12-26T20:32:00Z WRN Connection terminated error=x connIndex=0" \
+    "2026-12-26T20:32:00Z WRN Connection terminated error=x connIndex=1" > "$T/log-hive-tunel"
+echo "2026-12-26T20:31:00Z INF Registered tunnel connection connIndex=0" > "$T/log-hive-tunel-replica"
+: > "$T/log-mudo"
+THOR_TUNELES="hive-tunel hive-tunel-replica mudo parado de-host no-existe" pasada
+tiene "tunel con sus cuatro conexiones" 'yggdrasil_tunel_conexiones{nombre="hive-tunel"} 4'
+tiene "tunel sin conexiones, aunque /ready de 503 y su IP buena sea la segunda" 'yggdrasil_tunel_conexiones{nombre="hive-tunel-replica"} 0'
+tiene "cortes de la ultima hora" 'yggdrasil_tunel_cortes_1h{nombre="hive-tunel"} 2'
+tiene "tunel sin cortes: 0" 'yggdrasil_tunel_cortes_1h{nombre="hive-tunel-replica"} 0'
+grep -qxF 'logs --since 1h hive-tunel' "$T/logs.log" && ok "solo se lee la ultima hora del log" || mal "solo se lee la ultima hora del log"
+tiene "tunel leido" 'yggdrasil_tunel_lectura_ok{nombre="hive-tunel"} 1'
+tiene "tunel que no contesta: sin lectura" 'yggdrasil_tunel_lectura_ok{nombre="mudo"} 0'
+no_tiene "tunel que no contesta: no se inventa un 0" 'yggdrasil_tunel_conexiones{nombre="mudo"}'
+no_tiene "contenedor parado: lo avisa yggdrasil_servicio_ok" 'nombre="parado"'
+tiene "red del host, sin IP: sin lectura" 'yggdrasil_tunel_lectura_ok{nombre="de-host"} 0'
+no_tiene "contenedor que no existe" 'nombre="no-existe"'
+partidas=$(awk '!/^#/ { m = $0; sub(/[{ ].*/, "", m); if (m ~ /^yggdrasil_tunel_/ && m != ultima && (m in vista)) print m; vista[m] = 1; ultima = m }' "$T/pub/host.prom")
+[ -z "$partidas" ] && ok "tuneles: cada familia en un solo grupo" || mal "tuneles: familias partidas: $partidas"
+echo 'algo raro' > "$T/ready-172.22.0.3"; rm "$T/log-hive-tunel"
+THOR_TUNELES="hive-tunel" pasada
+tiene "respuesta ilegible: sin lectura" 'yggdrasil_tunel_lectura_ok{nombre="hive-tunel"} 0'
+no_tiene "log que no se puede leer: no se publica un 0" 'yggdrasil_tunel_cortes_1h{'
+pasada
+no_tiene "sin THOR_TUNELES no se mira" 'yggdrasil_tunel_'
 
 # NVMe (HIG-266): el registro de salud sustituye a los atributos ATA
 touch "$T/dev/nvme0n1"; rm -f "$T/smartctl-falla"   # la prueba de smartctl roto lo dejo puesto

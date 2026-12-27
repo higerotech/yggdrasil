@@ -9,6 +9,20 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.43] - 2026-12-27
+
+**Los túneles de Cloudflare avisan si pierden el relevo o se cortan a menudo.** El despliegue continuo lleva las alertas a
+midgard; las métricas las da Thor, que se instala a mano en nidavellir. Hasta entonces, las alertas no hacen nada.
+
+### Añadido
+
+- **Aviso de los cortes de los túneles de Cloudflare (HIG-326).** Con dos réplicas por servicio, una puede estar sin
+  conexiones sin que se note desde fuera. Thor publica, de los túneles de `THOR_TUNELES`, las conexiones que tienen y
+  las que perdieron en la última hora, y avisan tres alertas: `TunelSinConexiones` (5 min a cero), `TunelInestable`
+  (16 cortes en una hora) y `TunelSinLectura`. Con el umbral de 16, `hive-tunel` habría avisado en 12 horas de las
+  cuatro semanas anteriores. Thor es código de host: en nidavellir se instala a mano, con `THOR_TUNELES` en
+  `/etc/default/yggdrasil-thor`. Sin la clave no cambia nada.
+
 ## [0.5.42] - 2026-12-26
 
 **El SLO de Hive deja de contar los fallos de la conexión de la casa.** Son reglas de Mimir y un tablero: los lleva el
@@ -1891,7 +1905,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.42...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.43...HEAD
+[0.5.43]: https://github.com/higerotech/yggdrasil/compare/v0.5.42...v0.5.43
 [0.5.42]: https://github.com/higerotech/yggdrasil/compare/v0.5.41...v0.5.42
 [0.5.41]: https://github.com/higerotech/yggdrasil/compare/v0.5.40...v0.5.41
 [0.5.40]: https://github.com/higerotech/yggdrasil/compare/v0.5.39...v0.5.40
