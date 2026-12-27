@@ -81,6 +81,98 @@ tests:
           - {labels: 'hive:sonda_error:ratio_1h{componente="hive-api"}', value: 0}
           - {labels: 'hive:sonda_error:ratio_1h{componente="hive-webhook"}', value: 0}
 
+  # HIG-325. Patrón del 2026-12-02: wan1 pierde conexiones sin que la ruta caiga (hogar:ruta_up sigue a 1). La sonda no
+  # llega a conectar con Cloudflare y, a la vez, falla otra sonda TLS de la casa a un destino ajeno.
+  - name: Si la casa pierde conexiones, las sondas que no conectan no gastan presupuesto
+    interval: 1m
+    input_series:
+      - series: 'hogar:ruta_up'
+        values: '1x120'
+      - series: 'probe_success{job="hive_externo", componente="hive-api", target="https://hive-api.higerotech.com/health"}'
+        values: '1x60 0x59'
+      - series: 'probe_http_duration_seconds{job="hive_externo", componente="hive-api", target="https://hive-api.higerotech.com/health", phase="connect"}'
+        values: '0.05x60 0x59'
+      - series: 'probe_success{job="hogar_tls", target="www.gstatic.com:443"}'
+        values: '1x120'
+      - series: 'probe_success{job="blackbox_tls_wan1", wan="wan1", target="8.8.8.8:443"}'
+        values: '1x60 0x59'
+    alert_rule_test:
+      - {eval_time: 120m, alertname: HiveSLOQuemaRapida, exp_alerts: []}
+      - {eval_time: 120m, alertname: HiveSLOQuemaLenta, exp_alerts: []}
+    promql_expr_test:
+      - expr: hive:sonda_error:ratio_1h
+        eval_time: 90m
+        exp_samples:
+          - {labels: 'hive:sonda_error:ratio_1h{componente="hive-api"}', value: 0}
+
+  # Patrón del 2026-12-25: Cloudflare contesta (530, 502) porque Hive no está. Hubo conexión, así que cuenta, aunque
+  # a la vez falle una WAN de la casa.
+  - name: Si Cloudflare contesta con un error, el fallo es de Hive aunque una WAN esté mal
+    interval: 1m
+    input_series:
+      - series: 'hogar:ruta_up'
+        values: '1x120'
+      - series: 'probe_success{job="hive_externo", componente="hive-api", target="https://hive-api.higerotech.com/health"}'
+        values: '1x60 0x59'
+      - series: 'probe_http_duration_seconds{job="hive_externo", componente="hive-api", target="https://hive-api.higerotech.com/health", phase="connect"}'
+        values: '0.05x120'
+      - series: 'probe_success{job="hogar_tls", target="www.gstatic.com:443"}'
+        values: '1x120'
+      - series: 'probe_success{job="blackbox_tls_wan1", wan="wan1", target="8.8.8.8:443"}'
+        values: '1x60 0x59'
+    alert_rule_test:
+      - {eval_time: 120m, alertname: HiveSLOSondaCiega, exp_alerts: []}
+    promql_expr_test:
+      - expr: hive:sonda_error:ratio_1h
+        eval_time: 120m
+        exp_samples:
+          - {labels: 'hive:sonda_error:ratio_1h{componente="hive-api"}', value: 1}
+
+  # La fase connect también vale 0 si falla el TLS: un certificado caducado de Hive con la casa sana tiene que contar.
+  - name: Si la sonda no conecta y la casa está sana, el fallo cuenta
+    interval: 1m
+    input_series:
+      - series: 'hogar:ruta_up'
+        values: '1x120'
+      - series: 'probe_success{job="hive_externo", componente="hive-api", target="https://hive-api.higerotech.com/health"}'
+        values: '1x60 0x59'
+      - series: 'probe_http_duration_seconds{job="hive_externo", componente="hive-api", target="https://hive-api.higerotech.com/health", phase="connect"}'
+        values: '0.05x60 0x59'
+      - series: 'probe_success{job="hogar_tls", target="www.gstatic.com:443"}'
+        values: '1x120'
+      - series: 'probe_success{job="blackbox_tls_wan1", wan="wan1", target="8.8.8.8:443"}'
+        values: '1x120'
+    promql_expr_test:
+      - expr: hive:sonda_error:ratio_1h
+        eval_time: 120m
+        exp_samples:
+          - {labels: 'hive:sonda_error:ratio_1h{componente="hive-api"}', value: 1}
+
+  # Con la casa mal durante mucho rato el SLO queda ciego: se avisa, para que no parezca un rato perfecto.
+  - name: Más de la mitad de la hora sin medir avisa HiveSLOSondaCiega
+    interval: 1m
+    input_series:
+      - series: 'hogar:ruta_up'
+        values: '1x120'
+      - series: 'probe_success{job="hive_externo", componente="hive-api", target="https://hive-api.higerotech.com/health"}'
+        values: '1x60 0x59'
+      - series: 'probe_http_duration_seconds{job="hive_externo", componente="hive-api", target="https://hive-api.higerotech.com/health", phase="connect"}'
+        values: '0.05x60 0x59'
+      - series: 'probe_success{job="hogar_tls", target="www.gstatic.com:443"}'
+        values: '1x120'
+      - series: 'probe_success{job="blackbox_tls_wan1", wan="wan1", target="8.8.8.8:443"}'
+        values: '1x60 0x59'
+    alert_rule_test:
+      - {eval_time: 85m, alertname: HiveSLOSondaCiega, exp_alerts: []}
+      - eval_time: 118m
+        alertname: HiveSLOSondaCiega
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: hive, componente: hive-api}
+            exp_annotations:
+              titulo: "SLO de hive-api sin medir"
+              resumen: "Más de la mitad de las sondas de hive-api no salen de la casa"
+              descripcion: "En la última hora, más de la mitad de las sondas de hive-api no llegaron a conectar mientras fallaban otras conexiones de la casa. No gastan presupuesto, y una caída de Hive en este rato no se vería: comprobar https://hive-api.higerotech.com/health desde otra red y mirar las WAN de midgard en el tablero de Heimdall."
+
   # Una sonda de cada 20 falla (5 %): por encima del 3 % de la quema lenta, por debajo del 7,2 % de la
   # rápida en la ventana de 1 h.
   - name: Un fallo intermitente avisa por la quema lenta y no por la rápida

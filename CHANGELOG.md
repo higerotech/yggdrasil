@@ -14,6 +14,15 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - **`ZitadelExternoCaido` manda mirar los dos túneles de Zitadel (HIG-327).** Hive le añade una segunda réplica,
   `hive-idp-tunel-replica`, que sale por la ruta de `PIA_DIRECTO_WAN` de la 0.5.41. La condición de la alerta no cambia.
   La lista de Thor de nidavellir en la documentación incluye las dos réplicas, la de Hive y la de Zitadel.
+- **El SLO de Hive deja de contar los fallos de la conexión de la casa (HIG-325).** No cuenta la sonda que no llega a
+  conectar con Cloudflare mientras falla otra sonda TLS de la casa a un destino ajeno. Repetido sobre el historial, el
+  2026-12-02 pasa de 717 fallos de `hive-api` a 6, y el 2026-12-25, con Hive caído de verdad, sigue en 208. Los 30 días
+  ya grabados no se recalculan: el 2-dic, casi todo lo contado de más, sale de la ventana el 2027-01-01.
+
+### Añadido
+
+- **`HiveSLOSondaCiega`:** avisa si más de la mitad de las sondas de una hora no salen de la casa, porque en ese rato una
+  caída de Hive no se vería. El tablero «Hive · SLO» enseña esas sondas.
 
 ## [0.5.41] - 2026-12-26
 
