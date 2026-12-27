@@ -9,6 +9,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.43] - 2026-12-27
+
+**Los túneles de Cloudflare avisan si pierden el relevo o se cortan a menudo.** El despliegue continuo lleva las alertas a
+midgard; las métricas las da Thor, que se instala a mano en nidavellir. Hasta entonces, las alertas no hacen nada.
+
 ### Añadido
 
 - **Aviso de los cortes de los túneles de Cloudflare (HIG-326).** Con dos réplicas por servicio, una puede estar sin
@@ -1900,7 +1905,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.42...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.43...HEAD
+[0.5.43]: https://github.com/higerotech/yggdrasil/compare/v0.5.42...v0.5.43
 [0.5.42]: https://github.com/higerotech/yggdrasil/compare/v0.5.41...v0.5.42
 [0.5.41]: https://github.com/higerotech/yggdrasil/compare/v0.5.40...v0.5.41
 [0.5.40]: https://github.com/higerotech/yggdrasil/compare/v0.5.39...v0.5.40
