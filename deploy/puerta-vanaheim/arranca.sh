@@ -4,6 +4,8 @@
 # Un rango o una palabra como `default` abrirían la puerta de más: por eso solo vale una IP.
 set -eu
 
+CONF=/etc/puerta/nginx.conf
+
 emisor=${VANAHEIM_EMISOR:-}
 if printf '%s' "$emisor" | awk -F. '
     NR > 1 || NF != 4 { mal = 1 }
@@ -20,4 +22,24 @@ else
     fi
 fi
 
-exec nginx -c /etc/puerta/nginx.conf -g 'daemon off;'
+# En un despliegue, compose recrea la puerta mientras sync-host aún actualiza estos ficheros: puede arrancar con los
+# viejos. Si cambian, se para, y la política de reinicio la levanta con los nuevos. Unos ficheros que nginx no acepta no
+# la paran: sigue con lo que tenía y lo dice.
+suma() { cat "$CONF" /etc/puerta/arranca.sh 2>/dev/null | cksum; }
+vigila() {
+    antes=$1
+    while sleep 10; do
+        ahora=$(suma)
+        [ "$ahora" != "$antes" ] || continue
+        antes=$ahora
+        if sh -n /etc/puerta/arranca.sh && nginx -t -q -c "$CONF"; then
+            echo "puerta-vanaheim: la configuración ha cambiado; se reinicia"
+            kill -TERM 1
+        else
+            echo "puerta-vanaheim: la configuración nueva no es válida; sigue con la anterior" >&2
+        fi
+    done
+}
+vigila "$(suma)" &
+
+exec nginx -c "$CONF" -g 'daemon off;'

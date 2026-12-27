@@ -5,12 +5,13 @@
 #
 # Presupuesto RNF01 (RAM real del stack ≤ 1.5 GB): el criterio del PRD y de TA-12 es el uso medido
 # con `docker stats`, no la suma de techos. Los `mem_limit` son límites por contenedor, no reservas,
-# y suman 64 + 128 + 16 + 512 + 128 + 512 (Heimdall y Thor) + 64 + 256 (Ratatosk y Nornas, ADR-0006) + 512 (Saga,
-# ADR-0008) + 32 (su puerta) + 512 + 32 (Loki y su puerta, ADR-0013) + 32 (la puerta de Vanaheim) = 2800 MB. Saga en reposo usa 21 MiB (medido en
+# y suman 64 + 128 + 16 + 768 + 128 + 512 (Heimdall y Thor) + 64 + 256 (Ratatosk y Nornas, ADR-0006) + 512 (Saga,
+# ADR-0008) + 32 (su puerta) + 512 + 32 (Loki y su puerta, ADR-0013) + 32 (la puerta de Vanaheim) = 3056 MB. Saga en reposo usa 21 MiB (medido en
 # local, 2026-10-19); el 2026-11-20 midgard tenía 5 GB disponibles con todo lo que corre en él.
 # Uso real medido en 24 h (TA-12, antes de Thor): 406 MiB de media, 554 de pico — un tercio del presupuesto.
 # Odín pasó de 256 a 512 MB el 2026-09-16: rozaba el 86 % de su techo (220 MiB) y un OOM kill
 # se lleva por delante el dashboard y la sesión de Grafana.
+# Mimir pasó de 512 a 768 MB el 2026-12-26 (HIG-273): usaba 330 MiB, y el Pi puede pedirle consultas caras.
 # Puertos publicados, todos solo en la IP LAN (${HOST_LAN_IP}): Odín 3000, Ratatosk 1883 y el editor
 # de Nornas 1880, que sirve también Hlidskjalf, el tablero de pared (/hlidskjalf/, ADR-0007). Las sondas
 # en host-mode escuchan en la IP de docker0 (${DOCKER_HOST_GW}) para que Mimir las scrapee sin
@@ -105,7 +106,7 @@ services:
     image: prom/prometheus:v3.14.0
     container_name: yggdrasil-prometheus
     read_only: true
-    mem_limit: 512m
+    mem_limit: 768m
     extra_hosts:
       - host.docker.internal:host-gateway   # alcanza a las sondas en host-mode
     volumes:
@@ -117,6 +118,10 @@ services:
       - --storage.tsdb.retention.time=30d    # RF06
       - --web.enable-lifecycle                # POST /-/reload desde la red interna
       - --web.listen-address=:9090
+      # Con los topes de fábrica (50 M de muestras, 20 a la vez), una sola consulta agota la memoria y tumba Mimir
+      # (HIG-273). La más cara de la casa, una regla de 30 días, gasta 173 000 muestras (medido el 2026-12-26).
+      - --query.max-samples=500000
+      - --query.max-concurrency=4
     networks: [heimdall, vanaheim-entrada]
     # sin `ports:` → solo alcanzable desde heimdall (ADR-0003, T2) y, para consultar, por la puerta de Vanaheim
     depends_on: [gjallarhorn]
@@ -266,13 +271,13 @@ services:
     mem_limit: 32m
     pids_limit: 64
     tmpfs:
-      - /tmp:size=16m,uid=101,gid=101,mode=0700
+      - /tmp:size=3m,uid=101,gid=101,mode=0700     # el tamaño protege a Loki: ver nginx.conf
     ports:
       - "${HOST_LAN_IP}:9090:9090"
       - "${HOST_LAN_IP}:3101:3101"
     environment:
       VANAHEIM_EMISOR: ${VANAHEIM_EMISOR:-}
-      YGG_REV: ${IMAGE_TAG:-local}                    # fuerza recreacion por despliegue: nginx no relee su configuración
+      YGG_REV: ${IMAGE_TAG:-local}                    # fuerza recreacion por despliegue; si aún arranca con ficheros viejos, ver arranca.sh
     volumes:
       - ./puerta-vanaheim:/etc/puerta:ro
     entrypoint: ["sh", "/etc/puerta/arranca.sh"]
