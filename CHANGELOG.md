@@ -16,6 +16,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   grabación. Las métricas llegarán en un fichero servido por Thor, como las de Bragi. Sus eventos irán
   cifrados con TLS por un puerto nuevo de Ratatosk, el 8883, con una autoridad propia. Nueva amenaza T16.
 
+- **Mantenimiento de nidavellir con apagado seguro (`yggdrasil-mantenimiento.sh`, HIG-364).** Cuatro fases que lanza el
+  operador: `inventario`, `apagar`, `verificar` y `actualizar`. Cierra los contenedores en orden, las bases de datos al
+  final, sin que pierdan su arranque automático, y comprueba después que todo volvió. Si una base de datos no cierra a
+  tiempo, cancela el apagado. Se instala a mano; los pasos están en `deploy/cd/README.md`.
+
 ### Corregido
 
 - **Los cambios en el Compose se aplican en su propia versión (HIG-330).** Lo hace ahora el receptor, en el mismo

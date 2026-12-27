@@ -294,6 +294,71 @@ Comprobación:
 
 Pruebas: `bash deploy/cd/tests/prueba-actualizar.sh`.
 
+## Mantenimiento con apagado (HIG-364)
+
+`yggdrasil-mantenimiento.sh` sirve para apagar un host sin dañar datos y demostrar después que todo volvió. Lo lanzas
+tú, nunca un temporizador. Está pensado para nidavellir; su primer uso es instalar el disco de Fenrir (HIG-342).
+
+| Fase | Qué hace | ¿Cambia algo? |
+|---|---|---|
+| `inventario` | Guarda contenedores, montajes, discos con su SMART, unidades activas y `/etc/fstab`. Avisa de los contenedores que no volverían solos. | Solo escribe el inventario |
+| `apagar` | Cierra los contenedores en orden y apaga. Con `--reiniciar`, reinicia. | **Sí** |
+| `verificar` | Compara el host con el inventario. Sale con 1 si falta algo y dice cómo levantarlo. | No |
+| `actualizar` | Lanza la actualización semanal de arriba y dice si hace falta reiniciar. No reinicia. | **Sí** |
+
+`apagar` y `actualizar` admiten `--seco`: hacen las comprobaciones y muestran el plan sin parar ni instalar nada. El de
+`actualizar` sí refresca las listas de apt.
+
+**Procedimiento**
+
+```sh
+sudo yggdrasil-mantenimiento.sh inventario        # leer los avisos antes de seguir
+sudo yggdrasil-mantenimiento.sh apagar --seco     # leer el plan
+sudo yggdrasil-mantenimiento.sh apagar            # pide escribir el nombre del host
+# ... trabajo con el equipo apagado; encenderlo a mano ...
+sudo yggdrasil-mantenimiento.sh verificar
+sudo yggdrasil-mantenimiento.sh actualizar --seco
+sudo yggdrasil-mantenimiento.sh actualizar
+sudo yggdrasil-mantenimiento.sh verificar
+# solo si pide reiniciar
+sudo yggdrasil-mantenimiento.sh inventario && sudo yggdrasil-mantenimiento.sh apagar --reiniciar
+```
+
+**Por qué no basta `docker stop` ni `poweroff`.** Todos los contenedores usan `unless-stopped`: uno parado con
+`docker stop` no vuelve al arrancar, y Baldr no lo toca. Un `poweroff` directo avisa a todos los procesos a la vez, sin
+orden y sin la señal que pide cada imagen. `apagar` para primero el demonio de Docker (con `live-restore` los
+contenedores siguen vivos), manda a cada uno su señal, las bases de datos al final, y apaga. Al arrancar, Docker los
+levanta todos.
+
+**Salvaguardas de `apagar`**
+- Solo actúa en el host de `MANT_HOST`. En midgard, un apagado por error dejaría la casa sin internet.
+- Se niega sin un inventario de este arranque y de menos de 2 h, si algo ha cambiado desde entonces, o si hay un
+  respaldo, un despliegue, Baldr o una actualización en marcha.
+- Una aplicación que no cierra en 30 s se corta, como hace `docker stop`. Una base de datos **no se mata nunca**: si no
+  cierra en 180 s, el apagado se cancela y Docker vuelve a arrancar.
+- Si se corta la sesión ssh, sigue hasta el final. Ctrl-C lo cancela y vuelve a arrancar Docker.
+
+**Qué esperar**
+- Mientras nidavellir esté apagado, midgard avisará de que no responde. midgard no lo despierta: solo lo hace tras un
+  apagón.
+- `verificar` compara los discos por número de serie y los montajes por UUID: un disco nuevo puede hacer que `sda` pase a
+  ser `sdb`, y eso no es un fallo.
+- Un despliegue entre el inventario y `verificar` sale como «ha cambiado de imagen», sin contar como fallo.
+
+El inventario queda en `/var/lib/yggdrasil-mantenimiento/<fecha>/`, solo legible por root. No guarda variables de
+entorno ni etiquetas de los contenedores, y lleva números de serie: no se copia al repositorio. Para volver al `fstab`
+anterior: `sudo cp /var/lib/yggdrasil-mantenimiento/ultimo/fstab /etc/fstab`.
+
+Instalación en nidavellir:
+
+```sh
+sudo install -m 0755 yggdrasil-mantenimiento.sh /usr/local/sbin/
+echo 'MANT_HOST=hgtech002' | sudo tee /etc/default/yggdrasil-mantenimiento
+```
+
+Pruebas: `bash deploy/cd/tests/prueba-mantenimiento.sh`. Usa un Docker de verdad dentro de un contenedor desechable,
+con apagado y arranque incluidos.
+
 ## Thor: métricas del host
 
 `yggdrasil-thor.timer` ejecuta cada minuto `yggdrasil-thor.sh`, que escribe
