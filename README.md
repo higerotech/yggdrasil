@@ -28,8 +28,8 @@ tablero de pared es **Hlidskjalf**: una tablet que enseña de un vistazo qué es
 | Fase | Artefactos | Gate | Estado |
 |---|---|---|---|
 | 00-project | charter, glosario, clasificación de datos, convención de nombres, identidad | — | approved (2026-09-05) |
-| 01-requirements | PRD F-001 Heimdall; PRD F-002 Hlidskjalf V2 | Gate 0 | approved: `v0.1.0` (2026-09-05); V2, 2026-12-06 |
-| 02-design | arquitectura C4, threat model STRIDE+DREAD, ADR-0001 a ADR-0015; sistema visual y contratos de la V2 | Gate 1 | approved: `v0.2.0` (2026-09-05); V2, 2026-12-06 |
+| 01-requirements | PRD F-001 Heimdall; PRD F-002 Hlidskjalf V2; PRD F-003 integración de Fenrir | Gate 0 | approved: `v0.1.0` (2026-09-05); V2, 2026-12-06 |
+| 02-design | arquitectura C4, threat model STRIDE+DREAD, ADR-0001 a ADR-0016; sistema visual y contratos de la V2 | Gate 1 | approved: `v0.2.0` (2026-09-05); V2, 2026-12-06 |
 | 03-implementation | `deploy/` (Compose, configuraciones, Sleipnir, Nornas, Thor, Fáfnir), baseline de configuración, triaje de CVEs, historial del repo | Gate 2 | approved: `v0.3.0` (2026-09-05) |
 | 04-testing | plan de verificación sobre el despliegue en midgard; inventario de las pruebas automatizadas | Gate 3 | approved: `v0.5.0` (2026-09-09) |
 | 05-deployment | despliegue continuo: C4 Deployment, pipeline, rollback, runbook y piloto de nidavellir | Gate 4 | en curso desde el 2026-10-19 |

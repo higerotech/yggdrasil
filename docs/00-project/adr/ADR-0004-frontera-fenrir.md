@@ -39,3 +39,7 @@ Fenrir (Frigate NVR) se implementa y opera desde el proyecto independiente `nvr-
 >
 > La frontera de este ADR vuelve a ser la vigente. El nombre Fenrir sigue reservado en `naming.md`.
 > El riesgo de contención de recursos con el NVR ya no aplica a midgard.
+
+> **Revisión 2026-12-27 — Fenrir vuelve, en nidavellir.** La integración que pedía este ADR es el
+> [PRD F-003](../../01-requirements/fenrir-integracion.md) y [ADR-0016](ADR-0016-integracion-fenrir-nidavellir.md). La
+> frontera no cambia: Fenrir se despliega y se presupuesta desde su repositorio.
