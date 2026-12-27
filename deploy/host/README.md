@@ -220,6 +220,46 @@ Comprobación: `systemctl show -p ExecStop --value nftables` no imprime nada. La
 - sin el drop-in, `try-restart` se lleva una tabla ajena;
 - con él, `try-restart`, `reload` y `stop` la respetan.
 
+## Vecino fijo del Pi (`vecino-pi`, HIG-273)
+
+midgard deja pasar al Pi de Vanaheim por su IP (la puerta de Vanaheim, `deploy/README.md`). Sin más, otro equipo de la
+LAN podría contestar por ARP con esa IP y recibir lo que midgard le manda. `vecino-pi.sh` ata la IP a la MAC del Pi con
+un vecino permanente en `lan`. **No protege de quien además clone la MAC.**
+
+- La IP y la MAC salen de la reserva `dhcp-host=<mac>,nodepi,<ip>` de `/etc/dnsmasq.d/*.conf`. No se escriben en el repo.
+- Si la reserva falta, se contradice o no es válida, no cambia nada, dice por qué y sale con error. `install-host.sh`
+  avisa y sigue con lo demás.
+- Se aplica al momento con `ip neigh`, y para los arranques con un drop-in en
+  `/etc/systemd/network/10-netplan-lan.network.d/vecino-pi.conf`. Nunca recarga la red.
+- `vecino-pi.timer` lo revisa cada minuto y lo repone si falta. Hace falta porque networkd no lee el drop-in hasta que
+  arranca: si `lan` pierde el cable antes, borra el vecino. Cuando repone algo, lo dice en
+  `journalctl -u vecino-pi.service`.
+
+**Hace falta `dhcp-broadcast` en dnsmasq.** Sin él, dnsmasq escribe la entrada ARP al contestar a un DHCP y el vecino deja
+de ser permanente. Lo provoca el propio Pi al pedir su IP, y cualquiera de la LAN que sepa la MAC del Pi, sin clonarla. El
+temporizador lo repone en un minuto, pero el truco se puede repetir. Con `dhcp-broadcast`, las respuestas van por difusión
+y dnsmasq no toca la tabla. Una vez, en midgard (el reinicio deja a la casa sin DNS alrededor de un segundo):
+
+```bash
+echo dhcp-broadcast | sudo tee /etc/dnsmasq.d/dhcp-broadcast.conf
+sudo dnsmasq --test && sudo systemctl restart dnsmasq
+```
+
+`vecino-pi.sh` avisa si falta.
+
+**Si se cambia la placa del Pi**, su MAC es otra y midgard deja de hablarle: actualiza la reserva y repite
+`sudo vecino-pi.sh`.
+
+Para deshacerlo, `sudo vecino-pi.sh --quitar`.
+
+**Tras cambiar la IP del Pi o usar `--quitar`, reinicia midgard cuando se pueda.** Si había arrancado con el drop-in viejo,
+networkd aún lo recuerda, y un corte de cable vuelve a fijar la IP retirada: el equipo que la herede no hablaría con
+midgard hasta el arranque siguiente.
+
+Comprobar: `ip neigh show dev lan nud permanent`.
+
+Prueba: `bash deploy/host/tests/prueba-vecino-pi.sh`.
+
 ## Relación con la alerta `HogarSinRuta`
 
 Son complementarios y el orden importa. El guardián corre cada minuto y remedia en ~20 s;

@@ -100,6 +100,20 @@ else
 fi
 
 echo
+echo "== Vecino fijo del Pi de Vanaheim (HIG-273) =="
+cambio_vecino=0
+copiar_si_cambia "$ORIGEN/vecino-pi.sh"      "$DESTINO_BIN/vecino-pi.sh"           0755 || true
+copiar_si_cambia "$ORIGEN/vecino-pi.service" "$DESTINO_UNIDADES/vecino-pi.service" 0644 && cambio_vecino=1 || true
+copiar_si_cambia "$ORIGEN/vecino-pi.timer"   "$DESTINO_UNIDADES/vecino-pi.timer"   0644 && cambio_vecino=1 || true
+[[ $cambio_vecino == 1 ]] && ejecutar systemctl daemon-reload
+# Si la reserva del Pi falta o no es valida, el script no cambia nada: se avisa y se sigue
+if ejecutar "$DESTINO_BIN/vecino-pi.sh"; then
+    ejecutar systemctl enable --now vecino-pi.timer
+else
+    echo "  AVISO: el vecino fijo del Pi no se ha aplicado"
+fi
+
+echo
 echo "== Comprobacion =="
 if [[ $DRY_RUN == 1 ]]; then
     echo "  [dry-run] no se comprueba nada"

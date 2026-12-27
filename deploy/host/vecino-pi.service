@@ -1,0 +1,22 @@
+# /etc/systemd/system/vecino-pi.service
+# Repone el vecino fijo del Pi si el kernel lo ha perdido. Lo dispara vecino-pi.timer.
+[Unit]
+Description=Repone el vecino ARP fijo del Pi de Vanaheim
+Documentation=https://github.com/higerotech/yggdrasil/blob/main/deploy/host/README.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vecino-pi.sh --repone
+TimeoutStartSec=15
+# Una vuelta por minuto: al journal va lo que diga el script, que solo habla si cambia algo o falla, y no el
+# «Starting» y «Finished» de systemd en cada una
+SyslogLevel=notice
+LogLevelMax=notice
+# Solo lee el drop-in y toca la tabla de vecinos
+CapabilityBoundingSet=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_NETLINK AF_UNIX

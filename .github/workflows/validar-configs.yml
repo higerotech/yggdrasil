@@ -32,6 +32,7 @@ env:
   LOKI: grafana/loki:3.7.9
   ALLOY: grafana/alloy:v1.21.3
   SOCKETPROXY: wollomatic/socket-proxy:1.13.2
+  NGINX: nginx:1.30.9-alpine-slim
 
 jobs:
   configs:
@@ -74,6 +75,11 @@ jobs:
           docker compose -f deploy/nidavellir/gna.yml config -q
       - name: "Gná de punta a punta: solo los logs de Hive llegan a Loki, y el proxy no deja más que leer"
         run: bash deploy/nidavellir/tests/prueba-gna.sh
+      - name: "Puerta de Vanaheim: el compose, y la puerta con nginx, Mimir y Loki reales"
+        run: |
+          bash deploy/puerta-vanaheim/tests/prueba-compose.sh
+          bash deploy/puerta-vanaheim/tests/prueba-puerta.sh
+          bash deploy/puerta-vanaheim/tests/prueba-aguante.sh   # después, nunca a la vez: comparten redes
       - name: amtool check-config
         run: docker run --rm -v "$PWD/deploy/alertmanager:/cfg:ro" --entrypoint amtool "$AM" check-config /cfg/alertmanager.yml
       - name: blackbox --config.check
@@ -101,7 +107,7 @@ jobs:
           docker build -q -t yggdrasil-sync:ci sync/
       - name: ShellCheck de los scripts
         run: |
-          docker run --rm -v "$PWD/deploy:/mnt:ro" koalaman/shellcheck:v0.10.0 -S warning /mnt/scripts/render.sh /mnt/scripts/deploy.sh /mnt/sleipnir/sleipnir.sh /mnt/sleipnir/tests/prueba-sleipnir.sh /mnt/sync/sync.sh /mnt/cd/bootstrap-midgard.sh /mnt/cd/yggdrasil-respaldar.sh /mnt/cd/yggdrasil-respaldo-aviso.sh /mnt/cd/yggdrasil-vigia-servicios.sh /mnt/cd/yggdrasil-thor.sh /mnt/cd/tests/prueba-thor.sh /mnt/cd/tests/prueba-respaldar.sh /mnt/cd/yggdrasil-corriente.sh /mnt/cd/tests/prueba-corriente.sh /mnt/cd/yggdrasil-baldr.sh /mnt/cd/tests/prueba-baldr.sh /mnt/cd/tests/prueba-vigia-servicios.sh /mnt/cd/yggdrasil-actualizar.sh /mnt/cd/tests/prueba-actualizar.sh /mnt/host/wan-balancer.sh /mnt/host/wan-watchdog.sh /mnt/host/install-host.sh /mnt/host/tests/prueba-sandbox-guardian.sh /mnt/host/tests/prueba-quorum.sh /mnt/host/tests/prueba-perdida.sh /mnt/host/tests/prueba-rescate-usb.sh /mnt/host/medir-tuneles.sh /mnt/host/pia-tunel.sh /mnt/host/tests/prueba-pia.sh /mnt/host/tests/prueba-nftables-sin-flush.sh /mnt/cd/revisar-adr-0009.sh /mnt/cd/tests/prueba-revision.sh /mnt/tests/prueba-montaje-config.sh /mnt/nidavellir/tests/prueba-gna.sh
+          docker run --rm -v "$PWD/deploy:/mnt:ro" koalaman/shellcheck:v0.10.0 -S warning /mnt/host/vecino-pi.sh /mnt/host/tests/prueba-vecino-pi.sh /mnt/puerta-vanaheim/arranca.sh /mnt/puerta-vanaheim/tests/comun.sh /mnt/puerta-vanaheim/tests/prueba-compose.sh /mnt/puerta-vanaheim/tests/prueba-puerta.sh /mnt/puerta-vanaheim/tests/prueba-aguante.sh /mnt/scripts/render.sh /mnt/scripts/deploy.sh /mnt/sleipnir/sleipnir.sh /mnt/sleipnir/tests/prueba-sleipnir.sh /mnt/sync/sync.sh /mnt/cd/bootstrap-midgard.sh /mnt/cd/yggdrasil-respaldar.sh /mnt/cd/yggdrasil-respaldo-aviso.sh /mnt/cd/yggdrasil-vigia-servicios.sh /mnt/cd/yggdrasil-thor.sh /mnt/cd/tests/prueba-thor.sh /mnt/cd/tests/prueba-respaldar.sh /mnt/cd/yggdrasil-corriente.sh /mnt/cd/tests/prueba-corriente.sh /mnt/cd/yggdrasil-baldr.sh /mnt/cd/tests/prueba-baldr.sh /mnt/cd/tests/prueba-vigia-servicios.sh /mnt/cd/yggdrasil-actualizar.sh /mnt/cd/tests/prueba-actualizar.sh /mnt/host/wan-balancer.sh /mnt/host/wan-watchdog.sh /mnt/host/install-host.sh /mnt/host/tests/prueba-sandbox-guardian.sh /mnt/host/tests/prueba-quorum.sh /mnt/host/tests/prueba-perdida.sh /mnt/host/tests/prueba-rescate-usb.sh /mnt/host/medir-tuneles.sh /mnt/host/pia-tunel.sh /mnt/host/tests/prueba-pia.sh /mnt/host/tests/prueba-nftables-sin-flush.sh /mnt/cd/revisar-adr-0009.sh /mnt/cd/tests/prueba-revision.sh /mnt/tests/prueba-montaje-config.sh /mnt/nidavellir/tests/prueba-gna.sh
 
   guardian:
     name: "Guardián: render.sh dentro del sandbox de wan-watchdog"
@@ -117,6 +123,8 @@ jobs:
         run: bash deploy/host/tests/prueba-perdida.sh
       - name: Rescate de adaptadores USB colgados del guardián (/sys, ip, ping y journalctl simulados)
         run: bash deploy/host/tests/prueba-rescate-usb.sh
+      - name: Vecino fijo del Pi (ip y systemd-networkd reales, en un contenedor sin red)
+        run: bash deploy/host/tests/prueba-vecino-pi.sh
       - name: Túnel PIA (curl, wg, ip y ping simulados) y nft -c de la tabla real del desvío
         run: |
           command -v nft >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq nftables; }
@@ -192,7 +200,7 @@ jobs:
         run: docker run --rm -v "$PWD/deploy:/deploy:ro" aquasec/trivy:0.66.0 config --exit-code 0 --severity HIGH,CRITICAL /deploy
       - name: Trivy image (CRITICAL/HIGH, sin bloquear hasta triaje)
         run: |
-          for img in "$PROM" "$AM" "$BB" "$GRAFANA" "$MOSQ" "$NODERED" "$TEMPO" "$SOCAT" "$LOKI" "$ALLOY" "$SOCKETPROXY"; do
+          for img in "$PROM" "$AM" "$BB" "$GRAFANA" "$MOSQ" "$NODERED" "$TEMPO" "$SOCAT" "$LOKI" "$ALLOY" "$SOCKETPROXY" "$NGINX"; do
             echo "== $img =="
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.66.0 image --exit-code 0 --severity HIGH,CRITICAL --ignore-unfixed "$img"
           done

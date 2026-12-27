@@ -5,16 +5,18 @@
 #
 # Presupuesto RNF01 (RAM real del stack ≤ 1.5 GB): el criterio del PRD y de TA-12 es el uso medido
 # con `docker stats`, no la suma de techos. Los `mem_limit` son límites por contenedor, no reservas,
-# y suman 64 + 128 + 16 + 512 + 128 + 512 (Heimdall y Thor) + 64 + 256 (Ratatosk y Nornas, ADR-0006) + 512 (Saga,
-# ADR-0008) + 32 (su puerta) + 512 + 32 (Loki y su puerta, ADR-0013) = 2768 MB. Saga en reposo usa 21 MiB (medido en
+# y suman 64 + 128 + 16 + 768 + 128 + 512 (Heimdall y Thor) + 64 + 256 (Ratatosk y Nornas, ADR-0006) + 512 (Saga,
+# ADR-0008) + 32 (su puerta) + 512 + 32 (Loki y su puerta, ADR-0013) + 64 (la puerta de Vanaheim) = 3088 MB. Saga en reposo usa 21 MiB (medido en
 # local, 2026-10-19); el 2026-11-20 midgard tenía 5 GB disponibles con todo lo que corre en él.
 # Uso real medido en 24 h (TA-12, antes de Thor): 406 MiB de media, 554 de pico — un tercio del presupuesto.
 # Odín pasó de 256 a 512 MB el 2026-09-16: rozaba el 86 % de su techo (220 MiB) y un OOM kill
 # se lleva por delante el dashboard y la sesión de Grafana.
+# Mimir pasó de 512 a 768 MB el 2026-12-26 (HIG-273): usaba 330 MiB, y el Pi puede pedirle consultas caras.
 # Puertos publicados, todos solo en la IP LAN (${HOST_LAN_IP}): Odín 3000, Ratatosk 1883 y el editor
 # de Nornas 1880, que sirve también Hlidskjalf, el tablero de pared (/hlidskjalf/, ADR-0007). Las sondas
 # en host-mode escuchan en la IP de docker0 (${DOCKER_HOST_GW}) para que Mimir las scrapee sin
 # exponerlas a la LAN ni a las WAN; la política INPUT de nftables es la segunda barrera (T2).
+# También las puertas, cada una para un solo equipo: Saga 4318, Loki 3100 y Vanaheim 9090 y 3101.
 name: yggdrasil
 
 x-comun: &comun
@@ -104,7 +106,7 @@ services:
     image: prom/prometheus:v3.14.0
     container_name: yggdrasil-prometheus
     read_only: true
-    mem_limit: 512m
+    mem_limit: 768m
     extra_hosts:
       - host.docker.internal:host-gateway   # alcanza a las sondas en host-mode
     volumes:
@@ -116,8 +118,12 @@ services:
       - --storage.tsdb.retention.time=30d    # RF06
       - --web.enable-lifecycle                # POST /-/reload desde la red interna
       - --web.listen-address=:9090
-    networks: [heimdall]
-    # sin `ports:` → solo alcanzable desde la red heimdall (ADR-0003, T2)
+      # Segunda barrera tras la puerta de Vanaheim (HIG-273). La consulta más cara de la casa, una regla de 30 días, gasta
+      # 173 000 muestras y tarda 0,1 s (medido el 2026-12-26). De fábrica son 50 millones y 2 min.
+      - --query.max-samples=500000
+      - --query.timeout=30s
+    networks: [heimdall, vanaheim-entrada]
+    # sin `ports:` → solo alcanzable desde heimdall (ADR-0003, T2) y, para consultar, por la puerta de Vanaheim
     depends_on: [gjallarhorn]
 
   # Gjallarhorn — Alertmanager: agrupa, inhibe y rutea al webhook de Nornas
@@ -251,6 +257,33 @@ services:
     command: ["TCP-LISTEN:3100,fork,reuseaddr,range=${LOKI_EMISORES:-192.168.10.2/32}", "TCP:loki:3100,connect-timeout=5"]
     networks: [loki-entrada]
 
+  # La puerta de Vanaheim (ADR-0006 de vanaheim, HIG-273): el Pi consulta Mimir por el 9090 y envía registros a Loki por
+  # el 3101, y nada más. nginx y no socat, porque hay que mirar el método y la ruta: por el puerto de Mimir se le puede
+  # apagar (--web.enable-lifecycle) y por el de Loki se lee todo. Solo entra la IP de VANAHEIM_EMISOR; sin ella, nadie.
+  # Sin depends_on a propósito: arranca aunque Mimir o Loki falten, y los encuentra cuando llegan.
+  puerta-vanaheim:
+    <<: *comun
+    image: nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+    container_name: yggdrasil-puerta-vanaheim
+    user: "101:101"
+    cap_drop: [ALL]
+    read_only: true
+    mem_limit: 64m                   # cuentan las respuestas de Mimir a medio leer: con 32 se quedó corta en un ensayo
+    pids_limit: 64
+    tmpfs:
+      - /tmp:size=2m,uid=101,gid=101,mode=0700     # el tamaño protege a Loki: ver nginx.conf
+    ports:
+      - "${HOST_LAN_IP}:9090:9090"
+      - "${HOST_LAN_IP}:3101:3101"
+    environment:
+      VANAHEIM_EMISOR: ${VANAHEIM_EMISOR:-}
+      YGG_REV: ${IMAGE_TAG:-local}                    # fuerza recreacion por despliegue; si aún arranca con ficheros viejos, ver arranca.sh
+    volumes:
+      - ./puerta-vanaheim:/etc/puerta:ro
+    entrypoint: ["sh", "/etc/puerta/arranca.sh"]
+    dns: [127.0.0.1]                 # solo los nombres de Docker: si falta Loki, que no se pregunte por «loki» a la LAN
+    networks: [vanaheim-entrada, loki-entrada]
+
   # --- Servicios de plataforma (ADR-0006): compartidos por Heimdall y la domótica ---
 
   # Ratatosk — Mosquitto 2: bus de eventos. Auth obligatoria y ACL por usuario (T3); el archivo de
@@ -358,9 +391,12 @@ networks:
   # Solo para los emisores de trazas (ADR-0008): unirse a ella no da paso a Mimir, Odín ni al resto de heimdall.
   saga:
     name: yggdrasil_saga
-  # Solo la puerta de Loki y Loki (ADR-0013): la puerta no alcanza a Mimir, Odín ni al resto de heimdall.
+  # Solo Loki y sus dos puertas, la de Gná (ADR-0013) y la de Vanaheim: no da paso a Odín ni al resto de heimdall.
   loki-entrada:
     name: yggdrasil_loki_entrada
+  # Solo Mimir y la puerta de Vanaheim (HIG-273), por lo mismo.
+  vanaheim-entrada:
+    name: yggdrasil_vanaheim_entrada
 
 volumes:
   mimir-datos:
