@@ -302,6 +302,52 @@ groups:
             Revisar `systemctl status pia-tunel` y `journalctl -t pia-tunel`. Sin /etc/yggdrasil-pia.env
             la unidad no arranca.
 
+      # --- Túneles de Cloudflare (THOR_TUNELES, HIG-326) ------------------------------------------
+      # Hive y Zitadel tienen dos réplicas cada uno. Con una sin conexiones todo responde desde fuera: ni el SLO
+      # ni ZitadelExternoCaido lo ven, y el siguiente atasco tira el servicio. El corte más largo del 2026-12-26
+      # con las WAN a medias duró 153 s: a los 5 min ya no es un atasco.
+      - alert: TunelSinConexiones
+        expr: yggdrasil_tunel_conexiones == 0
+        for: 5m
+        labels:
+          severity: warning
+          servicio: tunel
+        annotations:
+          titulo: "Túnel {{ $labels.nombre }} sin conexiones"
+          resumen: "{{ $labels.nombre }} lleva 5 min sin conexión con Cloudflare: no hay relevo"
+          descripcion: >-
+            Revisar `docker logs --since 15m {{ $labels.nombre }}` en {{ $labels.host }}. Si es el de la VPN,
+            `systemctl status pia-tunel` en midgard; si es una réplica, sus rutas por wan1 y wan2 (PIA_DIRECTO_WAN).
+            Si su pareja también está a 0, el servicio no se alcanza desde fuera.
+
+      # Un solo aviso por host: los túneles de la VPN caen juntos. Cada caída completa deja 4 cortes, así que 16 son
+      # cuatro en una hora. Del 2026-11-29 al 2026-12-26, hive-tunel llegó a 16 en 12 horas de 28 días.
+      - alert: TunelInestable
+        expr: max by (host) (yggdrasil_tunel_cortes_1h) >= 16
+        labels:
+          severity: warning
+          servicio: tunel
+        annotations:
+          titulo: "Túneles inestables en {{ $labels.host }}"
+          resumen: "Un túnel de {{ $labels.host }} perdió {{ $value }} conexiones en la última hora"
+          descripcion: >-
+            `yggdrasil_tunel_cortes_1h` en Mimir dice cuáles. Si se cortan los de la VPN y no las réplicas, mirar la VPN;
+            si se cortan todos, las WAN de midgard en el tablero de Heimdall. Con las dos réplicas a la vez, Hive y
+            Zitadel siguen respondiendo mientras una aguante.
+
+      - alert: TunelSinLectura
+        expr: yggdrasil_tunel_lectura_ok == 0
+        for: 15m
+        labels:
+          severity: warning
+          servicio: tunel
+        annotations:
+          titulo: "Túnel {{ $labels.nombre }} sin vigilar"
+          resumen: "Thor no sabe cuántas conexiones tiene {{ $labels.nombre }}"
+          descripcion: >-
+            Thor lee `http://<ip del contenedor>:20241/ready` en {{ $labels.host }}. Si cloudflared se actualizó, puede
+            haber cambiado su puerto de métricas.
+
       # --- Infraestructura de midgard (THOR_CONTENEDORES, THOR_ANDVARI) ---------------------------
       # Andvari guarda la clave maestra del gateway: sellado, el gateway responde 503 a todo lo cifrado. Pasa si el
       # contenedor arranca sin su clave de sello (/srv/infra/andvari/secretos/sello.key) o con otra.
