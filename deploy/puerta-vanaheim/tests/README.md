@@ -8,7 +8,7 @@ Si una parece equivocada, se discute en la issue. Este fichero es el contrato. E
 |---|---|---|
 | `prueba-compose.sh` (con `comprueba_compose.py`) | El compose real, interpretado: contenedor, puertos, redes, privacidad y lo que no debía cambiar | 2 s |
 | `prueba-puerta.sh` (con `escenario.py` y `sonda.py`) | La puerta en marcha, con el nginx, el Mimir y el Loki reales | 1 min |
-| `../../host/tests/prueba-vecino-pi.sh` | `vecino-pi.sh` e `install-host.sh`, con el kernel y el systemd-networkd de Ubuntu 24.04 | 20 s (más la imagen, la primera vez) |
+| `../../host/tests/prueba-vecino-pi.sh` | `vecino-pi.sh` e `install-host.sh`, con el kernel, el systemd-networkd y el systemd de Ubuntu 24.04 | 20 s (más la imagen, la primera vez) |
 
 ## Qué debe ejecutar el CI
 
@@ -31,7 +31,8 @@ Corren igual en Git Bash con Docker Desktop. Usan contenedores `prueba-puerta-*`
 ## Contrato de la puerta
 
 Lo marcado **(evaluador)** no estaba decidido en el diseño: es la opción prudente que propuso quien escribió las pruebas.
-Jeremi validó las nueve reglas tal cual el 2026-12-26 (CP-2.1 de T-031).
+Jeremi validó las nueve primeras tal cual el 2026-12-26 (CP-2.1 de T-031). Las que se añadieron después llevan
+**(evaluador, pendiente de validar)** hasta que las confirme.
 
 ### Servicio
 
@@ -111,6 +112,25 @@ Jeremi validó las nueve reglas tal cual el 2026-12-26 (CP-2.1 de T-031).
 - `install-host.sh` lo instala en `/usr/local/sbin/vecino-pi.sh` (ejecutable) y lo ejecuta. Si falla, escribe una línea con
   las palabras «aviso» y «vecino», hace todo lo demás y acaba con 0. Con `--dry-run` no instala ni aplica nada.
 
+### Un corte del cable
+
+networkd no lee el drop-in hasta que arranca, y la instalación no recarga la red. Hasta entonces, si `lan` pierde el
+enlace, networkd borra el vecino que no conoce o repone la MAC que leyó la última vez, y el impostor vuelve a recibir el
+tráfico del Pi. Lo cubren `vecino-pi.service` y `vecino-pi.timer`, en `deploy/host/` **(evaluador, pendiente de validar)**:
+
+- El timer dispara la unidad cada minuto como mucho, también la primera vez, con 15 s de margen como máximo
+  (`AccuracySec`; el de systemd es de 1 min). Se repite con `OnUnitActiveSec` u `OnUnitInactiveSec` y arranca solo con
+  midgard. La unidad ejecuta `/usr/local/sbin/vecino-pi.sh --repone`, y su sandbox tiene que dejarle hacerlo.
+- `--repone` deja en `lan` el vecino guardado en el drop-in, falte o tenga otra MAC. No mira la reserva: un cambio en
+  dnsmasq no entra hasta que se repite la instalación. No recarga la red, no toca la interfaz ni los vecinos de otros.
+- Con todo bien, sale con 0 sin escribir nada ni cambiar la tabla de vecinos. Sin nada instalado, sale con 0 y no pone
+  nada, aunque haya una reserva. Con el drop-in vacío, no toca el vecino que haya.
+- `install-host.sh` copia las dos unidades a `/etc/systemd/system`, hace que systemd las relea y activa y arranca el timer
+  solo si `vecino-pi.sh` fue bien. Si falla con todo ya instalado, el vecino y el timer siguen como estaban. Con
+  `--dry-run` no copia ni activa nada.
+- `--quitar` para y desactiva el timer antes de quitar el vecino. Un `--repone` posterior no lo devuelve. También acaba
+  bien si las unidades no están instaladas.
+
 ## Privacidad
 
 Ni direcciones privadas ni MAC reales en `deploy/puerta-vanaheim/`, en `vecino-pi.sh`, en su prueba ni en el servicio, y
@@ -143,4 +163,7 @@ Los clientes entran por la red de la puerta, con IP fija. Por el puerto publicad
 - El registro de los rechazos, un healthcheck y las alertas de la puerta.
 - `vecino-pi.sh` si `lan` no existe o está caída, si no se ejecuta como root, o si la reserva lleva más campos
   (`,infinite`), otro orden o un comentario detrás.
+- Lo que networkd recuerda y ya no vale, si hay un corte del cable antes de que vuelva a arrancar. Comprobado con el de
+  Ubuntu 24.04: tras un cambio de IP del Pi, repone la IP vieja y `--repone` no la quita; tras `--quitar`, repone el
+  vecino quitado. En los dos casos dura, como mucho, hasta que se reinicia midgard.
 - IPv6: midgard conoce al Pi por IPv4.
