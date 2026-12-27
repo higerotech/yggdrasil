@@ -84,6 +84,9 @@ fase() { echo "== $1 [${SECONDS} s]"; }
 entorno() { echo "FALLO de entorno: $1"; exit 1; }
 minus() { tr 'A-F' 'a-f' <<<"$1"; }
 fijos() { ip -4 neigh show dev lan nud permanent | awk '{print $1, $3}' | sort; }
+# Con pipefail, `orden | grep -q` puede fallar aunque encuentre la linea (grep sale antes de que la orden termine de
+# escribir), y con `!` delante, dar por bueno lo que no lo es. Por eso aqui grep -q lee de <<< o de un fichero.
+direccion() { grep -q 'inet 192.0.2.1/24' <<<"$(ip -4 addr show dev lan)"; }
 es_fijo() { [ "$(fijos)" = "$1 $(minus "$2")" ]; }          # el unico permanente es ese
 termina() { if [ "$fallos" = 0 ]; then echo "$1 [${SECONDS} s]"; exit 0; else echo "$fallos prueba(s) fallan"; exit 1; fi; }
 
@@ -112,7 +115,7 @@ if [ "$1" = --systemd ]; then
     systemctl daemon-reload
     systemctl enable --now vecino-pi.timer > /tmp/salida 2>&1; rc=$?
     comprueba "systemd acepta el timer y lo arranca ($rc)" '[ "$rc" = 0 ] && systemctl is-active --quiet vecino-pi.timer'
-    comprueba "y arranca solo con midgard" 'systemctl show -p Wants --value timers.target | grep -qw vecino-pi.timer'
+    comprueba "y arranca solo con midgard" 'grep -qw vecino-pi.timer <<<"$(systemctl show -p Wants --value timers.target)"'
     comprueba "dispara vecino-pi.service" '[ "$(systemctl show -p Triggers --value vecino-pi.timer)" = vecino-pi.service ]'
     s=$(proximo); a=$(segundos "$(systemctl show -p AccuracyUSec --value vecino-pi.timer)")
     comprueba "el primer disparo llega en un minuto (en $s s, con $a s de margen)" '[ "$s" -le 61 ] && [ "${a:-99}" -le 15 ]'
@@ -142,7 +145,7 @@ if [ "$1" = --systemd ]; then
     journalctl --sync 2>/dev/null
     journalctl _SYSTEMD_UNIT=vecino-pi.service -o cat --no-pager > /tmp/journal 2>/dev/null
     comprueba "sin la interfaz lan, la unidad falla ($rc) y el journal dice por que: $(tail -n 1 /tmp/journal)" \
-        '[ "$rc" != 0 ] && tail -n 3 /tmp/journal | grep -qw lan'
+        '[ "$rc" != 0 ] && grep -qw lan <<<"$(tail -n 3 /tmp/journal)"'
     systemctl reset-failed vecino-pi.service 2>/dev/null
     ip link add lan type dummy && ip addr add 192.0.2.1/24 dev lan && ip link set lan up || entorno "lan"
     systemctl start vecino-pi.timer
@@ -221,7 +224,7 @@ arranca_networkd() {
     /usr/lib/systemd/systemd-networkd > /tmp/networkd.log 2>&1 &
     NETWORKD=$!
     for _ in $(seq 100); do
-        ip -4 addr show dev lan | grep -q 'inet 192.0.2.1/24' && return 0
+        direccion && return 0
         sleep 0.1
     done
     echo "networkd no le dio su direccion a lan en 10 s:"; tail -n 5 /tmp/networkd.log
@@ -267,7 +270,8 @@ quita_testigo() { sed -i '/192.0.2.200/d' "$BASE"; }
 enlace() { cat /sys/class/net/lan/ifindex /sys/class/net/lan/carrier_changes; ip -4 -o addr show dev lan; ip -4 route show; }
 sin_tocar_la_red() {  # sin_tocar_la_red <titulo> <enlace de antes>
     sleep 1
-    comprueba "$1: networkd sigue en su proceso y sin recargar" 'kill -0 "$NETWORKD" && ! ip -4 addr show dev lan | grep -q 192.0.2.200'
+    comprueba "$1: networkd sigue en su proceso y sin recargar" \
+        'kill -0 "$NETWORKD" && d=$(ip -4 addr show dev lan) && ! grep -q 192.0.2.200 <<<"$d"'
     ANTES=$2 comprueba "$1: lan, sus direcciones y sus rutas no cambian" '[ "$(enlace)" = "$ANTES" ]'
     comprueba "$1: ni networkctl, ni netplan, ni systemctl sobre networkd" '! grep -E "networkctl|netplan|networkd" "$LLAMADAS"'
 }
@@ -278,7 +282,7 @@ r=$(reparto)
 comprueba "control: con el Pi apagado, el impostor recibe lo suyo ($r)" '[ "$r" = "0 5" ]'
 
 fase "2. vecino-pi.sh con la tabla ya envenenada"
-comprueba "control: midgard tiene apuntada la MAC del impostor" 'ip neigh show "$PI" dev lan | grep -qi "$MAC_IMPOSTOR"'
+comprueba "control: midgard tiene apuntada la MAC del impostor" 'grep -qi "$MAC_IMPOSTOR" <<<"$(ip neigh show "$PI" dev lan)"'
 reserva "$MAC_PI" "$PI"
 # Una copia en la misma carpeta, con otra MAC: no es un .conf y no cuenta
 echo "dhcp-host=00:00:5E:00:53:55,nodepi,$PI" > /etc/dnsmasq.d/reservas.conf.bak-20260101
@@ -346,7 +350,6 @@ reinicia; sleep 0.5
 comprueba "y tras un arranque no vuelve" '[ -z "$(fijos)" ]'
 
 fase "5. Un corte del cable de lan"
-direccion() { ip -4 addr show dev lan | grep -q 'inet 192.0.2.1/24'; }
 # Se va el enlace hasta que networkd recoge lo suyo, y vuelve
 corta() {
     ip -n casa link set midgard down
@@ -458,7 +461,7 @@ piden() {  # alguien pide en nombre del Pi; vuelve cuando dnsmasq ha contestado
     rm -f /tmp/leases
     grep -qF "DHCPACK(lan) $PI " /tmp/dnsmasq.log || { cat /tmp/dnsmasq.log; entorno "dnsmasq no contesta a la peticion"; }
 }
-avisa() { grep -i aviso /tmp/salida | grep -qF dhcp-broadcast; }
+avisa() { grep -qF dhcp-broadcast <<<"$(grep -i aviso /tmp/salida)"; }
 calla() { ! grep -qiE 'aviso|broadcast' /tmp/salida; }
 sube impostor; baja pi
 reserva "$MAC_PI" "$PI"
@@ -569,7 +572,7 @@ rm -f /etc/dnsmasq.d/*
 instala; rc=$?
 [ "$rc" = 0 ] || tail -n 5 /tmp/salida
 comprueba "sin reserva, install-host.sh acaba bien ($rc)" '[ "$rc" = 0 ]'
-comprueba "sin reserva, avisa del vecino" 'grep -i aviso /tmp/salida | grep -qi vecino'
+comprueba "sin reserva, avisa del vecino" 'grep -qi vecino <<<"$(grep -i aviso /tmp/salida)"'
 comprueba "sin reserva, hace todo lo demas" '[ -x /usr/local/sbin/pia-tunel.sh ] && [ -x /usr/local/sbin/wan-balancer.sh ] && grep -q "== Comprobacion ==" /tmp/salida'
 comprueba "sin reserva, no deja vecino ni drop-in" '[ -z "$(fijos)" ] && [ ! -e "$DROPIN" ]'
 comprueba "sin reserva, no activa ni arranca el timer" '[ ! -e "$TIMER.activado" ] && [ ! -e "$TIMER.arrancado" ]'

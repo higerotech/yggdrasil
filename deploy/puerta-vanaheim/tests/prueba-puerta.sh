@@ -66,25 +66,37 @@ cambio_que_vale() {
     toca cambia '*.conf' 's/403/418/g' || return 1
     sonda pi cambia-a "$CAMBIA" 418 30 || return 1
     # Ahora, un programa de arranque que ni se deja leer: si se reiniciara con él, ya no volvería
-    toca cambia '*.sh' '$a if then (' || return 1
-    no_vale cambia "$CAMBIA" 418
+    no_vale cambia '*.sh' '$a if then (' "$CAMBIA" 418
 }
 cambio_que_no_vale() {
-    toca rota '*.conf' '$a esto no es nginx {' || return 1
-    no_vale rota "$ROTA" 403 || return 1
+    no_vale rota '*.conf' '$a esto no es nginx {' "$ROTA" 403 || return 1
     toca rota '*.conf' '$d; s/403/418/g' || return 1
     echo "      y con el fichero ya corregido:"
     sonda pi cambia-a "$ROTA" 418 30
 }
-no_vale() {  # no_vale <copia> <ip> <código de los rechazos>
-    local antes desde r=0
-    antes=$(vida "puerta-$1"); desde=$(date +%s)
-    sonda pi sigue-en "$2" "$3" 22 || r=1
+# Lo que se busca en el registro es que diga que no valen: ni «válida» a secas, ni un [error] de nginx por una petición.
+# Con LC_ALL=C y (á|a), da igual el idioma del sistema.
+NO_VALEN='emerg|syntax error|inv(á|a)lid|no (es|son) v(á|a)lid|no vale'
+# El registro va a un fichero y se busca ahí: con pipefail, `docker logs | grep -q` falla a veces aunque encuentre la
+# línea, porque grep sale antes de que docker termine de escribir.
+registro() { docker logs "prueba-puerta-puerta-$1" > "$TMP/registro-$1" 2>&1; }
+no_vale() {  # no_vale <copia> <patrón de ficheros> <programa de sed> <ip> <código de los rechazos>
+    local antes lineas r=0
+    # Antes de cambiar nada: el aviso puede llegar nada más hacerlo. Por líneas y no por la hora, que en Docker Desktop
+    # no es la de esta máquina.
+    antes=$(vida "puerta-$1")
+    registro "$1" || { echo "FALLO de entorno: docker logs"; return 1; }
+    lineas=$(wc -l < "$TMP/registro-$1")
+    toca "$1" "$2" "$3" || return 1
+    sonda pi sigue-en "$4" "$5" 22 || r=1
     [ "$(vida "puerta-$1")" = "$antes" ] || { echo "FALLO con ficheros que no valen, se reinicia"; r=1; }
-    if docker logs --since "$desde" "prueba-puerta-puerta-$1" 2>&1 | grep -iqE 'v[aá]lid|emerg|error'; then
+    registro "$1" || { echo "FALLO de entorno: docker logs"; return 1; }
+    tail -n "+$((lineas + 1))" "$TMP/registro-$1" > "$TMP/registro-$1-nuevo"
+    if LC_ALL=C grep -aiqE "$NO_VALEN" "$TMP/registro-$1-nuevo"; then
         echo "ok    y en su registro dice que no valen"
     else
-        echo "FALLO en su registro no dice que los ficheros nuevos no valen"; r=1
+        echo "FALLO en su registro no dice que los ficheros nuevos no valen. Dice:"; r=1
+        cat "$TMP/registro-$1-nuevo"
     fi
     return "$r"
 }
