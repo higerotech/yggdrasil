@@ -13,6 +13,9 @@
 # Nunca recarga la red. El vecino se pone con `ip neigh` y, para los arranques, con un drop-in de systemd-networkd.
 # networkd no relee ese drop-in hasta que arranca. Si `lan` pierde el cable antes, networkd borra el vecino que no
 # conoce, o vuelve a poner el que leyo la ultima vez: por eso vecino-pi.timer lo revisa cada minuto.
+#
+# dnsmasq tambien lo estropea: al contestar a un DHCP escribe el mismo la entrada ARP y deja de ser permanente, y basta
+# con que otro equipo pida la IP en nombre del Pi. Se evita con `dhcp-broadcast` en su configuracion (README.md).
 
 set -euo pipefail
 
@@ -71,6 +74,10 @@ quita_vecino() {  # solo si es fijo: uno aprendido por ARP no es nuestro
     ip neigh del "$1" dev "$INTERFAZ"
 }
 
+# Uno a la vez: que el temporizador no reponga lo viejo mientras se instala lo nuevo
+exec 9< "${BASH_SOURCE[0]}"
+flock -w 10 9 || falla "otra ejecucion no termina"
+
 case "${1:-}" in
     "") ;;
     --repone)  # sin mirar la reserva: solo mantiene lo que se instalo
@@ -78,7 +85,7 @@ case "${1:-}" in
         [[ -n $ip && -n $mac ]] || exit 0
         [[ "$(ip -4 neigh show "$ip" dev "$INTERFAZ" nud permanent)" != *"lladdr $mac "* ]] || exit 0
         ip neigh replace "$ip" lladdr "$mac" nud permanent dev "$INTERFAZ"
-        echo "<5>vecino-pi: el vecino del Pi se habia perdido en $INTERFAZ; repuesto"
+        echo "vecino-pi: el vecino del Pi se habia perdido en $INTERFAZ; repuesto"
         exit 0 ;;
     --quitar)
         # Primero el temporizador, o lo volveria a poner
@@ -118,4 +125,8 @@ if [[ ! -f $DROPIN ]] || ! cmp -s "$nuevo" "$DROPIN" || [[ "$(stat -c %a "$DROPI
     echo "vecino-pi: fijado en $INTERFAZ y guardado en $DROPIN"
 else
     echo "vecino-pi: fijado en $INTERFAZ; $DROPIN ya estaba igual"
+fi
+
+if ! grep -qsE '^[[:space:]]*dhcp-broadcast[[:space:]]*(#.*)?$' "$DNSMASQ_DIR"/*.conf; then
+    echo "vecino-pi: AVISO: falta dhcp-broadcast en $DNSMASQ_DIR; una peticion DHCP puede soltar el vecino hasta un minuto" >&2
 fi

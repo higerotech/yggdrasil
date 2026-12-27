@@ -8,7 +8,9 @@ Documentation=https://github.com/higerotech/yggdrasil/blob/main/deploy/host/READ
 Type=oneshot
 ExecStart=/usr/local/sbin/vecino-pi.sh --repone
 TimeoutStartSec=15
-# Una vuelta por minuto: al journal solo va lo que cambia algo (el script lo marca como aviso)
+# Una vuelta por minuto: al journal va lo que diga el script, que solo habla si cambia algo o falla, y no el
+# «Starting» y «Finished» de systemd en cada una
+SyslogLevel=notice
 LogLevelMax=notice
 # Solo lee el drop-in y toca la tabla de vecinos
 CapabilityBoundingSet=CAP_NET_ADMIN

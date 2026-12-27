@@ -235,11 +235,28 @@ un vecino permanente en `lan`. **No protege de quien además clone la MAC.**
   arranca: si `lan` pierde el cable antes, borra el vecino. Cuando repone algo, lo dice en
   `journalctl -u vecino-pi.service`.
 
+**Hace falta `dhcp-broadcast` en dnsmasq.** Sin él, dnsmasq escribe la entrada ARP al contestar a un DHCP y el vecino deja
+de ser permanente. Lo provoca el propio Pi al pedir su IP, y cualquiera de la LAN que sepa la MAC del Pi, sin clonarla. El
+temporizador lo repone en un minuto, pero el truco se puede repetir. Con `dhcp-broadcast`, las respuestas van por difusión
+y dnsmasq no toca la tabla. Una vez, en midgard (el reinicio deja a la casa sin DNS alrededor de un segundo):
+
+```bash
+echo dhcp-broadcast | sudo tee /etc/dnsmasq.d/dhcp-broadcast.conf
+sudo dnsmasq --test && sudo systemctl restart dnsmasq
+```
+
+`vecino-pi.sh` avisa si falta.
+
 **Si se cambia la placa del Pi**, su MAC es otra y midgard deja de hablarle: actualiza la reserva y repite
 `sudo vecino-pi.sh`.
 
-Para deshacerlo, `sudo vecino-pi.sh --quitar`. Si midgard ya había arrancado con el drop-in, un corte de cable vuelve a
-poner el vecino hasta el arranque siguiente. Comprobar: `ip neigh show dev lan nud permanent`.
+Para deshacerlo, `sudo vecino-pi.sh --quitar`.
+
+**Tras cambiar la IP del Pi o usar `--quitar`, reinicia midgard cuando se pueda.** Si había arrancado con el drop-in viejo,
+networkd aún lo recuerda, y un corte de cable vuelve a fijar la IP retirada: el equipo que la herede no hablaría con
+midgard hasta el arranque siguiente.
+
+Comprobar: `ip neigh show dev lan nud permanent`.
 
 Prueba: `bash deploy/host/tests/prueba-vecino-pi.sh`.
 
