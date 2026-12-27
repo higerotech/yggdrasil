@@ -11,6 +11,14 @@
 # Cuando midgard no tiene ruta (hogar:ruta_up == 0), las sondas no miden a Hive: ese rato no se escribe y no
 # cuenta ni a favor ni en contra. De eso ya avisa HogarSinRuta.
 #
+# Tampoco cuenta la sonda que no salió de la casa (HIG-325). El 2026-12-02 las WAN perdían conexiones con la ruta
+# arriba, y el SLO le cargó a Hive 717 fallos que no eran suyos. Cuando falla Hive, Cloudflare contesta (502, 530):
+# hay conexión. Se descarta el fallo que cumple las dos cosas:
+#   - la sonda no llegó a conectar (fase connect a 0);
+#   - en el último minuto falló alguna de las 7 sondas TLS de la casa a destinos ajenos.
+# La segunda hace falta porque connect también vale 0 si falla el TLS: sin ella, un certificado caducado de Hive no
+# contaría. Repetido sobre el historial: el 2-dic pasa de 717 fallos a 6; el 25-dic (Hive caído) sigue en 208.
+#
 # Alertas de quema del presupuesto, de ventana doble (Google SRE workbook, cap. 5). El presupuesto es el 0,5 %:
 #   - rápida: a 14,4 veces se gasta el 2 % del presupuesto en 1 h (una caída total avisa en unos 6 min);
 #   - lenta: a 6 veces se gasta el 5 % en 6 h (un fallo intermitente).
@@ -18,8 +26,17 @@ groups:
   - name: hive_slo_sli
     interval: 15s
     rules:
+      # 1 si la sonda falló sin salir de la casa. Va antes de hive:sonda_ok, que la usa en la misma evaluación.
+      - record: hive:sonda_sin_medir
+        expr: >-
+          (probe_success{job="hive_externo"} == bool 0)
+          * on (componente) (probe_http_duration_seconds{job="hive_externo", phase="connect"} == bool 0)
+          * on () group_left () (1 - min(min_over_time(probe_success{job=~"hogar_tls|blackbox_tls_wan[0-9]+"}[1m])))
       - record: hive:sonda_ok
-        expr: probe_success{job="hive_externo"} and on () (hogar:ruta_up == 1)
+        expr: >-
+          probe_success{job="hive_externo"}
+          and on () (hogar:ruta_up == 1)
+          unless on (componente) (hive:sonda_sin_medir == 1)
       # Solo de las respuestas buenas: una caída la cuenta la disponibilidad, no la latencia.
       - record: hive:sonda_rapida
         expr: >-
@@ -111,6 +128,22 @@ groups:
           descripcion: >-
             La latencia del /health de {{ $labels.componente }} desde fuera está fuera del SLO. En Odín, el
             tablero «Hive · SLO»: si es todo a la vez, mirar las WAN de midgard (tablero de Heimdall).
+
+      # Lo que no se mide no gasta presupuesto, pero tampoco se ve. En la peor hora del 2026-12-02 fue el 29 %.
+      - alert: HiveSLOSondaCiega
+        expr: avg_over_time(hive:sonda_sin_medir[1h]) > 0.5 unless on () (hogar:ruta_up == 0)
+        for: 15m
+        labels:
+          severity: warning
+          servicio: hive
+        annotations:
+          titulo: "SLO de {{ $labels.componente }} sin medir"
+          resumen: "Más de la mitad de las sondas de {{ $labels.componente }} no salen de la casa"
+          descripcion: >-
+            En la última hora, más de la mitad de las sondas de {{ $labels.componente }} no llegaron a conectar
+            mientras fallaban otras conexiones de la casa. No gastan presupuesto, y una caída de Hive en este rato no
+            se vería: comprobar https://{{ $labels.componente }}.higerotech.com/health desde otra red y mirar las WAN
+            de midgard en el tablero de Heimdall.
 
       # Sin sondas no hay SLO: una sonda rota no debe parecer un mes perfecto.
       - alert: HiveSLOSinSondas
