@@ -9,6 +9,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.44] - 2026-12-27
+
+**El Pi de Vanaheim puede consultar Mimir y enviar registros a Loki, y nada más.** Necesita `VANAHEIM_EMISOR` en el `.env`
+de midgard antes de desplegar. Mimir se recrea una vez. El vecino fijo del Pi se instala a mano después.
+
 ### Añadido
 
 - **La puerta de Vanaheim: el Pi consulta Mimir y envía registros a Loki, y nada más (HIG-273).** Un nginx publica en la
@@ -1922,7 +1927,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.43...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.44...HEAD
+[0.5.44]: https://github.com/higerotech/yggdrasil/compare/v0.5.43...v0.5.44
 [0.5.43]: https://github.com/higerotech/yggdrasil/compare/v0.5.42...v0.5.43
 [0.5.42]: https://github.com/higerotech/yggdrasil/compare/v0.5.41...v0.5.42
 [0.5.41]: https://github.com/higerotech/yggdrasil/compare/v0.5.40...v0.5.41
