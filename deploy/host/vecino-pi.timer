@@ -1,0 +1,15 @@
+# /etc/systemd/system/vecino-pi.timer
+# Cada minuto. networkd no relee el drop-in hasta que arranca: si `lan` pierde el cable antes, el vecino desaparece (o
+# vuelve el que networkd leyo la ultima vez). Como la instalacion no recarga la red, esto cubre ese hueco.
+[Unit]
+Description=Comprueba cada minuto el vecino ARP fijo del Pi de Vanaheim
+Documentation=https://github.com/higerotech/yggdrasil/blob/main/deploy/host/README.md
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+Unit=vecino-pi.service
+
+[Install]
+WantedBy=timers.target
