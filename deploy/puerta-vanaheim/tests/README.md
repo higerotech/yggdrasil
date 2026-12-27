@@ -8,7 +8,7 @@ Si una parece equivocada, se discute en la issue. Este fichero es el contrato. E
 |---|---|---|
 | `prueba-compose.sh` (con `comprueba_compose.py`) | El compose real, interpretado: contenedor, puertos, redes, privacidad y lo que no debía cambiar | 2 s |
 | `prueba-puerta.sh` (con `escenario.py` y `sonda.py`) | La puerta en marcha, con el nginx, el Mimir y el Loki reales | 1 min |
-| `prueba-aguante.sh` (con los mismos) | Nada de lo que la puerta deja pasar tumba a Loki | 1 min |
+| `prueba-aguante.sh` (con los mismos) | Nada de lo que la puerta deja pasar tumba a Mimir ni a Loki | 1 min |
 | `../../host/tests/prueba-vecino-pi.sh` | `vecino-pi.sh` e `install-host.sh`, con el kernel, el systemd-networkd, el systemd y el dnsmasq de Ubuntu 24.04 | 25 s (más la imagen, la primera vez) |
 
 ## Qué debe ejecutar el CI
@@ -58,8 +58,8 @@ Jeremi validó las nueve primeras tal cual el 2026-12-26 (CP-2.1 de T-031). Las 
 
 ### 9090, hacia Mimir
 
-- Solo `GET` de `/api/v1/query` y `/api/v1/query_range`, con cualquier consulta, que llega intacta. Todo lo demás, 403.
-  `HEAD` también es 403.
+- Solo `GET` de `/api/v1/query` y `/api/v1/query_range`, con una consulta sencilla. Todo lo demás, 403. `HEAD` también es
+  403.
 - La ruta tiene que venir escrita exactamente así. `//api/v1/query`, `/api/v1/quer%79`, `/api/v1/query/` y parecidas dan
   403, aunque al normalizarlas fueran la misma.
 - Las peticiones malformadas pueden dar cualquier 4xx (o 501 o 505) o cerrar la conexión. nginx contesta por su cuenta a
@@ -72,6 +72,25 @@ Jeremi validó las nueve primeras tal cual el 2026-12-26 (CP-2.1 de T-031). Las 
 - Si Mimir no contesta, 504 a los 10 s (se admite 502 o 503, entre 8,5 y 13 s).
 - Las respuestas grandes llegan enteras aunque el Pi lea despacio (la prueba usa una de más de 1 MB).
 
+#### Qué consultas pasan
+
+Lo decidió Jeremi el 2026-12-26: solo las sencillas. Sustituye a «cualquier consulta». Con PromQL entero, una línea basta
+para dejar a Mimir sin memoria, y Mimir es quien avisa a la casa.
+
+- Una métrica con sus etiquetas exactas (`=`) y, como mucho, una función de tiempo: `rate`, `increase`, `avg_over_time`,
+  `max_over_time` o `min_over_time`, con ventana de hasta 1 hora. Por ejemplo, `up`, `up{}`, `up{a="b",c="d"}` o
+  `max_over_time(up{a="b"}[1h])`. El nombre puede llevar `:`.
+- Los valores de etiqueta admiten letras, cifras, `_ . : / ~ - +`, coma y espacio. Hay espacios donde PromQL los admite
+  entre las etiquetas y dentro del paréntesis.
+- Los signos valen tal cual o codificados con `%`, y el espacio como `%20` o `+`. Un `+` de verdad en un valor es `%2B`.
+- Parámetros: un solo `query` y, además, solo `start`, `end`, `step`, `time` y `timeout`, en cualquier orden.
+- La consulta llega intacta: por la puerta sale lo mismo que preguntando a Mimir.
+- Todo lo demás da 403 y no llega a Mimir: operadores, `=~`, `!=`, `!~`, subconsultas, `offset`, `@`, otras funciones o
+  anidadas, agregaciones, literales, selectores sin nombre de métrica, ventanas de más de 1 h o sin función, comillas
+  simples, escapes, letras codificadas, `query` repetido o en mayúsculas y parámetros desconocidos.
+- Lo que mira la puerta es lo mismo que recibe Mimir. Un `#` sin codificar, esté donde esté, da 403: hay programas que
+  cortan ahí la dirección, y para PromQL es un comentario que acaba en el siguiente salto de línea.
+
 ### 3101, hacia Loki
 
 - Solo `POST /loki/api/v1/push`, escrita exactamente así. Todo lo demás, 403. Loki también se lee con `POST`, así que no
@@ -83,16 +102,20 @@ Jeremi validó las nueve primeras tal cual el 2026-12-26 (CP-2.1 de T-031). Las 
   parámetros (`charset`). Con `Content-Encoding`, con otro tipo o sin él, 403. El tope de 1 MB mide lo que llega, no en
   qué se convierte dentro de Loki.
 
-### Ningún envío tumba a Loki
+### Lo permitido no tumba nada
 
-**(evaluador, pendiente de validar)** Loki no se para, no se reinicia ni se queda sin memoria por ningún envío de los
-que la puerta deja pasar. El Pi puede acabar en malas manos.
+**(evaluador, pendiente de validar)** Ni Mimir ni Loki se paran, se reinician o se quedan sin memoria por lo que la
+puerta deja pasar. El Pi puede acabar en malas manos.
 
-- Aguanta 14 envíos de 1 MB a la vez, sin parar, con el JSON que más memoria le cuesta (`{"streams":[{},{},…]}` y otros).
+- Mimir aguanta las consultas permitidas más caras, sin parar y desde 24 conexiones, con la mitad de las respuestas a
+  medio leer: 40 o 400 series de una métrica con un dato cada 5 s, hasta 11 000 pasos y ventanas de 1 h.
+- Mientras, la casa no se queda sin turno: una consulta directa a Mimir de 173 000 muestras, lo que gastan sus reglas de
+  30 días, contesta siempre y en 5 s como máximo, y no se salta ninguna vuelta de las alertas.
+- Loki aguanta 14 envíos de 1 MB a la vez, sin parar, con el JSON que más memoria le cuesta (`{"streams":[{},{},…]}` y otros).
   Los que no quepan pueden recibir 429 o 5xx.
-- Aguanta lo mismo si el Pi envía cada uno y cuelga sin esperar la respuesta.
-- Se mide con el margen de memoria de midgard, donde Loki ya usa unos 190 MB. En la prueba arranca con menos de 50, así
-  que su `mem_limit` se recorta en la diferencia, sin swap, y `GOMEMLIMIT` en la misma proporción.
+- También si el Pi envía cada uno y cuelga sin esperar la respuesta.
+- Se mide con el margen de memoria de midgard, donde Mimir ya usa unos 330 MB y Loki unos 190. En la prueba arrancan con
+  menos de 50, así que su `mem_limit` se recorta en la diferencia, sin swap, y `GOMEMLIMIT` en la misma proporción.
 
 ### Cambios en los ficheros
 
@@ -186,7 +209,8 @@ documentación los mira quien revisa el PR: ahí ya había direcciones de antes 
 
 - los nombres de contenedores, redes y volúmenes, y las direcciones, que son fijas;
 - el almacén de Loki, en memoria (en `prueba-aguante.sh`, en un volumen: ahí la memoria se mide);
-- en `prueba-aguante.sh`, la memoria de Loki, recortada como se explica arriba;
+- en `prueba-aguante.sh`, la memoria de Mimir y de Loki, recortada como se explica arriba;
+- antes de arrancar Mimir se le ponen cuatro horas de datos inventados (`prueba:casa` y `prueba_muchas`), con `promtool`;
 - los destinos de la casa en una copia de `prometheus.yml`, para no llamar a sus equipos desde una prueba;
 - los demás servicios, que no se levantan: en `heimdall` hay un señuelo que hace de Grafana y de Alertmanager.
 
@@ -199,7 +223,11 @@ Los clientes entran por la red de la puerta, con IP fija. Por el puerto publicad
   desplegar, con una consulta desde el Pi y otra desde otro equipo de la LAN.
 - Cuánto tiempo deja de atender la puerta mientras aplica unos ficheros nuevos.
 - Que un cambio a medias (un fichero cortado que aun así es válido) no se aplique.
-- Qué consultas admite la puerta y cuánta memoria puede gastar Mimir con ellas: por decidir.
+- Comentarios en la consulta, nombres de métrica entre comillas, `NaN` e `Inf` (parecen nombres de métrica), y ventanas de
+  hasta 1 h escritas de otra forma que en minutos o en segundos sueltos (`3600s`, `1m30s`, `500ms`).
+- La memoria de la propia puerta. Las respuestas grandes a medio leer cuentan en sus 32 MB y alguna vez la reinician.
+  Vuelve sola y solo lo nota el Pi. `prueba-aguante.sh` lo avisa, pero no falla.
+- Que cientos de MB de registros normales seguidos tumben Loki. Jeremi decidió el 2026-12-26 que se cierra en otra tarea.
 - Llenar el disco de Loki, o su límite de series, con envíos normales.
 - Un valor de `VANAHEIM_EMISOR` que no sea una IPv4 (un nombre, un rango, `all`).
 - El plazo de conexión y el total: se prueba un Mimir que acepta y no contesta, no uno que responda a gotas.

@@ -9,8 +9,9 @@ impide correrlo en otra máquina (la lista está en el README):
   - fuera los demás servicios. En su lugar, los clientes de la prueba y un señuelo en heimdall.
 Modo `completo` (prueba-puerta.sh): la puerta está cinco veces: con emisor, con VANAHEIM_EMISOR vacía, con ella sin
 definir (cada una de su propio `compose config`) y otras dos con emisor sobre una copia de sus ficheros, para cambiarlos.
-Modo `aguante` (prueba-aguante.sh): una puerta, y Loki con la memoria que le queda libre en midgard. Vacío usa mucha
-menos que allí, así que con su límite real la prueba pasaría cosas que en midgard lo tumban.
+Modo `aguante` (prueba-aguante.sh): una puerta, y Mimir y Loki con la memoria que les queda libre en midgard. Vacíos usan
+mucha menos que allí, así que con su límite real la prueba pasaría cosas que en midgard los tumban.
+En los dos, `siembra` deja en Mimir unas horas de datos antes de que arranque, para tener qué consultar.
 
 Uso: escenario.py <dir con base-*.json, prometheus/ y puerta-*/> <dir de tests> <completo|aguante>
 """
@@ -28,8 +29,8 @@ HEIMDALL = "yggdrasil_heimdall"
 DIRECCIONES = {"puerta-vanaheim": 10, "puerta-vacia": 11, "puerta-sin-definir": 12,
                "puerta-cambia": 13, "puerta-rota": 14, "mimir": 20, "loki": 22,
                "testigo": 30, "senuelo": 40, "pi": 17, "ajeno": 171, "vecino": 16}
-# Lo que usa Loki en midgard (dato de T-031, 2026-12-26) y lo que usa aquí recién arrancado, en MB
-USO_REAL = {"loki": 190}
+# Lo que usan en midgard (dato de T-031, 2026-12-26) y lo que usan aquí recién arrancados, en MB
+USO_REAL = {"mimir": 330, "loki": 190}
 USO_VACIO = 50
 
 
@@ -45,6 +46,23 @@ def recorta(servicio, nombre):
         entorno["GOMEMLIMIT"] = f"{int(n) * ahora // antes}{unidad}"
     print(f"{nombre}: {antes >> 20} MB en midgard, donde ya usa {USO_REAL[nombre]}; aquí {ahora >> 20} MB"
           + (f" y GOMEMLIMIT={entorno['GOMEMLIMIT']}" if "GOMEMLIMIT" in entorno else ""))
+
+
+def siembra(fichero, ahora, aguante):
+    """Cuatro horas de datos en OpenMetrics, hasta `ahora`. prueba:casa tiene una serie por valor raro de etiqueta; para
+    prueba-aguante.sh, además, prueba_muchas: 400 series con un dato cada 5 s, como las sondas de la casa."""
+    inicio = ahora - 4 * 3600
+    with open(fichero, "w", encoding="utf-8", newline="\n") as f:
+        f.write("# TYPE prueba:casa gauge\n")
+        for i, v in enumerate(["b", "x y", "x+y", "a_b", "a.b:9115", "http://a/b~c-d", "uno,dos, tres", "0"]):
+            f.writelines(f'prueba:casa{{valor="{v}",sala="{"ab"[i % 2]}"}} {(i + 1) * (t - inicio)} {t}\n'
+                         for t in range(inicio, ahora + 1, 15))
+        if aguante:
+            f.write("# TYPE prueba_muchas gauge\n")
+            for i in range(400):
+                serie = f'prueba_muchas{{grupo="g{i % 10}",instance="equipo-{i}.example:9100",job="prueba",device="eth{i % 4}"}}'
+                f.writelines(f"{serie} {(t - inicio) * (i + 1) % 9973}.{i:03} {t}\n" for t in range(inicio, ahora + 1, 5))
+        f.write("# EOF\n")
 
 
 def carga(ruta):
@@ -120,7 +138,15 @@ def main():
     for v in mimir["volumes"]:
         if v["target"] == "/etc/prometheus":
             v["source"] = prometheus
+    if aguante:
+        recorta(mimir, "mimir")
     pon("mimir", mimir)
+    siembra(salida / "siembra.om", int((salida / "ahora").read_text()), aguante)
+    datos = next(v for v in mimir["volumes"] if v["target"] == "/prometheus")
+    final["services"]["siembra"] = {
+        "image": mimir["image"], "container_name": "prueba-puerta-siembra", "network_mode": "none", "entrypoint": ["promtool"],
+        "command": ["tsdb", "create-blocks-from", "openmetrics", "/siembra.om", "/prometheus"],
+        "volumes": [datos, {"type": "bind", "source": (salida / "siembra.om").as_posix(), "target": "/siembra.om", "read_only": True}]}
     loki = copy.deepcopy(servicios["loki"])
     loki["volumes"] = [v for v in loki["volumes"] if v["target"] != "/loki"]
     if aguante:                                # en memoria contaría en su límite: un volumen, que nace con su dueño
@@ -139,7 +165,7 @@ def main():
     if not aguante:
         pon("senuelo", cliente, [heimdall], command=["python", "/p/sonda.py", "senuelo"])
 
-    usadas = {r for s in final["services"].values() for r in s["networks"]}
+    usadas = {r for s in final["services"].values() for r in s.get("networks", ())}
     for r in usadas:
         definicion = {k: v for k, v in con_emisor["networks"][r].items() if k not in ("name", "ipam")}
         if r in subred:

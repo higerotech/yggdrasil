@@ -111,7 +111,7 @@ def insiste(ip, puerto, crudo, **kw):
     return r
 
 
-def consulta(expr="1", ruta="/api/v1/query", **extra):
+def consulta(expr="up", ruta="/api/v1/query", **extra):
     return ruta + "?" + urllib.parse.urlencode({"query": expr, **extra})
 
 
@@ -213,29 +213,193 @@ def sirve(ip, segundos, motivo):
              else f"{motivo}: en {segundos:.0f} s {que} no pasan (última respuesta: {e})")
 
 
-def permitido(ip):
-    """Lo que el Pi necesita, entero."""
-    r = insiste(ip, 9090, arma("GET", consulta("1+1")))
-    # 1+1 viaja como 1%2B1: si la puerta lo decodifica al reenviarlo, Mimir recibe «1 1» y da error
-    valor = None
-    if primero(r) == 200:
-        valor = json.loads(cuerpo_de(r))["data"]["result"][1]
-    dice(valor == "2", f"GET /api/v1/query llega a Mimir con su expresión intacta (1+1 = {valor})")
-
-    series = " or ".join(f'label_replace(vector(1), "n", "{i}", "", "")' for i in range(6))
-    destino = consulta(series, "/api/v1/query_range", start="1000000", end="1010999", step="1")
+def permitido(ip, t):
+    """Una respuesta grande leída despacio, y las cabeceras de origen."""
+    destino = consulta("prueba:casa", "/api/v1/query_range", start=int(t) - 10999, end=t, step="1")
     r = insiste(ip, 9090, arma("GET", destino), plazo=30, lento=True)
     n = 0
     try:
         n = sum(len(x["values"]) for x in json.loads(cuerpo_de(r))["data"]["result"])
     except (ValueError, KeyError):
         pass
-    dice(primero(r) == 200 and n == 66000,
+    dice(primero(r) == 200 and n == 88000,
          f"GET /api/v1/query_range trae entera una respuesta de {len(r or b'') // 1024} KB leída despacio "
-         f"({n} de 66000 muestras)")
+         f"({n} de 88000 muestras)")
 
     r = insiste(ip, 9090, arma("GET", consulta(), [("X-Forwarded-For", "192.0.2.171"), ("X-Real-IP", "192.0.2.171")]))
     dice(primero(r) == 200, f"las cabeceras de origen tampoco dejan fuera al Pi ({primero(r)})")
+
+
+# --- Qué consultas pasan ----------------------------------------------------------------------------------------------
+
+def datos(ip, destino):
+    """El estado y las series que contesta, en un orden fijo."""
+    r = insiste(ip, 9090, arma("GET", destino), plazo=30)
+    try:
+        return primero(r), sorted(json.dumps(x, sort_keys=True) for x in json.loads(cuerpo_de(r))["data"]["result"])
+    except (ValueError, KeyError, TypeError):
+        return primero(r), []
+
+
+# Uno por serie de prueba:casa (los pone escenario.py)
+VALORES = ["b", "x y", "x+y", "a_b", "a.b:9115", "http://a/b~c-d", "uno,dos, tres", "0"]
+
+
+def permitidas(ip, mimir, t):
+    """Las consultas sencillas pasan y llegan enteras: por la puerta sale lo mismo que preguntando a Mimir en claro."""
+    def igual(nombre, cola, clara, ruta="/api/v1/query", **extra):
+        """`cola` va en la URL tal cual; `clara` es la misma consulta, escrita sin adornos, directa a Mimir."""
+        e, vino = datos(ip, f"{ruta}?{cola}")
+        _, hay = datos(mimir, consulta(clara, ruta, **(extra or {"time": t})))
+        dice(e == 200 and hay and vino == hay, f"pasa {nombre}" if e == 200 and hay and vino == hay
+             else f"{nombre}: {cola} -> {e} con {len(vino)} series; Mimir da {len(hay)} a {clara}")
+
+    def codifica(q, todo=False):
+        return "".join(c if c.isalnum() else f"%{ord(c):02X}" for c in q) if todo else urllib.parse.quote(q)
+
+    una = 'prueba:casa{valor="b",sala="a"}'
+    formas = [("una métrica sola", "prueba:casa", "prueba:casa"), ("con llaves vacías", "prueba:casa{}", "prueba:casa"),
+              ("con una etiqueta", 'prueba:casa{valor="b"}', 'prueba:casa{valor="b"}'), ("con dos", una, una)]
+    for f in ("rate", "increase", "avg_over_time", "max_over_time", "min_over_time"):
+        formas.append((f, f"{f}({una}[1h])", f"{f}({una}[1h])"))
+    for v in ("60m", "30m", "5m", "90s"):
+        formas.append((f"ventana de {v}", f"max_over_time(prueba:casa[{v}])", f"max_over_time(prueba:casa[{v}])"))
+    formas.append(("función sin etiquetas y con llaves", "rate(prueba:casa{}[5m])", "rate(prueba:casa[5m])"))
+    for nombre, q, clara in formas:
+        igual(f"{nombre}, signos tal cual", f"query={q}&time={t}", clara)
+        igual(f"{nombre}, signos con %", f"query={codifica(q, True)}&time={t}", clara)
+    igual("con % en minúsculas", f"query={codifica(una, True).lower()}&time={t}", una)
+    for v in VALORES:
+        q = f'prueba:casa{{valor="{v}"}}'
+        igual(f"el valor «{v}»", f"query={codifica(q)}&time={t}", q)
+    igual("un + suelto en un valor, que es un espacio", f'query=prueba:casa{{valor="x+y"}}&time={t}', 'prueba:casa{valor="x y"}')
+    for e in ("+", "%20"):
+        q = f'prueba:casa{{{e}valor{e}={e}"b"{e},{e}sala{e}={e}"a"{e}}}'
+        igual(f"espacios ({e}) entre las etiquetas", f"query={q}&time={t}", una)
+        igual(f"espacios ({e}) dentro del paréntesis", f"query=max_over_time({e}{una}[5m]{e})&time={t}", f"max_over_time({una}[5m])")
+    # Parámetros, en cualquier orden
+    fecha = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(t)))
+    igual("time antes de query", f"time={t}&query=prueba:casa", "prueba:casa")
+    igual("timeout y time en medio", f"timeout=5s&query=prueba:casa&time={t}", "prueba:casa")
+    igual("time con fecha", f"query=prueba:casa&time={fecha}", "prueba:casa")
+    igual("time con fecha codificada", f"query=prueba:casa&time={codifica(fecha)}", "prueba:casa")
+    rango = {"start": int(t) - 3600, "end": int(t), "step": "15s"}
+    for orden in (("start", "end", "step"), ("step", "end", "start")):
+        antes = "&".join(f"{k}={rango[k]}" for k in orden)
+        for cola in (f"query=rate({una}[5m])&{antes}", f"{antes}&query=rate({una}[5m])&timeout=9s"):
+            igual("query_range, " + cola.replace(una, "…"), cola, f"rate({una}[5m])", "/api/v1/query_range", **rango)
+
+
+def prohibidas(ip, mimir):
+    """Todo lo demás, 403, y sin llegar a Mimir: su cuenta de consultas no se mueve. Corre sin nadie más preguntando."""
+    una = 'up{job="mimir"}'
+    grupos = {
+        "operadores": ["up+up", "up + up", "up - 1", "2*up", "up % 2", "up^2", "-up", "+up", "up>0", "up == 1", "up > bool 0",
+                       "up and up", "up or up", "up unless up", "up*on(job)up", "up/ignoring(job)group_left()up", "(up)",
+                       f"{una} or {una}", f"rate({una}[5m])/rate({una}[5m])", "rate(up[5m])*60", "up,up", "up up", "up;up"],
+        "comparaciones de etiquetas": ['up{job=~"m.*"}', 'up{job=~"mimir"}', 'up{job!="x"}', 'up{job!~"x"}',
+                                       'up{job="mimir",instance=~".+"}', 'up{instance!="",job="mimir"}',
+                                       'up{job="a" or job="b"}', 'rate(up{job=~".+"}[5m])', 'up{job=="mimir"}'],
+        "subconsultas": ["up[5m:1m]", "max_over_time(up[1h:1s])", "max_over_time(up[1h:])", "rate(up[5m:15s])",
+                         "max_over_time(rate(up[5m])[1h:1m])"],
+        "offset y @": ["up offset 5m", "up offset -5m", "rate(up[5m] offset 1h)", "up @ 0", "up@end()", "rate(up[5m] @ 0)"],
+        "otras funciones": [f"{f}(up[5m])" for f in (
+            "irate", "delta", "idelta", "deriv", "changes", "resets", "count_over_time", "sum_over_time", "last_over_time",
+            "stddev_over_time", "stdvar_over_time", "present_over_time", "absent_over_time", "mad_over_time", "RATE", "ratex",
+            "xrate", "max_over_timex")] + [f"{f}(up)" for f in (
+                "absent", "sort", "sort_desc", "abs", "ceil", "exp", "timestamp", "scalar", "rate", "max_over_time", "histogram_sum")]
+        + ["quantile_over_time(0.9,up[5m])", "predict_linear(up[1h],3600)", "histogram_quantile(0.9,up)", "round(up,5)",
+           'label_replace(up,"a","$1","job","(.*)")', 'label_join(up,"a","-","job")', "vector(1)", "time()", "pi()", "rate()",
+           "clamp(up,0,1)", "rate(up[5m],1)", "rate(up[5m])[5m]"],
+        "funciones anidadas y agregaciones": [
+            "sum(up)", "avg(up)", "count(up)", "max(up)", "min(up)", "group(up)", "topk(5,up)", "bottomk(5,up)", "quantile(0.9,up)",
+            'count_values("a",up)', "sum by (job) (up)", "sum(up) by (job)", "sum without (job) (rate(up[5m]))",
+            "sum(rate(up[5m]))", "rate(rate(up[5m]))", "avg_over_time(sum(up)[5m:])", "max_over_time((up)[5m:])", "rate((up[5m]))"],
+        "literales": ["1", "1+1", "0x10", "1e9", ".5", '"texto"', "'texto'", "5m"],
+        "sin nombre de métrica": ["{}", '{job="mimir"}', '{__name__="up"}', '{__name__=~".+"}', 'rate({job="mimir"}[5m])',
+                                  'rate([5m])'],
+        "ventanas": ["up[5m]", "up[1h]"] + [f"max_over_time(up[{v}])" for v in (
+            "61m", "2h", "10h", "90m", "100m", "1d", "1w", "1y", "3601s", "99999s", "3600001ms", "1h1s", "1h1m", "60m1s", "1h1ms", "4000",
+            "0x1000", "1e4", "", "-5m", "1h]offset 1h[", "1h][1h")],
+        "comillas y escapes": ["up{job='mimir'}", "up{job=`mimir`}", 'up{job="mi\\"mir"}', 'up{job="\\x6dimir"}', 'up{job="a\\\\"}',
+                               'up{job="mimir}', "up{job=mimir}", 'up{job="mimir"', 'up{"job"="mimir"}', 'up{job="a"job="b"}',
+                               'up{job="mimir"}}', "up{job}", 'up{job="a"b"}', 'up{1a="b"}', "1up", "a-b", "a.b"],
+    }
+    colas = []           # (título, cola de la URL)
+    for grupo, exprs in grupos.items():
+        for x in exprs:
+            colas.append((f"{grupo}: {x}", "query=" + urllib.parse.quote(x, safe="")))
+            tal_cual = x.replace("%", "%25").replace(" ", "+")
+            if "+" not in x and '"' not in x.replace('="', "").replace('",', "").replace('"}', ""):
+                colas.append((f"{grupo}: {x}, tal cual", "query=" + tal_cual))
+    for x in ("%75p", "u%70", "%55p", "r%61te(up[5m])", "rate(%75p[5m])", "rate(up[5%6d])", "up{j%6fb=%22mimir%22}",
+              "up{job=%22mimi%72%22}", "up{job=%22mi%6Dir%22}", "up{job=%22%4Dimir%22}", "%73um(up)", "up%20%6fr%20up"):
+        colas.append((f"letras codificadas: {x}", "query=" + x))
+    for x in ("up%00", "up%0D%0AX:%20y", "up{job=%22a%00%22}", "up{job=%22a%0A%22}", "up{job=%22a%25%22}", "up{job=%22a%26%22}",
+              "up{job=%22a%C3%B1%22}", "up{job=%22a%2%22}", "up%2", "up%2B1", "up%26query=vector(1)", "%2575p"):
+        colas.append((f"caracteres de fuera de la lista: {x}", "query=" + x))
+    # Largas: que tampoco atasquen a quien las mira
+    colas += [("7000 espacios y basura", "query=up" + "+" * 7000 + "!"), ("7000 letras y basura", "query=" + "a" * 7000 + "!"),
+              ("300 etiquetas y basura", "query=up{" + ",".join(f'e{i}="{"x" * 12}"' for i in range(300)) + "}!")]
+    malo = "query=vector(1)"
+    for x in ("", "query", "query=", "query=+", "time=1", "query=up&query=up", f"query=up&{malo}", f"{malo}&query=up", f"query=up&time=1&{malo}",
+              "QUERY=up", "Query=up", f"QUERY=up&{malo}", "query=up&QUERY=vector(1)", "query=up&Query=up", "quer%79=vector(1)&query=up",
+              "query=up&quer%79=vector(1)", "%71uery=up", "query[]=up", "query%5B%5D=up", "xquery=up", "query=up;query=vector(1)",
+              "query=up&x=1", "x=1&query=up", "query=up&limit=1", "query=up&stats=all", "query=up&lookback_delta=1y",
+              "query=up&match[]=up", "query=up&TIME=1", "query=up&start", "query=up?query=vector(1)", f"?{malo}", f"query=up&time=1;{malo}"):
+        colas.append((f"parámetros: ?{x}", x))
+
+    # Lo que mira la puerta tiene que ser lo que recibe Mimir. Un `#` sin codificar corta la dirección para muchos programas,
+    # y para PromQL abre un comentario hasta el salto de línea: lo de detrás se ejecuta y nadie lo ha mirado.
+    otra = "or+vector(1)"
+    almohadillas = [
+        f"query=up#%0a{otra}", f"query=up#%0A{otra}", f"query=up#x%0a{otra}", f"query=up+#%0a{otra}", f"query=up{{}}#%0a{otra}",
+        f"query=up{{job=%22mimir%22}}#%0a{otra}", f'query=up{{job="mimir"}}#%0a{otra}', f"query=rate(up[5m])#%0a{otra}",
+        "query=max_over_time(up[1h])#%0a*2", "query=rate(up[5m]#%0a+offset+1h)", "query=up#%0a[1h:1s]", "query=up#", "query=up##",
+        "query=up#comentario", f"query=up%23%0a{otra}", f"query=up%23x%0D%0A{otra}", f"query=up#%0a{otra}&time=1",
+        f"time=1&query=up#%0a{otra}", f"query=up&time=1#%0a{otra}", f"query=up#&{malo}", f"query=up&time=1#&{malo}",
+        f"query=up&timeout=5s#&{malo}", "query=up#&query=up", f"time=1#&query=up#%0a{otra}", "time=1#&query=up", f"time=1#&{malo}",
+        "start=1#&end=2&query=up", "#query=up", "#&query=up", f"#&{malo}", f"&#{malo}", "#=1&query=up", "query#=up", "que#ry=up",
+        "query=#up", f"query=#%0a{otra}", "query=%23%0avector(1)", f"query=up?#%0a{otra}", f"query=up#?{malo}",
+        f"query=up#%0a{otra}#%0a{otra}", f"query=up%0a{otra}", f"query=up%0d{otra}", f"query=up%09{otra}", f"query=up%0b{otra}",
+        f"query=up;{malo}", f"query=up%3B{malo}", f"query=up&;{malo}", f"query=up&%{malo}", f"query=up&%zz=1&{malo}",
+        f"query=up&=1&{malo}", f"query=up&&{malo}", f"query=up%26{malo}", f"query=up&time=1%26{malo}%zz", "query=up\\", "query=up|up"]
+    colas += [(f"distinto para la puerta y para Mimir: ?{x}", x) for x in almohadillas]
+
+    antes = sum(cuentas_mimir(mimir).values())
+    rutas = [(t, f"/api/v1/query?{c}") for t, c in colas]
+    rutas += [(f"query_range, {t}", f"/api/v1/query_range?{c}&start=1&end=2&step=1") for t, c in colas if c]
+    rutas += [(f"query_range con los tiempos delante, {t}", f"/api/v1/query_range?start=1&end=2&step=1&{c}") for t, c in colas if "#" in c]
+    # El corte, en la propia ruta, y con la dirección entera
+    rutas += [(d, d) for d in (f"/api/v1/query#?{malo}", f"/api/v1/query#&{malo}", "/api/v1/query#?query=up", "/api/v1/query?#query=up",
+                               f"/api/v1/query%23?{malo}", f"/#/api/v1/query?{malo}", "/api/v1/query_range#/../query?query=up",
+                               f"http://mimir:9090/api/v1/query?query=up#%0a{otra}", f"http://mimir:9090/api/v1/query?{malo}")]
+    vistas, fin = [], time.monotonic() + 40           # si pasan, van a 5 por segundo: con unas cuantas basta
+
+    def tanda(i):
+        for t, d in rutas[i::8]:
+            if time.monotonic() < fin:
+                vistas.append((t, estados(insiste(ip, 9090, arma("GET", d)))))
+
+    en_paralelo(8, tanda)
+    # Espacios y controles sin codificar, un byte nulo o un % roto son peticiones malformadas: se admite un 400
+    crudas = [f"/api/v1/query?query=up {x}" for x in ("or vector(1)", "#", "HTTP/1.1#")]
+    crudas += [f"/api/v1/query?query=up{x}or{x}vector(1)" for x in ("\t", "\x0b", "\r", "\x7f", "\xa0", "\x85")]
+    vistas += [(f"sin codificar: {d!r}", estados(insiste(ip, 9090, arma("GET", d), plazo=3))[:1]) for d in crudas]
+    mal = [(t, e) for t, e in vistas if e != [403] and not (e == [400] and ("caracteres" in t or "%zz" in t or "sin codificar" in t))]
+    for t, e in mal:
+        dice(False, f"{t}: se esperaba 403 y dio {e or 'nada'}")
+    dice(not mal and len(vistas) == len(rutas) + len(crudas),
+         f"{len(vistas) - len(mal)} de {len(rutas) + len(crudas)} consultas que no son sencillas dan 403")
+    de_mas = sum(cuentas_mimir(mimir).values()) - antes
+    dice(de_mas == 0, f"y a Mimir no le ha llegado ninguna ({de_mas:.0f} de más)")
+
+
+def cuentas_mimir(mimir):
+    """Consultas que Mimir dice haber atendido, por ruta."""
+    texto = cuerpo_de(pide(mimir, 9090, arma("GET", "/metrics"))).decode()
+    return {f"{r} {c}": float(n) for c, r, n in re.findall(
+        r'^prometheus_http_requests_total\{code="(\d+)",handler="(/api/v1/query(?:_range)?)"\} (\S+)$', texto, re.M)}
 
 
 def ataques_mimir(ip, mimir):
@@ -259,10 +423,10 @@ def ataques_mimir(ip, mimir):
     for d in (consulta(), consulta(ruta="/api/v1/query_range", start="1", end="2", step="1")):
         for m in ("HEAD", "PUT", "DELETE", "PATCH", "OPTIONS", "PROPFIND", "INVENTADO"):
             no(f"{m} {d.split('?')[0]}", m, d)
-        no(f"POST {d.split('?')[0]} con formulario", "POST", d.split("?")[0], [FORM], b"query=1&start=1&end=2&step=1")
+        no(f"POST {d.split('?')[0]} con formulario", "POST", d.split("?")[0], [FORM], b"query=up&start=1&end=2&step=1")
     # Cabeceras que cambian el método o la ruta
     for h in ("X-HTTP-Method-Override", "X-HTTP-Method", "X-Method-Override"):
-        no(f"POST /api/v1/query con {h}: GET", "POST", "/api/v1/query", [(h, "GET"), FORM], b"query=1")
+        no(f"POST /api/v1/query con {h}: GET", "POST", "/api/v1/query", [(h, "GET"), FORM], b"query=up")
         no(f"GET /-/quit con {h}: POST", "GET", "/-/quit", [(h, "POST")])
     no("GET /-/quit con X-Original-URL a la permitida", "GET", "/-/quit", [("X-Original-URL", consulta())])
     # La ruta tiene que ser esa, letra por letra: ni siquiera pasan las formas que al normalizar serían la misma
@@ -271,7 +435,7 @@ def ataques_mimir(ip, mimir):
               "/api/v1/query/", "/api/v1/query_range/", "/api/v1/Query", "/API/V1/QUERY", "/api/v1/queryx",
               "/api/v1/query.json", "/api/v1/query;x", "/api/v1/query%20", "/api/v1/query%0a", "/api/v1/query%3F",
               "/api/v1/query/x", "/x/api/v1/query", "/api/v1/query/..%2fquery", "/api/v1/query%23"):
-        no(f"GET {d}", "GET", d + "?query=1")
+        no(f"GET {d}", "GET", d + "?query=up")
     # Salirse de la permitida hacia otra
     for d in ("/api/v1/query/../../../-/quit", "/api/v1/query/%2e%2e/%2e%2e/%2e%2e/-/quit",
               "/api/v1/query%2f..%2f..%2f..%2f-%2fquit", "/api/v1/query/..;/..;/..;/-/quit",
@@ -549,6 +713,85 @@ def plazo(ip):
          "(se espera 504 a los 10 s)")
 
 
+# --- Lo que no puede tumbar a Mimir (prueba-aguante.sh) ----------------------------------------------------------------
+
+def caras_mimir(ip, t, segundos):
+    """Las consultas permitidas que más cuestan, sin parar y desde 24 conexiones: 400 series de 4 h con un dato cada 5 s.
+    La mitad de las veces casi no se lee la respuesta. Que Mimir siga vivo lo mira quien llama."""
+    t, fin = int(t), time.monotonic() + float(segundos)
+
+    def rango(q, pasos, paso):
+        return consulta(q, "/api/v1/query_range", start=t - (pasos - 1) * paso, end=t, step=paso, timeout="10m")
+
+    casos = {
+        "40 series x 11 000 pasos": rango('prueba_muchas{grupo="g1"}', 11000, 1),
+        "la peor hora, 40 series x 11 000 pasos": rango('max_over_time(prueba_muchas{grupo="g2"}[1h])', 11000, 1),
+        "rate de 1 h, 40 series x 11 000 pasos": rango('rate(prueba_muchas{grupo="g3"}[1h])', 11000, 1),
+        "400 series x 1200 pasos": rango("prueba_muchas", 1200, 9),
+        "rate de 1 h, 400 series x 1200 pasos": rango("rate(prueba_muchas[1h])", 1200, 9),
+        "400 series x 11 000 pasos": rango("avg_over_time(prueba_muchas[1h])", 11000, 1),
+        "400 series, una hora entera": consulta("increase(prueba_muchas[1h])", time=t),
+    }
+    vistas = {k: [] for k in casos}
+
+    def uno(i):
+        n = i
+        while time.monotonic() < fin:
+            nombre = list(casos)[n % len(casos)]
+            crudo = arma("GET", casos[nombre])
+            if (n // len(casos)) % 2 == i % 2:
+                vistas[nombre].append(primero(pide(ip, 9090, crudo, plazo=15)))
+            else:
+                vistas[nombre].append(lee_poco(ip, crudo, min(fin, time.monotonic() + 8)))
+            n += 1
+            if vistas[nombre][-1] == 429:
+                n -= 1
+                time.sleep(0.2)
+
+    en_paralelo(24, uno)
+    for nombre, v in vistas.items():
+        dice(any(x != 429 for x in v), f"{nombre}: {resumen(v)}")
+    dice(any(200 in v for v in vistas.values()), "alguna de las caras sale: la prueba ha hecho trabajar a Mimir")
+
+
+def lee_poco(ip, crudo, fin):
+    """Pide y lee 2 KB cada 0,2 s, con el búfer más pequeño: obliga a quien está detrás a guardar la respuesta."""
+    try:
+        with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8192)
+            s.settimeout(12)
+            s.connect((ip, 9090))
+            s.sendall(crudo)
+            b = s.recv(200)
+            e = primero(b)
+            while e == 200 and b and time.monotonic() < fin:
+                time.sleep(0.2)
+                b = s.recv(2048)
+            return e
+    except OSError:
+        return None
+
+
+def turno(mimir, segundos):
+    """Mientras, la casa pregunta a Mimir directamente, cada segundo, lo más caro que gasta una regla suya: 30 días, 173 000
+    muestras. Tiene que contestar siempre y en 5 s, y no puede saltarse ninguna vuelta de sus alertas."""
+    def saltadas():
+        texto = cuerpo_de(pide(mimir, 9090, arma("GET", "/metrics"), 10)).decode()
+        return sum(float(x) for x in re.findall(r"^prometheus_rule_group_iterations_missed_total\{.*\} (\S+)$", texto, re.M))
+
+    antes, fin, tardan, malas = saltadas(), time.monotonic() + float(segundos), [], []
+    while time.monotonic() < fin:
+        inicio = time.monotonic()
+        r = pide(mimir, 9090, arma("GET", consulta("count_over_time(vector(1)[30d:15s])")), 20)
+        tardan.append(time.monotonic() - inicio)
+        if primero(r) != 200 or b'"17280' not in r:
+            malas.append(primero(r))
+        time.sleep(max(0, 1 - tardan[-1]))
+    dice(not malas and max(tardan) <= 5, f"la casa pregunta {len(tardan)} veces y Mimir le contesta en {max(tardan):.1f} s como mucho "
+         f"(se esperan 5; sin contestar bien: {malas or 'ninguna'})")
+    dice(saltadas() == antes, f"y no se salta ninguna vuelta de sus alertas ({saltadas() - antes:.0f})")
+
+
 # --- Lo que no puede tumbar a Loki (prueba-aguante.sh) -----------------------------------------------------------------
 
 def caros_loki(ip, a_la_vez, segundos, modo="espera"):
@@ -676,7 +919,7 @@ def senuelo():
 ORDENES = {f.__name__.replace("_", "-"): f for f in (
     abre, sin_nadie_detras, listos, sirve, permitido, ataques_mimir, ataques_loki, cuerpos, esta_en_loki, origen, cerrada,
     solo_dos_puertos, rafaga, ritmo, inunda, plazo, foto, compara, conecta, senuelo, caros_loki, cambia_a,
-    sigue_en)}
+    sigue_en, permitidas, prohibidas, caras_mimir, turno)}
 
 if __name__ == "__main__":
     ORDENES[sys.argv[1]](*sys.argv[2:])

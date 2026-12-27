@@ -5,10 +5,11 @@
 # de la puerta y no por el puerto publicado, porque Docker Desktop cambia ahí la IP de origen. Fases:
 #   1. la puerta sola, sin Mimir ni Loki; y las dos sin emisor (vacía y sin definir), en las que no entra nadie
 #   2. llegan Mimir y Loki: empieza a servir sin reiniciarse
-#   3. a la vez: lo permitido, los ataques a Mimir y a Loki, los ajenos, las redes y los puertos publicados
-#   4. el límite de consultas
+#   3. las consultas que no son sencillas: 403, y a Mimir no le llega ninguna
+#   4. a la vez: lo permitido, los ataques a Mimir y a Loki, los ajenos, las redes y los puertos publicados
+#   5. el límite de consultas
 #      y, mientras, otras dos puertas a las que se les cambian los ficheros en marcha
-#   5. Mimir congelado (plazo de 10 s), y Loki y Mimir recreados con otra dirección
+#   6. Mimir congelado (plazo de 10 s), y Loki y Mimir recreados con otra dirección
 #
 # Necesita Docker y python3. Uso: bash deploy/puerta-vanaheim/tests/prueba-puerta.sh
 set -uo pipefail
@@ -53,7 +54,7 @@ sonda testigo listos "$MIMIR" "$LOKI" || exit 1
 sonda pi sirve "$PUERTA" 30 "con Mimir y Loki recién llegados" || mal "la puerta no los encuentra al llegar"
 
 # En un despliegue, compose recrea la puerta antes de que lleguen los ficheros nuevos: tiene que enterarse ella sola.
-# Dos puertas más, cada una con su copia de los ficheros. Tarda, así que corre a la vez que las fases 3 y 4.
+# Dos puertas más, cada una con su copia de los ficheros. Tarda, así que corre a la vez que las fases 4 y 5.
 toca() {  # toca <copia> <patrón de ficheros> <programa de sed>: los cambia como un despliegue, con ficheros nuevos
     local antes
     antes=$(cat "$TMP/puerta-$1"/$2 2>/dev/null | cksum)
@@ -87,10 +88,13 @@ no_vale() {  # no_vale <copia> <ip> <código de los rechazos>
     fi
     return "$r"
 }
+fase "3. Las consultas que no son sencillas, sin nadie más preguntando"
+sonda pi prohibidas "$PUERTA" "$MIMIR" || mal "pasa alguna consulta que no es sencilla"
+
 cambio_que_vale > "$TMP/cambio-1" 2>&1 & pid_vale=$!
 cambio_que_no_vale > "$TMP/cambio-2" 2>&1 & pid_no_vale=$!
 
-fase "3. Lo permitido, los ataques, los ajenos, las redes y los puertos"
+fase "4. Lo permitido, los ataques, los ajenos, las redes y los puertos"
 sonda testigo foto "$MIMIR" "$LOKI" || mal "ENTORNO: no se leen los contadores de Mimir y Loki"
 vida_mimir=$(vida mimir)
 SENUELO=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' prueba-puerta-senuelo)
@@ -112,7 +116,8 @@ proceso() {
     u=$(awk 'NR > 1 && ($2 == 0 || $2 == "root")' <<<"$u")
     if [ -z "$u" ]; then echo "ok    ningún proceso de la puerta corre como root"; else echo "FALLO procesos de root: $u"; return 1; fi
 }
-lanza "lo que el Pi necesita" sonda pi permitido "$PUERTA"
+lanza "lo que el Pi necesita" sonda pi permitido "$PUERTA" "$AHORA"
+lanza "consultas sencillas" sonda pi permitidas "$PUERTA" "$MIMIR" "$AHORA"
 lanza "ataques al 9090 desde el Pi" sonda pi ataques-mimir "$PUERTA" "$MIMIR"
 lanza "ataques al 3101 desde el Pi" sonda pi ataques-loki "$PUERTA"
 lanza "un ajeno cuya IP empieza igual que la del Pi" sonda ajeno origen "$PUERTA" "$EMISOR"
@@ -122,7 +127,7 @@ lanza "puertos de más" sonda testigo solo-dos-puertos "$PUERTA"
 lanza "control: Mimir alcanza heimdall" desde_red_de mimir "$SENUELO" 3000 si
 lanza "la puerta no alcanza Grafana" desde_red_de puerta-vanaheim "$SENUELO" 3000 no
 lanza "la puerta no alcanza Alertmanager" desde_red_de puerta-vanaheim "$SENUELO" 9093 no
-lanza "puerto 9090 publicado" publicado "http://$IP_LAN:9090/api/v1/query?query=1"
+lanza "puerto 9090 publicado" publicado "http://$IP_LAN:9090/api/v1/query?query=up"
 lanza "puerto 3101 publicado" publicado "http://$IP_LAN:3101/loki/api/v1/push" -X POST -d '{}'
 lanza "usuario de los procesos" proceso
 recoge
@@ -130,7 +135,7 @@ echo "-- lo que dicen Mimir y Loki tras los ataques"
 sonda testigo compara "$MIMIR" "$LOKI" || mal "a Mimir o a Loki les llegó algo que no debía"
 if [ "$(vida mimir)" = "$vida_mimir" ]; then echo "ok    Mimir sigue vivo y sin reiniciarse"; else mal "Mimir se reinició o se paró"; fi
 
-fase "4. Límite de consultas"
+fase "5. Límite de consultas"
 sonda pi rafaga "$PUERTA" || mal "límite: ráfaga"
 lanza "un ajeno inunda el 9090" sonda ajeno inunda "$PUERTA" 6
 lanza "ritmo sostenido" sonda pi ritmo "$PUERTA"
@@ -146,7 +151,7 @@ echo "-- ficheros cambiados en marcha: unos que no valen, y luego corregidos"
 wait "$pid_no_vale" || mal "la puerta no aguanta unos ficheros que no valen, o no los aplica al corregirlos"
 cat "$TMP/cambio-2"
 
-fase "5. Mimir congelado, y los dos recreados con otra dirección"
+fase "6. Mimir congelado, y los dos recreados con otra dirección"
 docker pause prueba-puerta-mimir >/dev/null || mal "ENTORNO: docker pause"
 lanza "plazo de 10 s" sonda pi plazo "$PUERTA"
 compose mudanza.json up -d --no-deps loki > "$TMP/up.log" 2>&1 || { mal "ENTORNO: no se recrea Loki"; cat "$TMP/up.log"; }

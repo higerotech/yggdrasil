@@ -88,8 +88,11 @@ levanta() {
         mkdir "$TMP/puerta-$e"
         find "$AQUI/.." -mindepth 1 -maxdepth 1 ! -name tests -exec cp -r {} "$TMP/puerta-$e/" \;
     done
+    AHORA=$(($(date +%s) - 60)); echo "$AHORA" > "$TMP/ahora"     # hasta cuándo hay datos sembrados
     chmod -R a+rX "$TMP"                     # ni Mimir ni la puerta son root y tienen que poder leer lo suyo
     python3 "$TESTS/escenario.py" "$(ruta "$TMP")" "$TESTS" "$1" || exit 1
     compose escenario.json down -v --remove-orphans --timeout 1 >/dev/null 2>&1   # restos de una ejecución cortada
     compose escenario.json pull --quiet > "$TMP/pull.log" 2>&1 || { echo "FALLO de entorno: docker pull"; cat "$TMP/pull.log"; exit 1; }
+    chmod a+r "$TMP/siembra.om"
+    compose escenario.json run --rm siembra > "$TMP/siembra.log" 2>&1 || { echo "FALLO de entorno: no se siembra Mimir"; tail -n 5 "$TMP/siembra.log"; exit 1; }
 }
