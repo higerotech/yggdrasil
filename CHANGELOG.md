@@ -13,7 +13,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 - **Diseño de la vuelta de Fenrir, desde nidavellir (PRD F-003 y ADR-0016, HIG-338).** Solo documentación. El usuario MQTT
   `frigate` volverá con permiso solo de escritura: con la ACL de septiembre, su credencial bastaba para parar la
-  grabación. Las métricas llegarán en un fichero servido por Thor, como las de Bragi. Nueva amenaza T16.
+  grabación. Las métricas llegarán en un fichero servido por Thor, como las de Bragi. Sus eventos irán
+  cifrados con TLS por un puerto nuevo de Ratatosk, el 8883, con una autoridad propia. Nueva amenaza T16.
 
 ### Corregido
 

@@ -39,7 +39,7 @@ C4Context
         System_Ext(fenrir, "Fenrir", "NVR en nidavellir, proyecto independiente")
         System(ygg, "Yggdrasil", "Ratatosk, Nornas, Mimir, Gjallarhorn y Odín en midgard; Thor en nidavellir")
     }
-    Rel(fenrir, ygg, "Publica eventos y deja sus métricas en", "MQTT LAN, fichero servido por Thor")
+    Rel(fenrir, ygg, "Publica eventos y deja sus métricas en", "MQTT sobre TLS, fichero servido por Thor")
     Rel(ygg, jeremi, "Avisa a", "push")
     UpdateElementStyle(ygg, $bgColor="#1168bd", $fontColor="#ffffff", $borderColor="#0b4884")
     UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
@@ -57,6 +57,9 @@ C4Context
 - **Alguien obtiene la contraseña MQTT de Frigate** y manda parar la grabación: la orden no llega a Frigate.
 - **Un dispositivo IoT con su propia credencial** quiere saber si hay gente en casa: no puede leer `frigate/#`.
 - **Un equipo de la LAN** pide las métricas del NVR: Thor solo responde a midgard.
+- **Alguien escucha la LAN** para saber cuándo hay gente: los eventos van cifrados. El vídeo de las cámaras no, y es
+  asunto de Fenrir.
+- **Caduca el certificado** y dejan de llegar eventos: hay una alerta 30 días antes.
 - **Fallo silencioso:** Frigate muere, el servidor de ficheros sigue respondiendo y todo parece sano: la alerta mira a
   Frigate y la edad del fichero, no el estado del servidor.
 
@@ -70,6 +73,7 @@ C4Context
 | RF04 | Dashboard de Fenrir en Odín | Muestra datos reales |
 | RS01 | El usuario `frigate` solo escribe en `frigate/#` | No recibe mensajes ni publica fuera de ahí |
 | RS02 | Solo Nornas lee `frigate/#` | `iot` no recibe nada de esos tópicos |
+| RS03 | El tráfico MQTT de Fenrir va cifrado | `frigate` solo entra por el 8883 con TLS y rechaza un certificado de otra autoridad |
 | RNF01 | Sin contenedores nuevos en midgard | La suma de `mem_limit` no cambia |
 
 ## Datos
@@ -83,4 +87,5 @@ detecciones por cámara también revela presencia, así que no se exporta.
 | Tarea | Alcance |
 |---|---|
 | HIG-344 | Usuario `frigate`, ACL y secreto en Ratatosk (RF01, RS01, RS02) |
+| HIG-365 | TLS en Ratatosk, autoridad propia y alerta de caducidad (RS03) |
 | HIG-355 | Recolector, job, alertas y dashboard (RF02, RF03, RF04, RNF01) |
