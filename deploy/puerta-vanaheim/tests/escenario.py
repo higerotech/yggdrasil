@@ -7,10 +7,12 @@ impide correrlo en otra máquina (la lista está en el README):
   - el almacén de Loki en memoria (/srv/rapido solo existe en midgard);
   - la configuración de Mimir en una copia con los destinos de la casa cambiados, para no llamar a sus equipos;
   - fuera los demás servicios. En su lugar, los clientes de la prueba y un señuelo en heimdall.
-La puerta está tres veces: con emisor, con VANAHEIM_EMISOR vacía y con ella sin definir, cada una de su propio
-`compose config`.
+Modo `completo` (prueba-puerta.sh): la puerta está cinco veces: con emisor, con VANAHEIM_EMISOR vacía, con ella sin
+definir (cada una de su propio `compose config`) y otras dos con emisor sobre una copia de sus ficheros, para cambiarlos.
+Modo `aguante` (prueba-aguante.sh): una puerta, y Loki con la memoria que le queda libre en midgard. Vacío usa mucha
+menos que allí, así que con su límite real la prueba pasaría cosas que en midgard lo tumban.
 
-Uso: escenario.py <con emisor.json> <vacia.json> <sin definir.json> <dir de salida> <dir de tests> <dir de prometheus>
+Uso: escenario.py <dir con base-*.json, prometheus/ y puerta-*/> <dir de tests> <completo|aguante>
 """
 import copy
 import json
@@ -23,8 +25,26 @@ PYTHON = "python:3.12-alpine@sha256:b658b05ce9c4eb97ec6fc19424818a1f31993659c2b5
 LOKI_ENTRADA = "yggdrasil_loki_entrada"
 HEIMDALL = "yggdrasil_heimdall"
 # Quién es quién. El último número vale en todas las redes; 17 es el Pi (VANAHEIM_EMISOR en prueba-puerta.sh).
-DIRECCIONES = {"puerta-vanaheim": 10, "puerta-vacia": 11, "puerta-sin-definir": 12, "mimir": 20, "loki": 22,
+DIRECCIONES = {"puerta-vanaheim": 10, "puerta-vacia": 11, "puerta-sin-definir": 12,
+               "puerta-cambia": 13, "puerta-rota": 14, "mimir": 20, "loki": 22,
                "testigo": 30, "senuelo": 40, "pi": 17, "ajeno": 171, "vecino": 16}
+# Lo que usa Loki en midgard (dato de T-031, 2026-12-26) y lo que usa aquí recién arrancado, en MB
+USO_REAL = {"loki": 190}
+USO_VACIO = 50
+
+
+def recorta(servicio, nombre):
+    """Le deja el mismo margen que tiene en midgard. GOMEMLIMIT baja en la misma proporción, y sin swap: midgard no
+    tiene, y aquí disimularía que se queda sin memoria."""
+    antes = int(servicio["mem_limit"])
+    ahora = antes - (USO_REAL[nombre] - USO_VACIO) * 1024 * 1024
+    servicio["mem_limit"] = servicio["memswap_limit"] = str(ahora)
+    entorno = servicio.get("environment") or {}
+    if "GOMEMLIMIT" in entorno:
+        n, unidad = re.fullmatch(r"(\d+)([A-Za-z]*)", entorno["GOMEMLIMIT"]).groups()
+        entorno["GOMEMLIMIT"] = f"{int(n) * ahora // antes}{unidad}"
+    print(f"{nombre}: {antes >> 20} MB en midgard, donde ya usa {USO_REAL[nombre]}; aquí {ahora >> 20} MB"
+          + (f" y GOMEMLIMIT={entorno['GOMEMLIMIT']}" if "GOMEMLIMIT" in entorno else ""))
 
 
 def carga(ruta):
@@ -41,8 +61,9 @@ def redes_de(servicio):
 
 
 def main():
-    con_emisor, vacia, sin_definir = (carga(a) for a in sys.argv[1:4])
-    salida, tests, prometheus = Path(sys.argv[4]), sys.argv[5], sys.argv[6]
+    salida, tests, aguante = Path(sys.argv[1]), sys.argv[2], sys.argv[3] == "aguante"
+    con_emisor, vacia, sin_definir = (carga(salida / f"base-{e}.json") for e in ("emisor", "vacia", "sin-definir"))
+    prometheus = (salida / "prometheus").as_posix()
     servicios = con_emisor["services"]
     if "puerta-vanaheim" not in servicios:
         aborta("deploy/docker-compose.yml no tiene el servicio puerta-vanaheim")
@@ -74,7 +95,14 @@ def main():
         final["services"][nombre] = s
 
     pon("puerta-vanaheim", puerta)
-    for nombre, origen in (("puerta-vacia", vacia), ("puerta-sin-definir", sin_definir)):
+    for nombre in () if aguante else ("puerta-cambia", "puerta-rota"):
+        copia = copy.deepcopy(puerta)
+        copia.pop("ports", None)
+        for v in copia.get("volumes", []):
+            origen = Path(v["source"]).resolve()
+            v["source"] = (salida / nombre / origen.relative_to(Path(tests).resolve().parent)).as_posix()
+        pon(nombre, copia)
+    for nombre, origen in () if aguante else (("puerta-vacia", vacia), ("puerta-sin-definir", sin_definir)):
         variante = copy.deepcopy(origen["services"]["puerta-vanaheim"])
         variante.pop("ports", None)
         # Si la configuración va en un `configs:` del compose, cada variante lleva la suya
@@ -95,15 +123,21 @@ def main():
     pon("mimir", mimir)
     loki = copy.deepcopy(servicios["loki"])
     loki["volumes"] = [v for v in loki["volumes"] if v["target"] != "/loki"]
-    loki["tmpfs"] = [*loki.get("tmpfs", []), "/loki:uid=10001,gid=10001"]
+    if aguante:                                # en memoria contaría en su límite: un volumen, que nace con su dueño
+        recorta(loki, "loki")
+        loki["volumes"].append({"type": "volume", "source": "loki-datos", "target": "/loki"})
+        final["volumes"]["loki-datos"] = {}
+    else:
+        loki["tmpfs"] = [*loki.get("tmpfs", []), "/loki:uid=10001,gid=10001"]
     pon("loki", loki)
 
     cliente = {"image": PYTHON, "init": True, "command": ["sleep", "600"], "read_only": True, "tmpfs": ["/tmp"],
                "volumes": [{"type": "bind", "source": tests, "target": "/p", "read_only": True}]}
-    for nombre in ("pi", "ajeno", "vecino"):
+    for nombre in ("pi",) if aguante else ("pi", "ajeno", "vecino"):
         pon(nombre, cliente, [red_mimir])
     pon("testigo", cliente, [red_mimir, loki_entrada])
-    pon("senuelo", cliente, [heimdall], command=["python", "/p/sonda.py", "senuelo"])
+    if not aguante:
+        pon("senuelo", cliente, [heimdall], command=["python", "/p/sonda.py", "senuelo"])
 
     usadas = {r for s in final["services"].values() for r in s["networks"]}
     for r in usadas:

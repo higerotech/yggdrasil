@@ -10,10 +10,13 @@
 #   3. repetirlo no cambia nada; tras un arranque lo pone networkd; sigue a la reserva si cambia
 #   4. --quitar deshace lo suyo y nada mas
 #   5. un corte del cable: networkd borra el vecino que no conoce, o repone el viejo; --repone deja el guardado
-#   6. reservas que faltan, se contradicen o no son validas: no cambia nada, lo dice y sale con error
-#   7. install-host.sh lo instala, lo ejecuta y activa su timer; si falla, avisa y sigue sin activarlo
+#   6. dnsmasq de verdad: al contestar a quien pide la IP en nombre del Pi, suelta el vecino, salvo con dhcp-broadcast;
+#      vecino-pi.sh avisa si esa opcion falta
+#   7. reservas que faltan, se contradicen o no son validas: no cambia nada, lo dice y sale con error
+#   8. install-host.sh lo instala, lo ejecuta y activa su timer; si falla, avisa y sigue sin activarlo
 # networkctl, netplan y systemctl son simulados y apuntan quien los llama. En un segundo contenedor, a la vez, systemd
-# de verdad (PID 1) comprueba las unidades: que el timer dispara cada minuto y que el sandbox deja trabajar al script.
+# de verdad (PID 1) comprueba las unidades: que el timer dispara cada minuto y que el sandbox deja trabajar al script, y
+# que si falla queda escrito por que.
 #
 # Contrato: deploy/puerta-vanaheim/tests/README.md. Necesita Docker (contenedor con --privileged y --network none).
 # Uso: bash deploy/host/tests/prueba-vecino-pi.sh
@@ -37,7 +40,7 @@ if [ "${1:-}" != --dentro ] && [ "${1:-}" != --systemd ]; then
     if [ ! -f "$DEPLOY/host/vecino-pi.sh" ]; then echo "FALLO no existe deploy/host/vecino-pi.sh"; exit 1; fi
     cat > "$T/Dockerfile" <<'EOF'
 FROM ubuntu:24.04@sha256:33ceb71981b602c1a7443a53469e4dba065f7503eab3078a2d7a57a2ab987517
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends systemd iproute2 >/dev/null
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends systemd iproute2 dnsmasq-base python3-minimal >/dev/null
 # Con --privileged, systemd-sysctl cambiaria el kernel de la maquina; lo demas no hace falta
 RUN systemctl mask systemd-sysctl systemd-modules-load systemd-networkd systemd-resolved systemd-logind systemd-timesyncd
 EOF
@@ -131,6 +134,20 @@ if [ "$1" = --systemd ]; then
     systemctl restart vecino-pi.timer
     for _ in $(seq 60); do es_fijo "$PI" "$MAC_PI" && break; sleep 0.1; done
     comprueba "el timer, al disparar, repone el vecino solo" 'es_fijo "$PI" "$MAC_PI"'
+    # Sin `lan` (la interfaz ha cambiado de nombre, la tarjeta no aparece) la unidad falla, y el journal tiene que decir
+    # por que: lo que escribe el propio script, no el «Failed» de systemd, que no da el motivo.
+    systemctl stop vecino-pi.timer
+    ip link del lan
+    systemctl start vecino-pi.service > /dev/null 2>&1; rc=$?
+    journalctl --sync 2>/dev/null
+    journalctl _SYSTEMD_UNIT=vecino-pi.service -o cat --no-pager > /tmp/journal 2>/dev/null
+    comprueba "sin la interfaz lan, la unidad falla ($rc) y el journal dice por que: $(tail -n 1 /tmp/journal)" \
+        '[ "$rc" != 0 ] && tail -n 3 /tmp/journal | grep -qw lan'
+    systemctl reset-failed vecino-pi.service 2>/dev/null
+    ip link add lan type dummy && ip addr add 192.0.2.1/24 dev lan && ip link set lan up || entorno "lan"
+    systemctl start vecino-pi.timer
+    /usr/local/sbin/vecino-pi.sh > /tmp/salida 2>&1
+    comprueba "cuando lan vuelve, se fija otra vez" 'es_fijo "$PI" "$MAC_PI"'
     /usr/local/sbin/vecino-pi.sh --quitar > /tmp/salida 2>&1; rc=$?
     comprueba "--quitar para el timer, no lo deja para el proximo arranque y quita el vecino ($rc)" \
         '[ "$rc" = 0 ] && [ -z "$(fijos)" ] && ! systemctl is-active --quiet vecino-pi.timer && ! systemctl is-enabled --quiet vecino-pi.timer'
@@ -411,7 +428,83 @@ comprueba "sin nada instalado, --repone sale con 0 y no pone nada ($rc)" '[ "$rc
 baja impostor; sube pi
 reinicia
 
-fase "6. Reservas que no valen: no cambia nada y lo dice"
+fase "6. dnsmasq y dhcp-broadcast"
+OPCION=/etc/dnsmasq.d/difusion.conf
+# Una peticion DHCP completa desde el impostor, con la MAC del Pi en los datos y la suya en la trama
+cat > /tmp/pide.py <<'EOF'
+import socket, struct, sys
+mac = bytes.fromhex(sys.argv[1].replace(":", ""))
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+s.setsockopt(socket.SOL_SOCKET, 25, b"eth0")            # SO_BINDTODEVICE
+s.bind(("", 68))
+def manda(opciones):
+    s.sendto(struct.pack("!BBBBIHH16s16s192s", 1, 1, 6, 0, 0x5E0053, 0, 0, bytes(16), mac + bytes(10), bytes(192))
+             + bytes([99, 130, 83, 99]) + opciones + bytes([255]), ("255.255.255.255", 67))
+ip, servidor = (socket.inet_aton(x) for x in sys.argv[2:4])
+manda(bytes([53, 1, 1]))
+manda(bytes([53, 1, 3, 50, 4]) + ip + bytes([54, 4]) + servidor)
+EOF
+piden() {  # alguien pide en nombre del Pi; vuelve cuando dnsmasq ha contestado
+    local d
+    rm -f /tmp/dnsmasq.log
+    dnsmasq --conf-file=/dev/null --conf-dir=/etc/dnsmasq.d/,*.conf --port=0 --interface=lan --bind-interfaces --user=root \
+        --dhcp-leasefile=/tmp/leases --pid-file=/run/dnsmasq-prueba.pid --log-facility=/tmp/dnsmasq.log || entorno "dnsmasq"
+    ip netns exec impostor python3 /tmp/pide.py "$MAC_PI" "$PI" 192.0.2.1
+    for _ in $(seq 50); do grep -q DHCPACK /tmp/dnsmasq.log 2>/dev/null && break; sleep 0.1; done
+    d=$(cat /run/dnsmasq-prueba.pid); kill "$d"
+    while kill -0 "$d" 2>/dev/null; do sleep 0.05; done
+    rm -f /tmp/leases
+    grep -qF "DHCPACK(lan) $PI " /tmp/dnsmasq.log || { cat /tmp/dnsmasq.log; entorno "dnsmasq no contesta a la peticion"; }
+}
+avisa() { grep -i aviso /tmp/salida | grep -qF dhcp-broadcast; }
+calla() { ! grep -qiE 'aviso|broadcast' /tmp/salida; }
+sube impostor; baja pi
+reserva "$MAC_PI" "$PI"
+bash "$SCRIPT" > /tmp/salida 2>&1; rc=$?
+comprueba "sin dhcp-broadcast en dnsmasq, fija el vecino, avisa y sale con 0 ($rc)" '[ "$rc" = 0 ] && es_fijo "$PI" "$MAC_PI" && avisa'
+piden
+comprueba "control: sin la opcion, pedir la IP en nombre del Pi suelta el vecino (la trampa existe)" '[ -z "$(fijos)" ]'
+repone; rc=$?
+comprueba "--repone lo repone y no avisa de la opcion ($rc)" '[ "$rc" = 0 ] && es_fijo "$PI" "$MAC_PI" && calla'
+repone; rc=$?
+comprueba "--repone, con el vecino en su sitio, tampoco ($rc)" '[ "$rc" = 0 ] && [ ! -s /tmp/salida ]'
+echo dhcp-broadcast > "$OPCION"
+bash "$SCRIPT" > /tmp/salida 2>&1; rc=$?
+comprueba "con dhcp-broadcast no avisa ($rc)" '[ "$rc" = 0 ] && es_fijo "$PI" "$MAC_PI" && calla'
+ip monitor neigh dev lan > /tmp/cambios 2>&1 & vigia=$!
+sleep 0.3
+piden
+sleep 0.3; kill "$vigia"; wait "$vigia" 2>/dev/null
+comprueba "con dhcp-broadcast, dnsmasq contesta a la misma peticion y el vecino no se mueve" \
+    '! grep -qF "$PI " /tmp/cambios && es_fijo "$PI" "$MAC_PI"'
+r=$(reparto)
+comprueba "y el impostor no recibe nada ($r)" '[ "$r" = "0 0" ]'
+for c in "  dhcp-broadcast  " "dhcp-broadcast # para el Pi"; do
+    echo "$c" > "$OPCION"
+    dnsmasq --test --conf-file="$OPCION" > /dev/null 2>&1 || entorno "dnsmasq no acepta «$c»"
+    bash "$SCRIPT" > /tmp/salida 2>&1; rc=$?
+    comprueba "escrita «$c» tambien vale ($rc)" '[ "$rc" = 0 ] && calla'
+done
+printf 'dhcp-broadcast' > "$OPCION"
+bash "$SCRIPT" > /tmp/salida 2>&1; rc=$?
+comprueba "y sin salto de linea al final ($rc)" '[ "$rc" = 0 ] && calla'
+# Donde dnsmasq no la lee, o solo para algunos equipos: como si no estuviera
+for c in "#dhcp-broadcast" "# dhcp-broadcast" "dhcp-broadcast=tag:otros"; do
+    echo "$c" > "$OPCION"
+    bash "$SCRIPT" > /tmp/salida 2>&1; rc=$?
+    comprueba "con «$c», avisa ($rc)" '[ "$rc" = 0 ] && avisa'
+done
+rm -f "$OPCION"; echo dhcp-broadcast > "$OPCION.bak"
+bash "$SCRIPT" > /tmp/salida 2>&1; rc=$?
+comprueba "si solo esta en un fichero que no es .conf, avisa ($rc)" '[ "$rc" = 0 ] && avisa'
+rm -f "$OPCION.bak"
+bash "$SCRIPT" --quitar > /tmp/salida 2>&1
+baja impostor; sube pi
+reinicia
+
+fase "7. Reservas que no valen: no cambia nada y lo dice"
 export DNSMASQ_DIR=/tmp/dnsmasq NETWORK_DIR=/tmp/network
 MIO="$NETWORK_DIR/10-netplan-lan.network.d/vecino-pi.conf"
 estado() { fijos; find "$NETWORK_DIR" -type f -exec sha256sum {} + 2>/dev/null | sort; }
@@ -459,7 +552,7 @@ comprueba "NETWORK_DIR manda: no escribe en /etc/systemd/network" '[ ! -e "$DROP
 unset DNSMASQ_DIR NETWORK_DIR
 ip neigh flush dev lan nud permanent
 
-fase "7. install-host.sh"
+fase "8. install-host.sh"
 # Al acabar escribe el estado de wan-watchdog, que sin red espera 4 s entre sondeos: aqui no hace falta esperar
 mkdir -p /run/atajo; printf '#!/bin/sh\nexit 0\n' > /run/atajo/sleep; chmod 0755 /run/atajo/sleep
 instala() { : > "$LLAMADAS"; PATH="/run/atajo:$PATH" timeout 60 bash /d/host/install-host.sh "$@" > /tmp/salida 2>&1; }
@@ -487,6 +580,7 @@ instala; rc=$?
 comprueba "con reserva, acaba bien ($rc) y lo instala en /usr/local/sbin/vecino-pi.sh" \
     '[ "$rc" = 0 ] && [ -x /usr/local/sbin/vecino-pi.sh ] && cmp -s "$SCRIPT" /usr/local/sbin/vecino-pi.sh'
 comprueba "con reserva, lo ejecuta: vecino puesto y drop-in guardado" 'es_fijo "$PI" "$MAC_PI" && [ -f "$DROPIN" ]'
+comprueba "y quien instala ve que falta dhcp-broadcast" 'avisa'
 comprueba "con reserva, copia las unidades tal cual, legibles" \
     'for f in vecino-pi.service vecino-pi.timer; do cmp "/d/host/$f" "/etc/systemd/system/$f" && [ "$(stat -c %a "/etc/systemd/system/$f")" = 644 ] || break; done && [ "$f" = vecino-pi.timer ] && [ -f "/etc/systemd/system/$f" ]'
 comprueba "con reserva, activa y arranca el timer" 'timer_en_marcha'

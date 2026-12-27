@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2034
-# comun.sh — lo que comparten prueba-compose.sh y prueba-puerta.sh: rutas, .env de prueba y `compose config`.
-# Se carga con `.`; quien lo carga define antes TMP (su directorio temporal).
+# comun.sh — lo que comparten las pruebas de la puerta: rutas, .env de prueba, `compose config`, y levantar, lanzar en
+# paralelo y limpiar el escenario. Se carga con `.`; quien lo carga define TMP, su directorio temporal, y pone `fallos` a 0.
 
 export MSYS_NO_PATHCONV=1                # Git Bash en Windows: no convertir las rutas de los contenedores
 export PYTHONUTF8=1
@@ -34,4 +34,62 @@ prepara_env() {
 rinde() {
     IMAGE_TAG=sha-0000000 docker compose --env-file "$(ruta "$TMP/$1.env")" -f "$DEPLOY/$2" \
         config --format json > "$TMP/$3" 2> "$TMP/$3.err"
+}
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Lo que sigue lo usan prueba-puerta.sh y prueba-aguante.sh, que levantan contenedores. No a la vez en la misma maquina.
+# ----------------------------------------------------------------------------------------------------------------------
+PROYECTO=prueba-puerta-vanaheim
+compose() { local f=$1; shift; docker compose -p "$PROYECTO" -f "$(ruta "$TMP/$f")" "$@"; }
+limpia() {
+    [ -n "$TMP" ] && [ -f "$TMP/escenario.json" ] && {
+        docker unpause prueba-puerta-mimir >/dev/null 2>&1
+        compose escenario.json down -v --remove-orphans --timeout 1 >/dev/null 2>&1
+    }
+    [ -n "$TMP" ] && rm -rf "$TMP"
+}
+
+fase() { echo "== $1 [${SECONDS} s]"; }
+mal() { echo "FALLO $1"; fallos=$((fallos + 1)); }
+# sonda <contenedor> <orden> [args]: lanza sonda.py en un cliente
+sonda() { local c=$1; shift; docker exec "prueba-puerta-$c" python -u /p/sonda.py "$@"; }
+
+# Trabajos en paralelo: cada uno escribe en su fichero y `recoge` los enseña en orden.
+trabajos=(); pids=()
+lanza() {  # lanza <título> <orden...>
+    local t=$1 f="$TMP/salida-${#trabajos[@]}"; shift
+    "$@" > "$f" 2>&1 &
+    pids+=($!); trabajos+=("$t")
+}
+recoge() {
+    local i r
+    for i in "${!trabajos[@]}"; do
+        [ -n "${trabajos[$i]}" ] || continue
+        r=0; wait "${pids[$i]}" || r=$?
+        echo "-- ${trabajos[$i]}"
+        cat "$TMP/salida-$i"
+        [ "$r" = 0 ] || mal "${trabajos[$i]} (salió con $r)"
+        trabajos[i]=""
+    done
+}
+# Cuándo arrancó y cuántas veces se ha reiniciado: si cambia, no aguantó
+vida() { docker inspect -f '{{.Id}} {{.State.StartedAt}} {{.RestartCount}} {{.State.Running}} {{.State.OOMKilled}}' "prueba-puerta-$1"; }
+
+# levanta <completo|aguante>: deja en $TMP el escenario sacado del compose real y las imágenes bajadas
+levanta() {
+    local e
+    prepara_env
+    for e in emisor vacia sin-definir; do
+        rinde "$e" docker-compose.yml "base-$e.json" || { echo "FALLO el compose no es válido ($e):"; cat "$TMP/base-$e.json.err"; exit 1; }
+    done
+    cp -r "$AQUI/../../prometheus" "$TMP/prometheus"
+    # Dos copias de los ficheros de la puerta, para cambiarlos en marcha
+    for e in cambia rota; do
+        mkdir "$TMP/puerta-$e"
+        find "$AQUI/.." -mindepth 1 -maxdepth 1 ! -name tests -exec cp -r {} "$TMP/puerta-$e/" \;
+    done
+    chmod -R a+rX "$TMP"                     # ni Mimir ni la puerta son root y tienen que poder leer lo suyo
+    python3 "$TESTS/escenario.py" "$(ruta "$TMP")" "$TESTS" "$1" || exit 1
+    compose escenario.json down -v --remove-orphans --timeout 1 >/dev/null 2>&1   # restos de una ejecución cortada
+    compose escenario.json pull --quiet > "$TMP/pull.log" 2>&1 || { echo "FALLO de entorno: docker pull"; cat "$TMP/pull.log"; exit 1; }
 }

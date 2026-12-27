@@ -7,78 +7,32 @@
 #   2. llegan Mimir y Loki: empieza a servir sin reiniciarse
 #   3. a la vez: lo permitido, los ataques a Mimir y a Loki, los ajenos, las redes y los puertos publicados
 #   4. el límite de consultas
+#      y, mientras, otras dos puertas a las que se les cambian los ficheros en marcha
 #   5. Mimir congelado (plazo de 10 s), y Loki y Mimir recreados con otra dirección
 #
 # Necesita Docker y python3. Uso: bash deploy/puerta-vanaheim/tests/prueba-puerta.sh
 set -uo pipefail
 
-TMP=""
-PROYECTO=prueba-puerta-vanaheim
-limpia() {
-    [ -n "$TMP" ] && [ -f "$TMP/escenario.json" ] && {
-        docker unpause prueba-puerta-mimir >/dev/null 2>&1
-        compose escenario.json down -v --remove-orphans --timeout 1 >/dev/null 2>&1
-    }
-    [ -n "$TMP" ] && rm -rf "$TMP"
-}
+TMP=""; fallos=0
 trap limpia EXIT
-TMP=$(mktemp -d)
 # shellcheck source=comun.sh
 . "$(dirname "$0")/comun.sh"
+TMP=$(mktemp -d)
 
-compose() { local f=$1; shift; docker compose -p "$PROYECTO" -f "$(ruta "$TMP/$f")" "$@"; }
-
-PUERTA=192.0.2.10; VACIA=192.0.2.11; SIN_DEFINIR=192.0.2.12
+PUERTA=192.0.2.10; VACIA=192.0.2.11; SIN_DEFINIR=192.0.2.12; CAMBIA=192.0.2.13; ROTA=192.0.2.14
 MIMIR=192.0.2.20; LOKI=198.51.100.22; LOKI_NUEVO=198.51.100.23; MIMIR_NUEVO=192.0.2.21
 
-fallos=0
-mal() { echo "FALLO $1"; fallos=$((fallos + 1)); }
-# sonda <contenedor> <orden> [args]: lanza sonda.py en un cliente
-sonda() { local c=$1; shift; docker exec "prueba-puerta-$c" python -u /p/sonda.py "$@"; }
+levanta completo
 
-# Trabajos en paralelo: cada uno escribe en su fichero y `recoge` los enseña en orden.
-trabajos=(); pids=()
-lanza() {  # lanza <título> <orden...>
-    local t=$1 f="$TMP/salida-${#trabajos[@]}"; shift
-    "$@" > "$f" 2>&1 &
-    pids+=($!); trabajos+=("$t")
-}
-recoge() {
-    local i r
-    for i in "${!trabajos[@]}"; do
-        [ -n "${trabajos[$i]}" ] || continue
-        r=0; wait "${pids[$i]}" || r=$?
-        echo "-- ${trabajos[$i]}"
-        cat "$TMP/salida-$i"
-        [ "$r" = 0 ] || mal "${trabajos[$i]} (salió con $r)"
-        trabajos[i]=""
-    done
-}
-# Cuándo arrancó y cuántas veces se ha reiniciado: si cambia, la puerta no aguantó
-vida() { docker inspect -f '{{.Id}} {{.State.StartedAt}} {{.RestartCount}} {{.State.Running}} {{.State.OOMKilled}}' "prueba-puerta-$1"; }
-
-prepara_env
-for e in emisor vacia sin-definir; do
-    rinde "$e" docker-compose.yml "base-$e.json" || { echo "FALLO el compose no es válido ($e):"; cat "$TMP/base-$e.json.err"; exit 1; }
-done
-cp -r "$AQUI/../../prometheus" "$TMP/prometheus"
-chmod -R a+rX "$TMP"                     # Mimir no es root y tiene que poder leer su configuración
-python3 "$TESTS/escenario.py" "$(ruta "$TMP/base-emisor.json")" "$(ruta "$TMP/base-vacia.json")" \
-    "$(ruta "$TMP/base-sin-definir.json")" "$(ruta "$TMP")" "$TESTS" "$(ruta "$TMP/prometheus")" || exit 1
-
-compose escenario.json down -v --remove-orphans --timeout 1 >/dev/null 2>&1   # restos de una ejecución cortada
-compose escenario.json pull --quiet > "$TMP/pull.log" 2>&1 || { echo "FALLO de entorno: docker pull"; cat "$TMP/pull.log"; exit 1; }
-
-fase() { echo "== $1 [${SECONDS} s]"; }
 fase "1. La puerta sola: arranca sin Mimir ni Loki, y sin emisor no entra nadie"
 compose escenario.json up -d --no-deps pi ajeno vecino testigo senuelo > "$TMP/up.log" 2>&1 \
     || { echo "FALLO de entorno: no arrancan los clientes"; cat "$TMP/up.log"; exit 1; }
-compose escenario.json up -d --no-deps puerta-vanaheim puerta-vacia puerta-sin-definir > "$TMP/up.log" 2>&1 \
+compose escenario.json up -d --no-deps puerta-vanaheim puerta-vacia puerta-sin-definir puerta-cambia puerta-rota > "$TMP/up.log" 2>&1 \
     || { echo "FALLO la puerta no arranca"; cat "$TMP/up.log"; exit 1; }
-for p in "$PUERTA" "$VACIA" "$SIN_DEFINIR"; do lanza "escucha en $p" sonda testigo abre "$p" 9090 3101; done
+for p in "$PUERTA" "$VACIA" "$SIN_DEFINIR" "$CAMBIA" "$ROTA"; do lanza "escucha en $p" sonda testigo abre "$p" 9090 3101; done
 recoge
 if [ "$fallos" != 0 ]; then
-    for c in puerta-vanaheim puerta-vacia puerta-sin-definir; do
+    for c in puerta-vanaheim puerta-vacia puerta-sin-definir puerta-cambia puerta-rota; do
         echo "-- log de $c"; docker logs "prueba-puerta-$c" 2>&1 | tail -n 5
     done
     exit 1
@@ -97,6 +51,44 @@ compose escenario.json up -d --no-deps mimir loki > "$TMP/up.log" 2>&1 \
     || { echo "FALLO de entorno: no arrancan Mimir y Loki"; cat "$TMP/up.log"; exit 1; }
 sonda testigo listos "$MIMIR" "$LOKI" || exit 1
 sonda pi sirve "$PUERTA" 30 "con Mimir y Loki recién llegados" || mal "la puerta no los encuentra al llegar"
+
+# En un despliegue, compose recrea la puerta antes de que lleguen los ficheros nuevos: tiene que enterarse ella sola.
+# Dos puertas más, cada una con su copia de los ficheros. Tarda, así que corre a la vez que las fases 3 y 4.
+toca() {  # toca <copia> <patrón de ficheros> <programa de sed>: los cambia como un despliegue, con ficheros nuevos
+    local antes
+    antes=$(cat "$TMP/puerta-$1"/$2 2>/dev/null | cksum)
+    sed -i "$3" "$TMP/puerta-$1"/$2
+    chmod -R a+rX "$TMP/puerta-$1"
+    [ "$(cat "$TMP/puerta-$1"/$2 | cksum)" != "$antes" ] || { echo "FALLO la prueba no encuentra qué cambiar en $2 (busca un 403)"; return 1; }
+}
+cambio_que_vale() {
+    toca cambia '*.conf' 's/403/418/g' || return 1
+    sonda pi cambia-a "$CAMBIA" 418 30 || return 1
+    # Ahora, un programa de arranque que ni se deja leer: si se reiniciara con él, ya no volvería
+    toca cambia '*.sh' '$a if then (' || return 1
+    no_vale cambia "$CAMBIA" 418
+}
+cambio_que_no_vale() {
+    toca rota '*.conf' '$a esto no es nginx {' || return 1
+    no_vale rota "$ROTA" 403 || return 1
+    toca rota '*.conf' '$d; s/403/418/g' || return 1
+    echo "      y con el fichero ya corregido:"
+    sonda pi cambia-a "$ROTA" 418 30
+}
+no_vale() {  # no_vale <copia> <ip> <código de los rechazos>
+    local antes desde r=0
+    antes=$(vida "puerta-$1"); desde=$(date +%s)
+    sonda pi sigue-en "$2" "$3" 22 || r=1
+    [ "$(vida "puerta-$1")" = "$antes" ] || { echo "FALLO con ficheros que no valen, se reinicia"; r=1; }
+    if docker logs --since "$desde" "prueba-puerta-puerta-$1" 2>&1 | grep -iqE 'v[aá]lid|emerg|error'; then
+        echo "ok    y en su registro dice que no valen"
+    else
+        echo "FALLO en su registro no dice que los ficheros nuevos no valen"; r=1
+    fi
+    return "$r"
+}
+cambio_que_vale > "$TMP/cambio-1" 2>&1 & pid_vale=$!
+cambio_que_no_vale > "$TMP/cambio-2" 2>&1 & pid_no_vale=$!
 
 fase "3. Lo permitido, los ataques, los ajenos, las redes y los puertos"
 sonda testigo foto "$MIMIR" "$LOKI" || mal "ENTORNO: no se leen los contadores de Mimir y Loki"
@@ -146,6 +138,13 @@ marca="marca-$RANDOM$RANDOM"
 lanza "envíos a Loki: tamaño, llegada y sin límite" sonda pi cuerpos "$PUERTA" "$marca"
 recoge
 sonda testigo esta-en-loki "$LOKI" "$marca" || mal "el envío del Pi no llegó a Loki"
+
+echo "-- ficheros cambiados en marcha: unos que valen, y luego un arranque roto"
+wait "$pid_vale" || mal "la puerta no aplica sola los ficheros nuevos, o no aguanta un arranque roto"
+cat "$TMP/cambio-1"
+echo "-- ficheros cambiados en marcha: unos que no valen, y luego corregidos"
+wait "$pid_no_vale" || mal "la puerta no aguanta unos ficheros que no valen, o no los aplica al corregirlos"
+cat "$TMP/cambio-2"
 
 fase "5. Mimir congelado, y los dos recreados con otra dirección"
 docker pause prueba-puerta-mimir >/dev/null || mal "ENTORNO: docker pause"

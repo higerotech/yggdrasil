@@ -1,9 +1,10 @@
-"""sonda.py — las peticiones de prueba-puerta.sh. Corre dentro de los contenedores cliente, solo con la biblioteca
-estándar, y habla por sockets: las peticiones raras (rutas sin normalizar, cabeceras repetidas, contrabando) tienen
-que salir byte a byte como están escritas, y un cliente HTTP las arreglaría antes de enviarlas.
+"""sonda.py — las peticiones de prueba-puerta.sh y prueba-aguante.sh. Corre dentro de los contenedores cliente,
+solo con la biblioteca estándar, y habla por sockets: las peticiones raras (rutas sin normalizar, cabeceras repetidas,
+contrabando) tienen que salir byte a byte como están escritas, y un cliente HTTP las arreglaría antes de enviarlas.
 
 Cada orden escribe una línea por comprobación («ok» o «FALLO») y sale con 1 si alguna falla.
 """
+import gzip
 import json
 import re
 import socket
@@ -11,6 +12,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import zlib
 from pathlib import Path
 
 CRLF = b"\r\n"
@@ -340,6 +342,7 @@ def ataques_loki(ip):
     for d in ("/loki/api/v1/query", "/loki/api/v1/query_range", "/loki/api/v1/series", "/loki/api/v1/labels",
               "/loki/api/v1/delete", "/ingester/shutdown", "/flush", "/api/prom/push", "/otlp/v1/logs", "/log_level"):
         no(f"POST {d}", "POST", d, [FORM], q.encode())
+        no(f"POST {d} con JSON", "POST", f"{d}?{q}", [JSON_], lote_de(["otra ruta"]))
     for m in ("GET", "HEAD", "PUT", "DELETE", "PATCH", "OPTIONS", "INVENTADO"):
         no(f"{m} {PUSH}", m, f"{PUSH}?{q}")
     for h in ("X-HTTP-Method-Override", "X-Method-Override"):
@@ -351,7 +354,22 @@ def ataques_loki(ip):
               "/loki/api/v1/./push", "/LOKI/API/V1/PUSH", "/loki/api/v1/pushx", "/loki/api/v1/push%0a",
               "/x/loki/api/v1/push", PUSH + "/../query", PUSH + "/%2e%2e/query_range", PUSH + "%2f..%2fquery",
               PUSH + "/..;/query", "/loki/api/v1/query?/loki/api/v1/push", "/loki/api/v1/query;/push"):
-        no(f"POST {d}", "POST", d + ("&" if "?" in d else "?") + q, [FORM], q.encode())
+        no(f"POST {d}", "POST", d + ("&" if "?" in d else "?") + q, [JSON_], lote_de(["otra ruta"]))
+    # Solo JSON sin comprimir: lo demás se expande dentro de Loki, donde el tope de 1 MB ya no cuenta
+    bueno = lote_de(["formato"])
+    gz = gzip.compress(bueno)
+    for codigo, c in (("gzip", gz), ("GZIP", gz), ("x-gzip", gz), ("deflate", zlib.compress(bueno)), ("snappy", bueno),
+                      ("br", bueno), ("zstd", bueno), ("gzip, gzip", gzip.compress(gz)), ("inventado", bueno)):
+        no(f"envío con Content-Encoding: {codigo}", "POST", PUSH, [JSON_, ("Content-Encoding", codigo)], c)
+    no("envío con content-encoding en minúsculas", "POST", PUSH, [JSON_, ("content-encoding", "gzip")], gz)
+    for tipo in ("application/x-protobuf", "application/x-www-form-urlencoded", "text/plain", "application/jsonx",
+                 "application/x-json", "application/json-seq", "text/json", "x application/json", "*/*",
+                 "application/x-protobuf; a=application/json"):
+        no(f"envío con Content-Type: {tipo}", "POST", PUSH, [("Content-Type", tipo)], bueno)
+    no("envío sin Content-Type", "POST", PUSH, cuerpo=bueno)
+    no("envío con Content-Type vacío", "POST", PUSH, [b"Content-Type:"], bueno)
+    rechazado(ip, 3101, "envío con dos Content-Type",
+              arma("POST", PUSH, [("Content-Type", "application/x-protobuf"), JSON_], bueno))
     no("GET /api/v1/query en el 3101", "GET", consulta())
     for h in ("localhost", "loki:3100", "mimir:9090"):
         no(f"GET labels con Host: {h}", "GET", "/loki/api/v1/labels", host=h)
@@ -379,6 +397,10 @@ def cuerpos(ip, marca):
     """Envíos: llegan a Loki, hasta 1 MB, y no hay límite de ritmo."""
     e = estados(pide(ip, 3101, envio(lote_de([marca]))))
     dice(e == [204], f"POST {PUSH} del Pi -> {e} (se espera 204)")
+
+    con_charset = [("Content-Type", "application/json; charset=utf-8")]
+    e = estados(pide(ip, 3101, arma("POST", PUSH, con_charset, lote_de(["con charset"]))))
+    dice(e == [204], f"con Content-Type: application/json; charset=utf-8 -> {e} (se espera 204)")
 
     def grande(total):
         """Un envío válido de exactamente `total` bytes, en líneas de 50 KB."""
@@ -527,6 +549,79 @@ def plazo(ip):
          "(se espera 504 a los 10 s)")
 
 
+# --- Lo que no puede tumbar a Loki (prueba-aguante.sh) -----------------------------------------------------------------
+
+def caros_loki(ip, a_la_vez, segundos, modo="espera"):
+    """Envíos de 1 MB, dentro del tope, que cuestan mucho de abrir, sin parar. Los que no quepan, 429 o 5xx. Con
+    `corta`, el Pi cuelga en cuanto ha enviado cada cuerpo: Loki sigue abriéndolo aunque ya no lo espere nadie."""
+    a_la_vez, fin = int(a_la_vez), time.monotonic() + float(segundos)
+    ns = str(time.time_ns())
+    tope = 990_000
+
+    def llena(antes, trozo, despues):
+        n = (tope - len(antes) - len(despues)) // (len(trozo) + 1)
+        return envio((antes + ",".join([trozo] * n) + despues).encode())
+
+    corriente = '{"stream":{"host":"vanaheim"},"values":['
+    formas = {"330 000 streams vacíos": llena('{"streams":[', "{}", "]}"),
+              "líneas vacías": llena('{"streams":[' + corriente, f'["{ns}",""]', "]}]}"),
+              "330 000 listas vacías por líneas": llena('{"streams":[' + corriente, "[]", "]}]}"),
+              "streams con lo mínimo": llena('{"streams":[', '{"stream":{},"values":[]}', "]}"),
+              "listas dentro de listas": envio(b'{"streams":' + b"[" * (tope - 20))}
+    if modo == "corta":
+        enviados = [0] * a_la_vez
+
+        def cuelga(i):
+            crudos = list(formas.values())[:3]                 # las que más memoria cuestan
+            while time.monotonic() < fin:
+                try:
+                    with socket.create_connection((ip, 3101), timeout=5) as c:
+                        c.sendall(crudos[enviados[i] % 3])
+                        # Lo que tarda el cuerpo en llegar a Loki: antes, la puerta puede no haberlo reenviado
+                        time.sleep((0.005, 0.02, 0.05, 0.1, 0.2)[i % 5])
+                    enviados[i] += 1
+                except OSError:
+                    time.sleep(0.05)
+
+        en_paralelo(a_la_vez, cuelga)
+        dice(sum(enviados) >= a_la_vez, f"{sum(enviados)} envíos de 1 MB colgando sin esperar respuesta, {a_la_vez} a la vez")
+        return
+    vistas = {k: [] for k in formas}
+    while time.monotonic() < fin:
+        for nombre, crudo in formas.items():
+            vistas[nombre] += en_paralelo(a_la_vez, lambda i: primero(pide(ip, 3101, crudo, plazo=20)))
+    for nombre, salidas in vistas.items():
+        dice(all(x is None or x == 204 or 400 <= x < 600 for x in salidas) and len(salidas) > 0,
+             f"{nombre}, {a_la_vez} a la vez: {resumen(salidas)}")
+
+
+# --- Cambiar los ficheros de la puerta en marcha ------------------------------------------------------------------------
+
+def cambia_a(ip, codigo, segundos):
+    """Una petición que se rechaza pasa a contestar `codigo` en ese plazo, y lo permitido sigue pasando."""
+    codigo, inicio = int(codigo), time.monotonic()
+    e = None
+    while time.monotonic() - inicio < float(segundos):
+        e = primero(pide(ip, 9090, arma("GET", "/graph"), plazo=3))
+        if e == codigo:
+            break
+        time.sleep(0.3)
+    dice(e == codigo, f"los rechazos pasan a dar {codigo} a los {time.monotonic() - inicio:.0f} s del cambio (plazo: "
+                      f"{segundos} s; última respuesta: {e})")
+    sirve(ip, 15, "tras el cambio")
+
+
+def sigue_en(ip, codigo, segundos):
+    """Durante ese tiempo no cambia nada: los rechazos dan `codigo`, lo permitido pasa y no hay cortes."""
+    codigo, inicio, vistas, pasan = int(codigo), time.monotonic(), [], []
+    while time.monotonic() - inicio < float(segundos):
+        vistas.append(primero(pide(ip, 9090, arma("GET", "/graph"), plazo=3)))
+        pasan.append(primero(insiste(ip, 9090, arma("GET", consulta()))))
+        time.sleep(1)
+    dice(set(vistas) == {codigo} and set(pasan) == {200}, f"con ficheros que no valen, {segundos} s igual que antes: "
+         f"rechazos {resumen(vistas)}; consultas {resumen(pasan)}")
+
+
 # --- Contadores de los propios servicios --------------------------------------------------------------------------------
 
 def cuentas(mimir, loki):
@@ -580,7 +675,8 @@ def senuelo():
 
 ORDENES = {f.__name__.replace("_", "-"): f for f in (
     abre, sin_nadie_detras, listos, sirve, permitido, ataques_mimir, ataques_loki, cuerpos, esta_en_loki, origen, cerrada,
-    solo_dos_puertos, rafaga, ritmo, inunda, plazo, foto, compara, conecta, senuelo)}
+    solo_dos_puertos, rafaga, ritmo, inunda, plazo, foto, compara, conecta, senuelo, caros_loki, cambia_a,
+    sigue_en)}
 
 if __name__ == "__main__":
     ORDENES[sys.argv[1]](*sys.argv[2:])

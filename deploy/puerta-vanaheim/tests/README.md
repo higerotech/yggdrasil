@@ -8,7 +8,8 @@ Si una parece equivocada, se discute en la issue. Este fichero es el contrato. E
 |---|---|---|
 | `prueba-compose.sh` (con `comprueba_compose.py`) | El compose real, interpretado: contenedor, puertos, redes, privacidad y lo que no debía cambiar | 2 s |
 | `prueba-puerta.sh` (con `escenario.py` y `sonda.py`) | La puerta en marcha, con el nginx, el Mimir y el Loki reales | 1 min |
-| `../../host/tests/prueba-vecino-pi.sh` | `vecino-pi.sh` e `install-host.sh`, con el kernel, el systemd-networkd y el systemd de Ubuntu 24.04 | 20 s (más la imagen, la primera vez) |
+| `prueba-aguante.sh` (con los mismos) | Nada de lo que la puerta deja pasar tumba a Loki | 1 min |
+| `../../host/tests/prueba-vecino-pi.sh` | `vecino-pi.sh` e `install-host.sh`, con el kernel, el systemd-networkd, el systemd y el dnsmasq de Ubuntu 24.04 | 25 s (más la imagen, la primera vez) |
 
 ## Qué debe ejecutar el CI
 
@@ -17,16 +18,17 @@ En `.github/workflows/validar-configs.yml`, sin `sudo` y sin preparar nada antes
 ```sh
 bash deploy/puerta-vanaheim/tests/prueba-compose.sh
 bash deploy/puerta-vanaheim/tests/prueba-puerta.sh
+bash deploy/puerta-vanaheim/tests/prueba-aguante.sh
 bash deploy/host/tests/prueba-vecino-pi.sh
 ```
 
 Y en la lista de ShellCheck (`-S warning`): `/mnt/host/vecino-pi.sh`, `/mnt/host/tests/prueba-vecino-pi.sh`,
-`/mnt/puerta-vanaheim/tests/comun.sh`, `/mnt/puerta-vanaheim/tests/prueba-compose.sh` y
-`/mnt/puerta-vanaheim/tests/prueba-puerta.sh`.
+`/mnt/puerta-vanaheim/tests/comun.sh`, `/mnt/puerta-vanaheim/tests/prueba-compose.sh`,
+`/mnt/puerta-vanaheim/tests/prueba-puerta.sh` y `/mnt/puerta-vanaheim/tests/prueba-aguante.sh`.
 
 Corren igual en Git Bash con Docker Desktop. Usan contenedores `prueba-puerta-*` y `prueba-vecino-pi-*`, las redes
-`192.0.2.0/24`, `198.51.100.0/24` y `203.0.113.0/24`, y los puertos 9090 y 3101 de `127.0.31.73`. No se puede lanzar
-`prueba-puerta.sh` dos veces a la vez en la misma máquina.
+`192.0.2.0/24`, `198.51.100.0/24` y `203.0.113.0/24`, y los puertos 9090 y 3101 de `127.0.31.73`. `prueba-puerta.sh` y
+`prueba-aguante.sh` comparten nombres y redes: en la misma máquina, una detrás de otra.
 
 ## Contrato de la puerta
 
@@ -76,7 +78,31 @@ Jeremi validó las nueve primeras tal cual el 2026-12-26 (CP-2.1 de T-031). Las 
   basta con mirar el método.
 - Cuerpo de 1 MB como máximo, con `Content-Length` o en trozos. 990 000 bytes entran y 1 100 000 no, valga el MB
   1 000 000 o 1 048 576. El rechazo puede ser 413 o 403 **(evaluador)**.
-- Sin límite de ritmo.
+- Sin límite de ritmo: 60 envíos normales a la vez dan 60 veces 204.
+- Solo JSON sin comprimir **(evaluador, pendiente de validar)**: `Content-Type: application/json`, solo o con
+  parámetros (`charset`). Con `Content-Encoding`, con otro tipo o sin él, 403. El tope de 1 MB mide lo que llega, no en
+  qué se convierte dentro de Loki.
+
+### Ningún envío tumba a Loki
+
+**(evaluador, pendiente de validar)** Loki no se para, no se reinicia ni se queda sin memoria por ningún envío de los
+que la puerta deja pasar. El Pi puede acabar en malas manos.
+
+- Aguanta 14 envíos de 1 MB a la vez, sin parar, con el JSON que más memoria le cuesta (`{"streams":[{},{},…]}` y otros).
+  Los que no quepan pueden recibir 429 o 5xx.
+- Aguanta lo mismo si el Pi envía cada uno y cuelga sin esperar la respuesta.
+- Se mide con el margen de memoria de midgard, donde Loki ya usa unos 190 MB. En la prueba arranca con menos de 50, así
+  que su `mem_limit` se recorta en la diferencia, sin swap, y `GOMEMLIMIT` en la misma proporción.
+
+### Cambios en los ficheros
+
+**(evaluador, pendiente de validar)** En un despliegue, compose recrea la puerta antes de que lleguen los ficheros
+nuevos.
+
+- Si cambian los ficheros de `deploy/puerta-vanaheim/` con la puerta en marcha, los aplica ella sola en 30 s como mucho.
+- Si los nuevos no son válidos (los de nginx o el programa de arranque), sigue con los anteriores sin reiniciarse ni
+  dejar de atender, y su registro lo dice. Cuando se corrigen, los aplica en el mismo plazo.
+- La prueba cambia los 403 por 418 en los `*.conf` de una copia: alguno tiene que estar escrito así.
 
 ### Origen
 
@@ -131,18 +157,36 @@ tráfico del Pi. Lo cubren `vecino-pi.service` y `vecino-pi.timer`, en `deploy/h
 - `--quitar` para y desactiva el timer antes de quitar el vecino. Un `--repone` posterior no lo devuelve. También acaba
   bien si las unidades no están instaladas.
 
+### dnsmasq
+
+dnsmasq, al contestar a una petición DHCP, escribe él mismo la entrada ARP y el vecino deja de ser fijo. Basta con que
+otro equipo pida la IP en nombre del Pi. Con `dhcp-broadcast` contesta por difusión y no la toca. La prueba lo comprueba
+con el dnsmasq de Ubuntu 24.04, con la opción y sin ella **(evaluador, pendiente de validar)**:
+
+- Si ningún `.conf` de `DNSMASQ_DIR` lleva `dhcp-broadcast`, `vecino-pi.sh` fija el vecino igual, avisa y sale con 0. El
+  aviso lleva las palabras «aviso» y «dhcp-broadcast», y se ve también al ejecutar `install-host.sh`.
+- Comentada, en un fichero que no es `.conf` o solo para algunos equipos (`dhcp-broadcast=tag:…`) no cuenta. Con espacios
+  o con un comentario detrás, sí.
+- `--repone` no avisa nunca de esto.
+
+### Si la unidad falla
+
+Un fallo de `vecino-pi.service` deja el motivo en el journal, escrito por el propio script **(evaluador, pendiente de
+validar)**. Por ejemplo, sin la interfaz `lan` el mensaje la nombra.
+
 ## Privacidad
 
 Ni direcciones privadas ni MAC reales en `deploy/puerta-vanaheim/`, en `vecino-pi.sh`, en su prueba ni en el servicio, y
 tampoco como valor por defecto de una variable. Se usan las de RFC 5737 y las MAC `00:00:5E:00:53:xx`. El CHANGELOG y la
 documentación los mira quien revisa el PR: ahí ya había direcciones de antes y una prueba no distingue de quién son.
 
-## Qué cambia del compose real en `prueba-puerta.sh`
+## Qué cambia del compose real
 
 `escenario.py` parte de `docker compose config`, no de una copia. Solo cambia:
 
 - los nombres de contenedores, redes y volúmenes, y las direcciones, que son fijas;
-- el almacén de Loki, en memoria;
+- el almacén de Loki, en memoria (en `prueba-aguante.sh`, en un volumen: ahí la memoria se mide);
+- en `prueba-aguante.sh`, la memoria de Loki, recortada como se explica arriba;
 - los destinos de la casa en una copia de `prometheus.yml`, para no llamar a sus equipos desde una prueba;
 - los demás servicios, que no se levantan: en `heimdall` hay un señuelo que hace de Grafana y de Alertmanager.
 
@@ -153,15 +197,17 @@ Los clientes entran por la red de la puerta, con IP fija. Por el puerto publicad
 
 - Que por el puerto publicado de midgard llegue la IP real del Pi. Depende del Docker de midgard: se comprueba al
   desplegar, con una consulta desde el Pi y otra desde otro equipo de la LAN.
-- Que un cambio en la configuración de nginx llegue a la puerta en un despliegue. Compose no recrea un contenedor porque
-  cambie un fichero montado; Nornas y Ratatosk lo fuerzan con `YGG_REV`.
+- Cuánto tiempo deja de atender la puerta mientras aplica unos ficheros nuevos.
+- Que un cambio a medias (un fichero cortado que aun así es válido) no se aplique.
+- Qué consultas admite la puerta y cuánta memoria puede gastar Mimir con ellas: por decidir.
+- Llenar el disco de Loki, o su límite de series, con envíos normales.
 - Un valor de `VANAHEIM_EMISOR` que no sea una IPv4 (un nombre, un rango, `all`).
 - El plazo de conexión y el total: se prueba un Mimir que acepta y no contesta, no uno que responda a gotas.
-- El plazo hacia Loki, y un cuerpo comprimido que se expanda en Loki a más de 1 MB.
+- El plazo hacia Loki.
 - Qué puertos del propio midgard alcanza la puerta saliendo por su red (por ejemplo, el 3000 de Grafana en la IP de la
   LAN, abierto a toda la casa).
 - El registro de los rechazos, un healthcheck y las alertas de la puerta.
-- `vecino-pi.sh` si `lan` no existe o está caída, si no se ejecuta como root, o si la reserva lleva más campos
+- `vecino-pi.sh` a mano si `lan` no existe o está caída, si no se ejecuta como root, o si la reserva lleva más campos
   (`,infinite`), otro orden o un comentario detrás.
 - Lo que networkd recuerda y ya no vale, si hay un corte del cable antes de que vuelva a arrancar. Comprobado con el de
   Ubuntu 24.04: tras un cambio de IP del Pi, repone la IP vieja y `--repone` no la quita; tras `--quitar`, repone el
