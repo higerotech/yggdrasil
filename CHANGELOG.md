@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Corregido
+
+- **Los cambios en el Compose se aplican en su propia versión (HIG-330).** Lo hace ahora el receptor, en el mismo
+  despliegue. El segundo lanzamiento del workflow `build` se retira: desde noviembre no provocaba otro despliegue en
+  midgard, y las versiones 0.5.27, 0.5.28 y 0.5.44 quedaron a medias. El workflow pierde el permiso `actions: write`.
+
 ## [0.5.44] - 2026-12-27
 
 **El Pi de Vanaheim puede consultar Mimir y enviar registros a Loki, y nada más.** Necesita `VANAHEIM_EMISOR` en el `.env`

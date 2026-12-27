@@ -75,12 +75,11 @@ curl -s -o /dev/null -w '%{http_code}
 
 ## 4. Primer despliegue y operación
 
-**Desfase del Compose.** El receptor ejecuta `up -d` con el `docker-compose*.yml` del checkout anterior,
-porque `sync-host` actualiza el clon durante ese mismo despliegue. Por eso los cambios en el Compose
-(montajes, variables, servicios) se aplican un despliegue después. El workflow `build` lo compensa: si
-el commit cambia el Compose, se relanza a sí mismo (`workflow_dispatch`) y el receptor despliega una
-segunda vez con el Compose nuevo. Los cambios en ficheros de configuración no sufren el desfase. La puerta de Vanaheim puede
-arrancar con los suyos viejos, pero los vigila y se reinicia sola en unos 10 s cuando llegan los nuevos.
+**Cambios en el Compose.** El receptor ejecuta `up -d` con el `docker-compose*.yml` del checkout anterior, porque
+`sync-host` actualiza el clon durante ese mismo despliegue. Desde HIG-330 (ADR-0012 de `despliegue-continuo`) el receptor
+lo detecta y lo aplica otra vez en el mismo despliegue: en el histórico sale `compose_reapplied: true`. Los ficheros de
+configuración no lo necesitan. La puerta de Vanaheim puede arrancar con los suyos viejos, pero los vigila y se reinicia
+sola en unos 10 s cuando llegan los nuevos.
 
 El primer arranque de Odín migra su base SQLite y en el HDD de midgard tarda unos 3 min antes de
 escuchar; por eso `health_timeout` es 300 s. Los despliegues siguientes responden en segundos. Si el
@@ -585,8 +584,9 @@ sudo tail -c1 .env | od -An -c                         # \n: si no, la línea nu
 echo "VANAHEIM_EMISOR=<IP del Pi>" | sudo tee -a .env > /dev/null
 ```
 
-La release cambia el Compose, así que el workflow la despliega dos veces y la segunda levanta la puerta sola. En esa segunda
-vuelta **Mimir se recrea** (red nueva, topes de consulta y 768 MB): falta alrededor de un minuto de métricas. El vecino fijo
+La release cambia el Compose, así que el receptor lo aplica dos veces en el mismo despliegue y la segunda levanta la puerta
+sola. En esa segunda pasada **Mimir se recrea** (red nueva, topes de consulta y 768 MB): falta alrededor de un minuto de
+métricas. En la 0.5.44 hubo que hacerlo a mano, porque el receptor aún no lo hacía (HIG-330). El vecino fijo
 del Pi va aparte, con `install-host.sh` y `dhcp-broadcast` (`deploy/host/README.md`).
 
 Comprobar:
