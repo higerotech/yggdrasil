@@ -30,8 +30,8 @@ Corren igual en Git Bash con Docker Desktop. Usan contenedores `prueba-puerta-*`
 
 ## Contrato de la puerta
 
-Lo marcado **(evaluador, pendiente de validar)** no estaba decidido: es la opción prudente que fijan las pruebas hasta
-que Jeremi la confirme.
+Lo marcado **(evaluador)** no estaba decidido en el diseño: es la opción prudente que propuso quien escribió las pruebas.
+Jeremi validó las nueve reglas tal cual el 2026-12-26 (CP-2.1 de T-031).
 
 ### Servicio
 
@@ -44,7 +44,7 @@ que Jeremi la confirme.
 - `VANAHEIM_EMISOR` se lee del `.env` al interpretar el compose, sin pasos previos (`render.sh` no hace falta). Vacía o
   sin definir, el compose es válido, la puerta arranca y no entra nadie. `deploy/.env.example` la documenta en una
   línea, vacía o con una IP de `192.0.2.0/24`.
-- No lleva `depends_on` de `mimir` ni de `loki` **(evaluador, pendiente de validar)**: si el SSD no está montado, Loki no
+- No lleva `depends_on` de `mimir` ni de `loki` **(evaluador)**: si el SSD no está montado, Loki no
   arranca, y con la dependencia compose tampoco arrancaría la puerta.
 
 ### Redes
@@ -64,7 +64,7 @@ que Jeremi la confirme.
 - Si una petición permitida esconde otra (contrabando), la escondida no llega. Lo confirman los contadores de Mimir y de
   Loki: tras los ataques solo pueden haber subido `query`, `query_range` y `push`.
 - 5 por segundo con ráfagas de 10; lo que pase, 429. Se admite retrasar la ráfaga o servirla de golpe. Los rechazos de
-  otros equipos no gastan la cuenta del Pi **(evaluador, pendiente de validar)**: si la gastaran, cualquiera de la LAN
+  otros equipos no gastan la cuenta del Pi **(evaluador)**: si la gastaran, cualquiera de la LAN
   podría dejar a Vör sin gráficas. Mientras inunda, ese otro equipo puede ver 403 o 429.
 - Si Mimir no contesta, 504 a los 10 s (se admite 502 o 503, entre 8,5 y 13 s).
 - Las respuestas grandes llegan enteras aunque el Pi lea despacio (la prueba usa una de más de 1 MB).
@@ -74,7 +74,7 @@ que Jeremi la confirme.
 - Solo `POST /loki/api/v1/push`, escrita exactamente así. Todo lo demás, 403. Loki también se lee con `POST`, así que no
   basta con mirar el método.
 - Cuerpo de 1 MB como máximo, con `Content-Length` o en trozos. 990 000 bytes entran y 1 100 000 no, valga el MB
-  1 000 000 o 1 048 576. El rechazo puede ser 413 o 403 **(evaluador, pendiente de validar)**.
+  1 000 000 o 1 048 576. El rechazo puede ser 413 o 403 **(evaluador)**.
 - Sin límite de ritmo.
 
 ### Origen
@@ -85,7 +85,7 @@ que Jeremi la confirme.
 ### Reinicios
 
 - Arranca sin Mimir ni Loki. Mientras no están, contesta 502, 503 o 504 en 12 s como máximo.
-- Los encuentra cuando llegan y cuando se recrean con otra IP, en 30 s como máximo **(evaluador, pendiente de validar)**
+- Los encuentra cuando llegan y cuando se recrean con otra IP, en 30 s como máximo **(evaluador)**
   y sin reiniciarse.
 
 ## Contrato de `vecino-pi.sh`
@@ -100,14 +100,14 @@ que Jeremi la confirme.
 - Solo cuentan los `.conf` y las líneas sin comentar cuyo nombre es exactamente `nodepi`. La misma reserva repetida, o con
   otras mayúsculas en la MAC, es una sola.
 - Sin reserva, con más de una distinta o con la MAC o la IP no válidas: no cambia nada, ni lo nuevo ni lo que ya estuviera
-  puesto, escribe por qué y sale con un código distinto de 0 **(evaluador, pendiente de validar)**.
-  - No valen como MAC las de grupo (primer octeto impar) ni la de todo ceros **(evaluador, pendiente de validar)**.
-  - Una reserva válida junto a otra no válida cuenta como contradicción **(evaluador, pendiente de validar)**.
+  puesto, escribe por qué y sale con un código distinto de 0 **(evaluador)**.
+  - No valen como MAC las de grupo (primer octeto impar) ni la de todo ceros **(evaluador)**.
+  - Una reserva válida junto a otra no válida cuenta como contradicción **(evaluador)**.
 - Si la reserva cambia y se repite la instalación, queda solo lo nuevo: la IP vieja no conserva su vecino fijo
-  **(evaluador, pendiente de validar)**. Si lo conservara, el equipo que heredase esa IP no hablaría con midgard hasta el
+  **(evaluador)**. Si lo conservara, el equipo que heredase esa IP no hablaría con midgard hasta el
   siguiente arranque.
 - `--quitar` borra el vecino y el drop-in, y nada de otros. Funciona aunque la reserva ya no exista, y repetirlo sale con 0
-  **(evaluador, pendiente de validar)**. No recarga la red.
+  **(evaluador)**. No recarga la red.
 - `install-host.sh` lo instala en `/usr/local/sbin/vecino-pi.sh` (ejecutable) y lo ejecuta. Si falla, escribe una línea con
   las palabras «aviso» y «vecino», hace todo lo demás y acaba con 0. Con `--dry-run` no instala ni aplica nada.
 
