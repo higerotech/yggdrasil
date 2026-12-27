@@ -588,8 +588,12 @@ Comprobar:
   hizo. Si todos salen con la misma IP de Docker, midgard está cambiando el origen y la puerta no distingue al Pi.
 
 El que envíe registros tiene que mandar JSON sin comprimir (`Content-Type: application/json`): con gzip o en el formato
-binario de Loki, el que usan Alloy y Promtail, la puerta contesta 403. Con más de unos 3 MB
-en vuelo contesta 500, y con más de 64 envíos a la vez, 429: hay que reintentar. En las consultas, `label_replace`, `label_join` y las letras codificadas con `%` también dan 403.
+binario de Loki, el que usan Alloy y Promtail, la puerta contesta 403. Con más de unos 2 MB
+en vuelo contesta 500, y con más de 64 envíos a la vez, 429: hay que reintentar.
+
+De las consultas pasan las sencillas: una métrica con etiquetas exactas y, como mucho, `rate`, `increase` o
+`avg|max|min_over_time` de hasta 1 h. Para algo más complejo, una regla de grabación en `deploy/prometheus/rules/` y que
+el Pi lea su resultado.
 
 **Cerrarla o volver atrás.** Para cerrarla, vaciar `VANAHEIM_EMISOR` y recrearla con el tag desplegado:
 

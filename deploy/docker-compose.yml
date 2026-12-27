@@ -118,10 +118,10 @@ services:
       - --storage.tsdb.retention.time=30d    # RF06
       - --web.enable-lifecycle                # POST /-/reload desde la red interna
       - --web.listen-address=:9090
-      # Con los topes de fábrica (50 M de muestras, 20 a la vez), una sola consulta agota la memoria y tumba Mimir
-      # (HIG-273). La más cara de la casa, una regla de 30 días, gasta 173 000 muestras (medido el 2026-12-26).
+      # Segunda barrera tras la puerta de Vanaheim (HIG-273). La consulta más cara de la casa, una regla de 30 días, gasta
+      # 173 000 muestras y tarda 0,1 s (medido el 2026-12-26). De fábrica son 50 millones y 2 min.
       - --query.max-samples=500000
-      - --query.max-concurrency=4
+      - --query.timeout=30s
     networks: [heimdall, vanaheim-entrada]
     # sin `ports:` → solo alcanzable desde heimdall (ADR-0003, T2) y, para consultar, por la puerta de Vanaheim
     depends_on: [gjallarhorn]
@@ -271,7 +271,7 @@ services:
     mem_limit: 32m
     pids_limit: 64
     tmpfs:
-      - /tmp:size=3m,uid=101,gid=101,mode=0700     # el tamaño protege a Loki: ver nginx.conf
+      - /tmp:size=2m,uid=101,gid=101,mode=0700     # el tamaño protege a Loki: ver nginx.conf
     ports:
       - "${HOST_LAN_IP}:9090:9090"
       - "${HOST_LAN_IP}:3101:3101"

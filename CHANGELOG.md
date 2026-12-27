@@ -12,7 +12,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 ### Añadido
 
 - **La puerta de Vanaheim: el Pi consulta Mimir y envía registros a Loki, y nada más (HIG-273).** Un nginx publica en la
-  LAN de midgard el 9090 (solo `GET` de `query` y `query_range`, 5 por segundo con ráfagas de 10 y 10 s de plazo) y el
+  LAN de midgard el 9090 (solo `GET` de `query` y `query_range`, con consultas sencillas, 5 por segundo con ráfagas de 10 y 10 s de plazo) y el
   3101 (solo `POST` de `push`, en JSON sin comprimir y 1 MB como máximo). Entra una sola IP, `VANAHEIM_EMISOR` del `.env`; sin ella, nadie. Mimir
   gana una red propia con la puerta, así que se recrea una vez. Los pasos están en `deploy/cd/README.md`.
 - **midgard ata la IP del Pi a su MAC (`vecino-pi`, HIG-273),** para que otro equipo de la LAN no reciba su tráfico
@@ -22,9 +22,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Cambiado
 
-- **Una consulta ya no puede tumbar Mimir (HIG-273).** Con los topes de fábrica bastaba una para agotar su memoria. Ahora
-  gasta como máximo 500 000 muestras por consulta, casi el triple de la más cara de hoy, atiende 4 a la vez y su límite de
-  memoria pasa de 512 a 768 MB.
+- **Mimir limita lo que gasta cada consulta (HIG-273):** 500 000 muestras, casi el triple de la más cara de hoy, y 30 s. Su
+  límite de memoria pasa de 512 a 768 MB. Una consulta a mano que pase del tope da un error claro en Odín.
 - **`ZitadelExternoCaido` manda mirar los dos túneles de Zitadel (HIG-327).** Hive le añade una segunda réplica,
   `hive-idp-tunel-replica`, que sale por la ruta de `PIA_DIRECTO_WAN` de la 0.5.41. La condición de la alerta no cambia.
   La lista de Thor de nidavellir en la documentación incluye las dos réplicas, la de Hive y la de Zitadel.
