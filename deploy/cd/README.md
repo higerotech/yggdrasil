@@ -320,6 +320,9 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_cpu_limitada` | en una Raspberry Pi: 1 si va ahora con la frecuencia limitada por tensión o temperatura (`vcgencmd get_throttled`, bits 1-3) |
 | `yggdrasil_corriente_canario_up{canario}` | 1 si responde a ping un equipo enchufado a la pared, fuera del UPS (`THOR_CORRIENTE_CANARIOS`, ADR-0014); sin canarios, no se publica |
 | `yggdrasil_corriente_testigo_up` | 1 si responde el testigo, un equipo en el UPS al que se llega por el mismo camino que a los canarios (`THOR_CORRIENTE_TESTIGO`; desde la ADR-0014 1.2.0, nidavellir) |
+| `yggdrasil_tunel_conexiones{nombre}` | conexiones registradas de cada túnel de Cloudflare de `THOR_TUNELES`, de `/ready` de cloudflared: cuatro si está entero (HIG-326). Con el contenedor parado o sin respuesta, no se publica |
+| `yggdrasil_tunel_cortes_1h{nombre}` | conexiones que perdió el túnel en la última hora («Connection terminated» en su log); una caída completa son cuatro |
+| `yggdrasil_tunel_lectura_ok{nombre}` | 1 si cloudflared dijo cuántas conexiones tiene |
 | `yggdrasil_thor_timestamp_seconds` | última recolección |
 
 Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salvo las que llevan `push: "no"`):
@@ -343,6 +346,9 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salv
 | `ActualizacionFallida` | la última actualización semanal falló o abortó, al momento; `push: "no"`: el aviso con el motivo lo manda el propio script. Se apaga con la siguiente buena |
 | `ActualizacionAtrasada` | más de 15 días sin una actualización semanal correcta, 1 h: dos domingos perdidos o un temporizador que no se dispara |
 | `ServicioDeHostCaido` | un servicio de otro host (nidavellir) lleva 5 min caído, crítica: allí no hay vigía de servicios |
+| `TunelSinConexiones` | un túnel de Cloudflare lleva 5 min sin conexiones. Con su réplica en marcha no se nota desde fuera: se ha perdido el relevo |
+| `TunelInestable` | algún túnel del host perdió 16 conexiones o más en una hora, cuatro caídas completas; un aviso por host |
+| `TunelSinLectura` | Thor lleva 15 min sin saber cuántas conexiones tiene un túnel |
 | `HostReiniciado` | el host arrancó hace menos de 15 min: un apagón o un cuelgue que resolvió el watchdog |
 | `BaldrConPendientes` | Baldr terminó dejando algo pendiente tras el último arranque; caduca a las 12 h, cuando ya avisan las alertas de cada cosa |
 | `BaldrSinTerminar` | Baldr no terminó 3 h 10 min después del arranque |
@@ -630,6 +636,7 @@ THOR_PUNTOS="/ /srv/medios/nvme"
 THOR_WANS=""
 THOR_UNIDADES="docker.service cd-receiver.service smartmontools.service yggdrasil-thor.timer hive-idp-vigia.timer hive-idp-respaldo.timer"
 THOR_CONTENEDORES="cd-socket-proxy deploy-service-tunnel bragi bragi-tunel hive-idp hive-idp-db hive-idp-login hive-idp-proxy hive-idp-tunel hive-idp-tunel-replica andvari-openbao bifrost-nats hermod-rabbitmq hive-api hive-webhook hive-ingest hive-docs hive-tunel hive-tunel-replica hive-portal hive-classifier hive-coordinator hive-responder hive-evaluator hive-notifier yggdrasil-saga-rele yggdrasil-gna yggdrasil-gna-docker"
+THOR_TUNELES="hive-tunel hive-tunel-replica hive-idp-tunel hive-idp-tunel-replica"
 ```
 
 - Los `hive-idp*` son Zitadel (Hive, `deploy/idp`). Con ellos en la lista, `ServicioDeHostCaido` avisa del
@@ -638,6 +645,8 @@ THOR_CONTENEDORES="cd-socket-proxy deploy-service-tunnel bragi bragi-tunel hive-
   tenían en midgard. `yggdrasil-saga-rele` entra el 2026-11-03, y
   `yggdrasil-gna` y `yggdrasil-gna-docker` con Loki (ADR-0013). Los `morocota-*` no están: morocota tiene su propia
   vigilancia.
+- `THOR_TUNELES` son los que tienen réplica. Thor les pregunta en el puerto 20241, el que cloudflared usa por defecto
+  en un contenedor; `bragi-tunel` y `deploy-service-tunnel` lo cambian y no se pueden añadir así.
 - `deploy-service-tunnel` (túnel de `deploy.higerotech.com`, `/srv/apps/deploy-tunnel`) entra en la lista
   el 2026-11-03, cuando pasa a nidavellir. En midgard no se vigilaba.
 

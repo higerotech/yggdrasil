@@ -16,6 +16,8 @@
 #     de la cadena de alertas. Mas los contenedores de THOR_CONTENEDORES, de fuera del proyecto
 #     (Andvari, Bifrost, Hermod): esos no los vigila nadie mas, y Mimir avisa por ellos.
 #   - Si Andvari (THOR_ANDVARI, su contenedor) esta sellado: en marcha pero sin abrir ninguna clave.
+#   - De cada tunel de Cloudflare de THOR_TUNELES: cuantas conexiones tiene y cuantas perdio en la ultima
+#     hora (HIG-326).
 #   - Momento del ultimo respaldo completado de cada respaldo de THOR_RESPALDOS (nombre=marca): el de
 #     Yggdrasil (yggdrasil-respaldar.sh) y los de otros servicios del host, como Bifrost.
 #   - De cada disco, si es mecanico o SSD, y cuantos errores del enlace SATA o de E/S registro el
@@ -60,6 +62,8 @@ PROYECTO=${THOR_PROYECTO:-yggdrasil}
 CONTENEDORES=${THOR_CONTENEDORES:-}
 # El contenedor de Andvari (OpenBao): ademas de su salud, si esta sellado. Vacio, no se mira.
 ANDVARI=${THOR_ANDVARI:-}
+# Contenedores de cloudflared: ademas de su salud, sus conexiones y sus cortes. Vacio, no se miran.
+TUNELES=${THOR_TUNELES:-}
 UNIDADES=${THOR_UNIDADES:-docker.service wan-balancer.service pia-tunel.service dnsmasq.service cd-receiver.service wan-watchdog.timer yggdrasil-respaldo.timer yggdrasil-respaldo-vigia.timer yggdrasil-vigia-servicios.timer}
 RESPALDO_MARCA=${THOR_RESPALDO_MARCA:-/var/lib/yggdrasil-respaldo/ultimo-exito}
 RESPALDOS=${THOR_RESPALDOS:-yggdrasil=$RESPALDO_MARCA}
@@ -371,6 +375,47 @@ if [ -n "$ANDVARI" ]; then
         echo "# TYPE yggdrasil_andvari_sellado gauge"
         echo "yggdrasil_andvari_sellado $sellado"
     fi
+fi
+
+# --- Tuneles de Cloudflare (HIG-326) ---------------------------------------------------------
+# Con dos replicas por servicio, una puede estar sin conexiones y desde fuera no se nota: se pierde el
+# relevo en silencio. Las conexiones salen de /ready de cloudflared, que cuenta las registradas; su metrica
+# ha_connections cuenta tambien las que estan reintentando. Los cortes, de su log: es lo unico comun a QUIC
+# y HTTP/2, y cada caida completa deja cuatro. Un contenedor parado no se publica: lo dice
+# yggdrasil_servicio_ok. Uno que no contesta sale sin lectura, no con 0 conexiones.
+if [ -n "$TUNELES" ]; then
+    t_con=""; t_cor=""; t_lec=""
+    for c in $TUNELES; do
+        [[ "$c" =~ ^[A-Za-z0-9_.-]+$ ]] || continue
+        s=$(timeout "$DOCKER_TIMEOUT_S" docker inspect -f \
+            '{{.State.Running}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$c" 2>/dev/null) || continue
+        read -r marcha ips <<<"$s"
+        [ "$marcha" = true ] || continue
+        con=""
+        for ip in $ips; do
+            [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || continue
+            con=$(timeout 5 curl -s -m 3 "http://$ip:20241/ready" 2>/dev/null | sed -nE 's/.*"readyConnections":([0-9]+).*/\1/p')
+            [ -n "$con" ] && break
+        done
+        if [ -n "$con" ]; then
+            t_con+="yggdrasil_tunel_conexiones{nombre=\"$c\"} $con"$'\n'
+            t_lec+="yggdrasil_tunel_lectura_ok{nombre=\"$c\"} 1"$'\n'
+        else
+            t_lec+="yggdrasil_tunel_lectura_ok{nombre=\"$c\"} 0"$'\n'
+        fi
+        if registro=$(timeout "$DOCKER_TIMEOUT_S" docker logs --since 1h "$c" 2>&1); then
+            t_cor+="yggdrasil_tunel_cortes_1h{nombre=\"$c\"} $(grep -c 'Connection terminated' <<<"$registro")"$'\n'
+        fi
+    done
+    echo "# HELP yggdrasil_tunel_conexiones Conexiones de un tunel de Cloudflare registradas ahora (cuatro si esta entero)."
+    echo "# TYPE yggdrasil_tunel_conexiones gauge"
+    printf '%s' "$t_con"
+    echo "# HELP yggdrasil_tunel_cortes_1h Conexiones que ha perdido el tunel en la ultima hora."
+    echo "# TYPE yggdrasil_tunel_cortes_1h gauge"
+    printf '%s' "$t_cor"
+    echo "# HELP yggdrasil_tunel_lectura_ok 1 si cloudflared dijo cuantas conexiones tiene."
+    echo "# TYPE yggdrasil_tunel_lectura_ok gauge"
+    printf '%s' "$t_lec"
 fi
 
 # --- Tunel PIA (ADR-0009) --------------------------------------------------------------------

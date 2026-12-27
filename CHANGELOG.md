@@ -11,6 +11,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Añadido
 
+- **Aviso de los cortes de los túneles de Cloudflare (HIG-326).** Con dos réplicas por servicio, una puede estar sin
+  conexiones sin que se note desde fuera. Thor publica, de los túneles de `THOR_TUNELES`, las conexiones que tienen y
+  las que perdieron en la última hora, y avisan tres alertas: `TunelSinConexiones` (5 min a cero), `TunelInestable`
+  (16 cortes en una hora) y `TunelSinLectura`. Con el umbral de 16, `hive-tunel` habría avisado en 12 horas de las
+  cuatro semanas anteriores. Thor es código de host: en nidavellir se instala a mano, con `THOR_TUNELES` en
+  `/etc/default/yggdrasil-thor`. Sin la clave no cambia nada.
 - **La puerta de Vanaheim: el Pi consulta Mimir y envía registros a Loki, y nada más (HIG-273).** Un nginx publica en la
   LAN de midgard el 9090 (solo `GET` de `query` y `query_range`, con consultas sencillas, 5 por segundo con ráfagas de 10 y
   10 s de plazo) y el 3101 (solo `POST` de `push`, en JSON sin comprimir y 1 MB como máximo). Entra una sola IP,
