@@ -33,9 +33,9 @@ Corren igual en Git Bash con Docker Desktop. Usan contenedores `prueba-puerta-*`
 ## Contrato de la puerta
 
 Lo marcado **(evaluador)** no estaba decidido en el diseño: es la opción prudente que propuso quien escribió las pruebas.
-Jeremi las validó todas el 2026-12-26: las nueve primeras en el CP-2.1 de T-031 y, después, las seis que se añadieron
-(JSON sin comprimir, que lo permitido no tumbe nada, los cambios en los ficheros, el corte del cable, `dhcp-broadcast` y
-el motivo en el journal). Una regla nueva lleva **(evaluador, pendiente de validar)** hasta que la confirme.
+Jeremi las ha validado todas. El 2026-12-26, las nueve primeras en el CP-2.1 de T-031 y, después, las seis que se
+añadieron (JSON sin comprimir, que lo permitido no tumbe nada, los cambios en los ficheros, el corte del cable,
+`dhcp-broadcast` y el motivo en el journal). El 2026-12-27, la última: que la propia puerta tampoco se reinicie.
 
 ### Servicio
 
@@ -118,8 +118,8 @@ normales, que se cierra en HIG-328.
 - Loki aguanta 14 envíos de 1 MB a la vez, sin parar, con el JSON que más memoria le cuesta (`{"streams":[{},{},…]}` y otros).
   Los que no quepan pueden recibir 429 o 5xx.
 - También si el Pi envía cada uno y cuelga sin esperar la respuesta.
-- La propia puerta tampoco se reinicia **(evaluador, pendiente de validar)**. Con 64 MB, lo más que llegó a usar con todo
-  eso a la vez fueron 48.
+- La propia puerta tampoco se reinicia **(evaluador)**. Con 64 MB, lo más que llegó a usar con todo eso a la vez fueron
+  48.
 - Se mide con el margen de memoria de midgard, donde Mimir ya usa unos 330 MB y Loki unos 190. En la prueba arrancan con
   menos de 50, así que su `mem_limit` se recorta en la diferencia, sin swap, y `GOMEMLIMIT` en la misma proporción.
 
