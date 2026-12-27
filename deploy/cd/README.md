@@ -77,7 +77,8 @@ curl -s -o /dev/null -w '%{http_code}
 porque `sync-host` actualiza el clon durante ese mismo despliegue. Por eso los cambios en el Compose
 (montajes, variables, servicios) se aplican un despliegue después. El workflow `build` lo compensa: si
 el commit cambia el Compose, se relanza a sí mismo (`workflow_dispatch`) y el receptor despliega una
-segunda vez con el Compose nuevo. Los cambios en ficheros de configuración no sufren el desfase.
+segunda vez con el Compose nuevo. Los cambios en ficheros de configuración no sufren el desfase. La puerta de Vanaheim puede
+arrancar con los suyos viejos, pero los vigila y se reinicia sola en unos 10 s cuando llegan los nuevos.
 
 El primer arranque de Odín migra su base SQLite y en el HDD de midgard tarda unos 3 min antes de
 escuchar; por eso `health_timeout` es 300 s. Los despliegues siguientes responden en segundos. Si el
@@ -567,6 +568,47 @@ Comprobar:
 - En Odín, Explore con el datasource Loki: `{host="nidavellir"}` muestra los contenedores de Hive, de Andvari, de
   Bifröst y de Hermod, y ninguno más.
 - En Mimir, `up{job="loki"}` vale 1 y `loki_distributor_lines_received_total` crece.
+
+### La puerta de Vanaheim (HIG-273)
+
+El Pi de Vanaheim consulta Mimir (9090) y envía sus registros a Loki (3101) por `yggdrasil-puerta-vanaheim`, un nginx que
+solo admite la IP de `VANAHEIM_EMISOR`. Todo lo demás recibe 403.
+
+**En midgard, una vez, antes de la release.** Añadir la IP del Pi al `.env`, que solo lee `deploy`:
+
+```bash
+cd /srv/apps/yggdrasil/deploy
+sudo grep -c '^VANAHEIM_EMISOR=' .env                  # 0: aún no está
+sudo tail -c1 .env | od -An -c                         # \n: si no, la línea nueva se pegaría a la última clave
+echo "VANAHEIM_EMISOR=<IP del Pi>" | sudo tee -a .env > /dev/null
+```
+
+La release cambia el Compose, así que el workflow la despliega dos veces y la segunda levanta la puerta sola. En esa segunda
+vuelta **Mimir se recrea** (red nueva, topes de consulta y 768 MB): falta alrededor de un minuto de métricas. El vecino fijo
+del Pi va aparte, con `install-host.sh` y `dhcp-broadcast` (`deploy/host/README.md`).
+
+Comprobar:
+- Desde el Pi, `curl -s -o /dev/null -w '%{http_code}' 'http://<IP de midgard>:9090/api/v1/query?query=up'` da 200.
+- Desde otro equipo de la LAN, el mismo comando da 403.
+- `docker logs yggdrasil-puerta-vanaheim` dice «solo entra VANAHEIM_EMISOR» y lista los rechazos, con la IP de quien los
+  hizo. Si todos salen con la misma IP de Docker, midgard está cambiando el origen y la puerta no distingue al Pi.
+
+El que envíe registros tiene que mandar JSON sin comprimir (`Content-Type: application/json`): con gzip o en el formato
+binario de Loki, el que usan Alloy y Promtail, la puerta contesta 403. Con más de unos 2 MB
+en vuelo contesta 500, y con más de 64 envíos a la vez, 429: hay que reintentar.
+
+De las consultas pasan las sencillas: una métrica con etiquetas exactas y, como mucho, `rate`, `increase` o
+`avg|max|min_over_time` de hasta 1 h. Para algo más complejo, una regla de grabación en `deploy/prometheus/rules/` y que
+el Pi lea su resultado.
+
+**Cerrarla o volver atrás.** Para cerrarla, vaciar `VANAHEIM_EMISOR` y recrearla con el tag desplegado:
+
+```bash
+sudo env IMAGE_TAG=sha-<7> docker compose -f docker-compose.cd.yml -p yggdrasil up -d --no-deps puerta-vanaheim
+```
+
+Si se vuelve a una versión anterior a la puerta, compose no la quita y sigue publicada:
+`docker rm -f yggdrasil-puerta-vanaheim`.
 
 ### Thor en otro host (nidavellir)
 

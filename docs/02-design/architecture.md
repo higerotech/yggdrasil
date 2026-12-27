@@ -27,6 +27,7 @@ C4Container
     System_Ext(bragi, "Bragi", "Jellyfin, repo higerotech/bragi", "En nidavellir; sus metricas las sirve el Thor de alli en :9471")
     System_Ext(gateway, "Gateway de mensajeria", "jeremialcala/hive", "Emite sus trazas por OTLP")
     System_Ext(gna, "Gna", "Grafana Alloy en nidavellir", "Lleva los logs de Hive y de su plataforma; lee Docker por un proxy de solo lectura (ADR-0013)")
+    System_Ext(vanaheim, "Vanaheim", "Raspberry Pi, repo higerotech/vanaheim", "Centro de control de la casa")
     System_Ext(host, "Host midgard", "Ubuntu 24.04, systemd", "yggdrasil-thor.sh escribe host.prom: SMART, montajes, ruta, servicios, respaldos")
     System_Boundary(yggdrasil, "Yggdrasil — Docker Compose") {
         Container_Boundary(heimdall, "Heimdall — Monitor SLA") {
@@ -39,6 +40,7 @@ C4Container
         }
         ContainerDb(saga, "Saga", "Grafana Tempo 3.1, servicio de plataforma", "Trazas OTLP, 15 dias en el SSD (ADR-0008)")
         ContainerDb(loki, "Loki", "Grafana Loki 3.7, servicio de plataforma", "Logs de Hive, 90 dias en el SSD, sin borrado por API (ADR-0013)")
+        Container(puertav, "Puerta de Vanaheim", "nginx", "Deja al Pi consultar Mimir y escribir en Loki, y nada mas (HIG-273)", $tags="owasp-a01")
         Container(nodered, "Nornas", "Node-RED 4, servicio de plataforma", "Puente de alertas a MQTT y push; editor autenticado en la LAN", $tags="owasp-a01")
         ContainerQueue(mqtt, "Ratatosk", "Mosquitto 2, servicio de plataforma", "Bus de eventos con auth por cliente y ACL por topico")
     }
@@ -59,6 +61,9 @@ C4Container
     Rel(grafana, loki, "Consulta logs", "HTTP 3100, red heimdall")
     Rel(prom, loki, "Scrapea", "HTTP 3100")
     Rel(gna, loki, "Envia logs", "HTTP 3100 por la LAN, puerta que solo acepta a nidavellir")
+    Rel(vanaheim, puertav, "Consulta metricas y envia registros", "HTTP 9090 y 3101 por la LAN, solo la IP del Pi")
+    Rel(puertav, prom, "Solo GET query y query_range", "HTTP 9090, red propia")
+    Rel(puertav, loki, "Solo POST push", "HTTP 3100, red yggdrasil_loki_entrada")
     Rel(am, nodered, "Notifica por webhook", "HTTP JSON + Bearer, red interna")
     Rel(nodered, mqtt, "Publica estado en", "MQTT 1883 auth, retained")
     Rel(jeremi, grafana, "Consulta", "HTTPS LAN / WireGuard")
