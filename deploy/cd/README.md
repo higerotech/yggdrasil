@@ -62,8 +62,10 @@ el primer build publica `yggdrasil-sleipnir` y `yggdrasil-sync` pero el desplieg
 `error from registry: unauthorized` (ocurrió en la 0.4.0). Tras el primer build, en GitHub:
 Organization → Packages → `yggdrasil-sleipnir` → Package settings → Change visibility → **Public**;
 repetir para `yggdrasil-sync`. Conviene además enlazar cada paquete al repositorio (Manage
-Actions access) para que futuras publicaciones hereden los permisos. Después, relanzar el build
-(`gh run rerun <id>`) para que el `workflow_run` vuelva a disparar el despliegue. Comprobación:
+Actions access) para que futuras publicaciones hereden los permisos. **Relanzar el build no vuelve a
+desplegar** (comprobado el 2026-12-27): el webhook llega a nidavellir, que lo ignora, y el reconciliador de
+midgard no repite un commit que ya dio por decidido. Desde HIG-329, el receptor repite solo una descarga fallida,
+hasta 5 veces; si se agotan, hace falta un commit nuevo en `main` o desplegar a mano. Comprobación:
 
 ```bash
 TOK=$(curl -s 'https://ghcr.io/token?scope=repository:higerotech/yggdrasil-sync:pull' | jq -r .token)
@@ -94,8 +96,8 @@ docker logs yggdrasil-sync-host --tail 20 && docker logs yggdrasil-sync-net --ta
 docker compose -f /srv/apps/yggdrasil/deploy/docker-compose.cd.yml -p yggdrasil ps
 ```
 
-Rollback manual: el receptor guarda el tag anterior; también vale volver a lanzar el workflow del
-commit bueno. Contingencia sin receptor: `deploy/scripts/deploy.sh` (con `IMAGE_TAG` de un SHA ya
+Rollback manual: el receptor guarda el tag anterior; volver a lanzar el workflow del commit bueno no
+sirve, por lo mismo que en 3b. Contingencia sin receptor: `deploy/scripts/deploy.sh` (con `IMAGE_TAG` de un SHA ya
 publicado, o `docker compose build` para construir en local).
 
 ## Pendientes conocidos
