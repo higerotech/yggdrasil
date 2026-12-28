@@ -21,6 +21,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   final, sin que pierdan su arranque automático, y comprueba después que todo volvió. Si una base de datos no cierra a
   tiempo, cancela el apagado. Se instala a mano; los pasos están en `deploy/cd/README.md`.
 
+- **Ratatosk vuelve a tener el usuario `frigate`, solo para publicar (HIG-344).** Escribe en `frigate/#` y no lee nada, así
+  que su credencial no sirve para dar órdenes al NVR. Solo Nornas lee esos eventos. **Antes de la release hay que cambiar
+  `MQTT_FRIGATE_PASSWORD` en el `.env` de midgard**, que conserva la de septiembre; los pasos están en
+  `deploy/cd/README.md`. Ratatosk se recrea una vez. Los permisos se prueban en el CI con Mosquitto real.
+
 ### Corregido
 
 - **Los cambios en el Compose se aplican en su propia versión (HIG-330).** Lo hace ahora el receptor, en el mismo

@@ -16,7 +16,7 @@ los archivos renderizados a partir de las plantillas `*.tmpl` también están ig
 | `host/` | — | Scripts del host: `wan-balancer`, el guardián `wan-watchdog` y su instalación; ver `host/README.md` |
 | `tests/` | — | Pruebas de montaje de configuración que corre el CI |
 | `puerta-vanaheim/` | Puerta de Vanaheim | nginx: deja al Pi (`VANAHEIM_EMISOR` en `.env`; sin ella, nadie) consultar Mimir en el 9090 y enviar registros a Loki en el 3101, y nada más. Contrato en `tests/README.md` |
-| `mosquitto/` | Ratatosk | Mosquitto 2 (servicio de plataforma, ADR-0006): auth por cliente y ACL por tópico; passwd generado al arrancar desde `.env` |
+| `mosquitto/` | Ratatosk | Mosquitto 2 (servicio de plataforma, ADR-0006): auth por cliente y ACL por tópico; passwd generado al arrancar desde `.env`. Permisos probados en `mosquitto/tests/prueba-acl.sh` |
 | `nornas/settings.js`, `nornas/init/` | Nornas | Node-RED 4 (servicio de plataforma): editor autenticado; `nornas-init` importa el flujo por la Admin API con las credenciales MQTT, y lo reimporta cuando cambia su revisión |
 | `nornas/flows/heimdall-alertas.json` | Nornas | Flujo de Heimdall; se genera con `nornas/generar-flujo.py` a partir del JavaScript revisable de `nornas/src/` |
 | `scripts/render.sh`, `scripts/deploy.sh` | — | Render de plantillas y despliegue manual de contingencia |
