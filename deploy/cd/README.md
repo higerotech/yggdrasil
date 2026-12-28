@@ -155,8 +155,8 @@ Thor publica el estado (`yggdrasil_baldr_*`) y avisan `BaldrConPendientes` y `Ba
 
 `bootstrap-midgard.sh` instala `yggdrasil-respaldar.sh` y `yggdrasil-respaldo.timer`. Cada noche,
 a las 22:30 hora de la casa (02:30 UTC, `Persistent=true` por los apagones), deja en el NAS
-`/mnt/nas/respaldos/yggdrasil/yggdrasil-<UTC>.tar.gz`, con su `.sha256`, y conserva los **14** más
-recientes. El volumen ronda los 225 MB.
+`/mnt/nas/respaldos/yggdrasil/yggdrasil-<UTC>.tar.gz.age`, cifrado y con su `.sha256`, y conserva los **14** más
+recientes. Cada uno ronda los 780 MB (2026-12-28).
 
 | Contenido del archivo | Origen |
 |---|---|
@@ -173,9 +173,20 @@ la retención no borra nada si la subida del día no está verificada. El últim
 `/var/lib/yggdrasil-respaldo/ultimo-intento` su inicio, su resultado (1 o 0) y su duración en segundos,
 también si systemd lo para con TERM; el `trap` reanuda además lo que llegó a congelar (HIG-234).
 
-El archivo lleva secretos. El NAS fuerza el propietario de todo lo que se escribe, así que la
-protección es el modo (directorio 700, ficheros 600) y que el export `respaldos` solo admite a
-midgard.
+El archivo lleva secretos y el NAS sirve la carpeta por NFS a toda la LAN, así que **la protección es el
+cifrado** (HIG-366), no el modo de los ficheros, que sigue en 700 y 600. Se cifra con `age` en midgard, que solo
+tiene la clave pública. Sin una clave pública válida el respaldo falla y avisa, y no sube nada en claro.
+
+**La clave privada la guarda Jeremi** fuera de los hosts y del NAS, con una segunda copia. Si se pierde, ninguna copia se
+puede abrir. Puesta en marcha, una sola vez:
+
+```bash
+sudo apt-get install -y age
+echo 'age1...' | sudo tee /etc/yggdrasil-respaldo.pub          # solo la pública
+sudo install -m 0755 deploy/cd/yggdrasil-respaldar.sh /usr/local/sbin/
+sudo systemctl start yggdrasil-respaldo                         # y abrir esa copia con la privada, en otro equipo
+sudo /usr/local/sbin/yggdrasil-respaldar.sh cifrar-antiguos     # solo después: cifra las que quedan en claro
+```
 
 Comprobación: `systemctl list-timers yggdrasil-respaldo.timer` y
 `journalctl -u yggdrasil-respaldo -n 20`. A mano: `sudo systemctl start yggdrasil-respaldo`.
@@ -206,7 +217,8 @@ Comprobación del canal: `sudo /usr/local/sbin/yggdrasil-respaldo-aviso.sh prueb
 Restauración, con el stack parado (`docker compose -p yggdrasil stop`):
 
 ```bash
-tar -xzf yggdrasil-<UTC>.tar.gz          # deja r/
+# La clave privada no se copia al disco del host: se descifra en otro equipo, o en midgard con la clave en /dev/shm.
+age -d -i <clave-privada> yggdrasil-<UTC>.tar.gz.age | tar -xz          # deja r/
 tar -C /var/lib/docker/volumes/yggdrasil_mimir-datos/_data --numeric-owner -xpf r/volumenes/mimir-datos.tar
 # ...igual con cada volumen; despliegue.tar va en /srv/apps/yggdrasil
 ```
