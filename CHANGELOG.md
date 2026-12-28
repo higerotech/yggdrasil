@@ -9,6 +9,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.47] - 2026-12-28
+
+**Mimir avisa si se para el servicio de Vanaheim en el Pi, y el respaldo nocturno sale cifrado de midgard.** No deja pasos a
+mano: el respaldo cifrado ya se instaló en midgard el 2026-12-28.
+
 ### Añadido
 
 - **Mimir lee a `vanaheimd` y avisa si cae (HIG-285).** Job `vanaheim`: el puerto 9472 del Pi cada 15 s, con un tope de 500
@@ -1985,7 +1990,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.46...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.47...HEAD
+[0.5.47]: https://github.com/higerotech/yggdrasil/compare/v0.5.46...v0.5.47
 [0.5.46]: https://github.com/higerotech/yggdrasil/compare/v0.5.45...v0.5.46
 [0.5.45]: https://github.com/higerotech/yggdrasil/compare/v0.5.44...v0.5.45
 [0.5.44]: https://github.com/higerotech/yggdrasil/compare/v0.5.43...v0.5.44
