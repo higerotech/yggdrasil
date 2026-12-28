@@ -1,0 +1,249 @@
+# Pruebas de VanaheimServicioCaido (HIG-285, AC-022 de vanaheim). Ejecutar:
+#   promtool test rules deploy/prometheus/tests/vanaheim-alertas.test.yml
+#
+# Las alertas se miran por su serie ALERTS y no con exp_alerts, que exigiría la redacción exacta de las anotaciones. Se
+# exige lo que está decidido: el nombre, la gravedad, el servicio y el host, y ninguna alerta de más. Lo que dicen el
+# título y el resumen, y las etiquetas que pone el job, lo comprueba prueba-vanaheim.py con un Prometheus de verdad.
+#
+# «Nunca avisa» es un count_over_time de toda la prueba: no basta con mirar un instante.
+# Las muestras van cada 15 s, como las lecturas; `1x7` son 8 muestras, así que lo que sigue empieza en 2m.
+rule_files:
+  - ../rules/vanaheim-alertas.yml
+  - ../rules/thor-alertas.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: vanaheimd cae, avisa a los 5 min y se resuelve al volver
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x7 0x39 1x40'     # caído de 2m a 11m45s
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x90'
+    promql_expr_test:
+      - expr: count by (alertname, severity, servicio, host) (ALERTS{alertname=~"Vanaheim.*", alertstate="firing"})
+        eval_time: 6m45s            # 4m45s caído
+        exp_samples: []
+      - expr: count by (alertname, severity, servicio, host) (ALERTS{alertname=~"Vanaheim.*", alertstate="firing"})
+        eval_time: 7m30s
+        exp_samples:
+          - labels: '{alertname="VanaheimServicioCaido", severity="warning", servicio="vanaheimd", host="vanaheim"}'
+            value: 1
+      - expr: count by (alertname, severity, servicio, host) (ALERTS{alertname=~"Vanaheim.*", alertstate="firing"})
+        eval_time: 11m45s
+        exp_samples:
+          - labels: '{alertname="VanaheimServicioCaido", severity="warning", servicio="vanaheimd", host="vanaheim"}'
+            value: 1
+      # La única que avisa de Vanaheim: ThorSinMetricas y las demás de Thor, no
+      - expr: count by (alertname) (ALERTS{host="vanaheim", alertstate="firing"})
+        eval_time: 11m45s
+        exp_samples:
+          - labels: '{alertname="VanaheimServicioCaido"}'
+            value: 1
+      # Etiquetas que cambian lo que hace Nornas: la entidad de la tablet, o quedarse sin aviso en el móvil
+      - expr: >-
+          ALERTS{alertname="VanaheimServicioCaido", wan=~".+"} or ALERTS{alertname="VanaheimServicioCaido", nombre=~".+"}
+          or ALERTS{alertname="VanaheimServicioCaido", disco=~".+"} or ALERTS{alertname="VanaheimServicioCaido", coleccion=~".+"}
+          or ALERTS{alertname="VanaheimServicioCaido", tipo=~".+"} or ALERTS{alertname="VanaheimServicioCaido", push=~".+"}
+        eval_time: 11m45s
+        exp_samples: []
+      - expr: ALERTS{alertname="VanaheimServicioCaido"}
+        eval_time: 13m              # volvió en 12m
+        exp_samples: []
+
+  - name: sano no avisa
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x120'
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x120'
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{host="vanaheim"}[30m])
+        eval_time: 30m
+        exp_samples: []
+
+  # Tres caídas de 4m30s, cada una con una sola lectura buena detrás. La última sí llega a los 5 min.
+  - name: el parpadeo no avisa hasta que una caída llega a 5 min
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x7 0x17 1 0x17 1 0x17 1 0x40'     # caído desde 2m, 6m45s, 11m30s y 16m15s
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x120'
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"}[30m])
+        eval_time: 21m
+        exp_samples: []
+      - expr: count by (servicio, host) (ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"})
+        eval_time: 21m45s
+        exp_samples:
+          - labels: '{servicio="vanaheimd", host="vanaheim"}'
+            value: 1
+
+  # Los que vendrán: la alerta tiene que valer sin cambiarla. `inventado` no está en ningún contrato.
+  - name: con varios servicios avisa del que está caído, y de cada uno por separado
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x39 0x60'         # caído desde 10m
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9473", host="vanaheim", servicio="acciones"}'
+        values: '1x100'
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9599", host="vanaheim", servicio="inventado"}'
+        values: '1x7 0x90'          # caído desde 2m
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x100'
+    promql_expr_test:
+      - expr: count by (severity, servicio, host) (ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"})
+        eval_time: 9m
+        exp_samples:
+          - labels: '{severity="warning", servicio="inventado", host="vanaheim"}'
+            value: 1
+      - expr: count by (severity, servicio, host) (ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"})
+        eval_time: 14m45s
+        exp_samples:
+          - labels: '{severity="warning", servicio="inventado", host="vanaheim"}'
+            value: 1
+      - expr: count by (severity, servicio, host) (ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"})
+        eval_time: 15m30s
+        exp_samples:
+          - labels: '{severity="warning", servicio="inventado", host="vanaheim"}'
+            value: 1
+          - labels: '{severity="warning", servicio="vanaheimd", host="vanaheim"}'
+            value: 1
+
+  # El Pi se apaga en 1m10s. Mimir lo nota antes por vanaheimd (cada 15 s) que por Thor (cada 60 s): 45 s en los que
+  # parece que solo ha caído el servicio. Al volver, Thor responde un minuto antes que vanaheimd.
+  - name: el Pi entero se apaga y vuelve, y solo avisa ThorSinMetricas
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x4 0x46 1x60'     # caído de 1m15s a 12m45s
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9473", host="vanaheim", servicio="acciones"}'
+        values: '1x4 0x46 1x60'
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1 _x3 1 _x3 0 _x3 0 _x3 0 _x3 0 _x3 0 _x3 0 _x3 0 _x3 0 _x3 0 _x3 0 _x3 1x60'    # caído de 2m a 11m; vuelve en 12m
+    promql_expr_test:
+      - expr: count by (alertname, host) (ALERTS{alertstate="firing"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{alertname="ThorSinMetricas", host="vanaheim"}'
+            value: 1
+      - expr: count_over_time(ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"}[25m])
+        eval_time: 25m
+        exp_samples: []
+
+  # Mientras Thor no responde, la cuenta no corre: si no, cada arranque del Pi avisaría de los servicios que aún no están.
+  - name: el Pi vuelve sin vanaheimd, y avisa cuando lleva 5 min con el Pi en marcha
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x7 0x120'
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x7 0x39 1x80'     # caído de 2m a 11m45s; vuelve en 12m
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"}[30m])
+        eval_time: 14m
+        exp_samples: []
+      - expr: count by (servicio, host) (ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"})
+        eval_time: 17m30s
+        exp_samples:
+          - labels: '{servicio="vanaheimd", host="vanaheim"}'
+            value: 1
+
+  - name: con el aviso ya dado, se apaga el Pi y queda solo ThorSinMetricas
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x7 0x120'
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x39 0x60'         # caído desde 10m
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{host="vanaheim", alertstate="firing"})
+        eval_time: 9m45s
+        exp_samples:
+          - labels: '{alertname="VanaheimServicioCaido"}'
+            value: 1
+      - expr: ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"}
+        eval_time: 11m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{host="vanaheim", alertstate="firing"})
+        eval_time: 16m
+        exp_samples:
+          - labels: '{alertname="ThorSinMetricas"}'
+            value: 1
+
+  - name: sin el Thor de otro host, ni otro job del Pi, el servicio caído de Vanaheim avisa igual
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x7 0x60'
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x70'
+      - series: 'up{job="thor", instance="192.0.2.2:9471", host="nidavellir"}'
+        values: '0x70'
+      - series: 'up{job="thor", instance="thor:9471"}'        # el de midgard no lleva host
+        values: '0x70'
+      - series: 'up{job="otro", instance="192.0.2.71:9480", host="vanaheim"}'
+        values: '0x70'
+    promql_expr_test:
+      - expr: count by (servicio, host) (ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"})
+        eval_time: 7m30s
+        exp_samples:
+          - labels: '{servicio="vanaheimd", host="vanaheim"}'
+            value: 1
+
+  # Sin serie, ThorSinMetricas no puede avisar: si esta callara también, nadie diría nada.
+  - name: si no hay serie del Thor del Pi, avisa
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x7 0x60'
+      - series: 'up{job="thor", instance="192.0.2.2:9471", host="nidavellir"}'
+        values: '1x70'
+    promql_expr_test:
+      - expr: count by (servicio, host) (ALERTS{alertname="VanaheimServicioCaido", alertstate="firing"})
+        eval_time: 7m30s
+        exp_samples:
+          - labels: '{servicio="vanaheimd", host="vanaheim"}'
+            value: 1
+
+  # El recolector de Thor se paró, pero su fichero se sigue sirviendo: Mimir lee al Pi. Son dos fallos, y dos avisos.
+  - name: con el Thor del Pi congelado pero legible, avisa
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x7 0x80'
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x90'
+      - series: 'yggdrasil_thor_timestamp_seconds{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '0x90'
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{host="vanaheim", alertstate="firing"})
+        eval_time: 15m
+        exp_samples:
+          - labels: '{alertname="ThorSinMetricas"}'
+            value: 1
+          - labels: '{alertname="VanaheimServicioCaido"}'
+            value: 1
+
+  - name: otros jobs caídos no disparan la de Vanaheim
+    interval: 15s
+    input_series:
+      - series: 'up{job="vanaheim", instance="192.0.2.71:9472", host="vanaheim", servicio="vanaheimd"}'
+        values: '1x120'
+      - series: 'up{job="thor", instance="192.0.2.71:9471", host="vanaheim"}'
+        values: '1x120'
+      - series: 'up{job="otro", instance="192.0.2.71:9480", host="vanaheim", servicio="otro"}'
+        values: '0x120'
+      - series: 'up{job="vanaheim-otro", instance="192.0.2.71:9481", host="vanaheim", servicio="otro"}'
+        values: '0x120'
+      - series: 'up{job="bragi", instance="192.0.2.2:9471", host="nidavellir"}'
+        values: '0x120'
+      - series: 'up{job="loki", instance="loki:3100"}'
+        values: '0x120'
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertname=~"Vanaheim.*"}[30m])
+        eval_time: 30m
+        exp_samples: []
