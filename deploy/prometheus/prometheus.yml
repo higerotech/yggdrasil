@@ -133,6 +133,16 @@ scrape_configs:
       - targets: ["192.168.10.171:9471"]
         labels: {host: vanaheim}
 
+  # --- Vanaheim: los servicios propios del Pi (repo higerotech/vanaheim, docs/02-design/contratos/metricas.md) ---
+  # Solo los que ya existen: un puerto sin servicio detrás haría sonar VanaheimServicioCaido siempre. La tarea que cree
+  # uno añade aquí su destino, y su puerto en SERVICIOS de tests/prueba-vanaheim.py.
+  # `host` y `servicio` son del job. Si la métrica trae esas etiquetas, llegan como exported_host y exported_servicio.
+  - job_name: vanaheim
+    sample_limit: 500                  # hoy son 17: de más, la lectura se descarta y el servicio cuenta como caído
+    static_configs:
+      - targets: ["192.168.10.171:9472"]
+        labels: {host: vanaheim, servicio: vanaheimd}
+
   # --- Fáfnir: catálogo del almacenamiento (ADR-0010) ---
   # fafnir-catalogo.service escribe fafnir.prom una vez al día en el directorio que sirve Thor. Se
   # lee cada minuto igual: a 5 min la muestra rozaría el lookback de 5 min y las reglas verían huecos.

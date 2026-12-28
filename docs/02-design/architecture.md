@@ -296,6 +296,8 @@ Alertas del host (Thor, `thor-alertas.yml`):
 | `TunelInestable` | warning | algún túnel del host perdió 16 conexiones o más en una hora |
 | `TunelSinLectura` | warning | Thor lleva 15 min sin poder leer las conexiones de un túnel |
 
+Alerta de Vanaheim (`vanaheim-alertas.yml`): `VanaheimServicioCaido` (warning), un servicio propio del Pi sin responder durante 5 min; calla si tampoco responde el Thor del Pi. Hoy solo se lee `vanaheimd` (HIG-285).
+
 Alertas de Bragi (`bragi-alertas.yml`): `BragiCaido` (critical), `BragiExternoCaido`, `BragiSinMetricas`, `BragiRespaldoAtrasado`, `BragiMasDeUnTranscode`, `BragiCpuAltaSinTranscode`, `BragiMemoriaAlta` (warning) y `BragiTranscodeConWanDegradada` (info). El contrato vive en el repo de Bragi.
 
 Umbrales de «respaldo atrasado»: la alerta salta a las 30 h; el vigía del host y Hlidskjalf avisan antes, a las 26 h, para que el aviso llegue antes que la alerta.

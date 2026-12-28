@@ -1,0 +1,19 @@
+# Alertas de los servicios propios de Vanaheim, el Pi (repo higerotech/vanaheim, HIG-285). Cómo está el Pi (temperatura,
+# unidades de siempre, reinicios) lo cuenta su Thor, en thor-alertas.yml.
+groups:
+  - name: vanaheim_alertas
+    rules:
+      # Vale para cualquier destino del job. Con el Pi entero caído solo avisa ThorSinMetricas. Sin serie del Thor del Pi,
+      # esta sí avisa: ThorSinMetricas tampoco podría.
+      - alert: VanaheimServicioCaido
+        expr: up{job="vanaheim"} == 0 unless on (host) up{job="thor"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          titulo: "Servicio {{ $labels.servicio }} caído"
+          resumen: "{{ $labels.servicio }} no responde en {{ $labels.host }}"
+          descripcion: >-
+            Mimir no lee sus métricas desde hace 5 minutos. En {{ $labels.host }}: `systemctl status '*{{ $labels.servicio
+            }}*'` y `journalctl -u '*{{ $labels.servicio }}*' -n 50`. Si está en marcha, puede ser el cortafuegos del Pi o
+            una lectura de más de 500 series, que Mimir descarta (`sample_limit` en deploy/prometheus/prometheus.yml).
