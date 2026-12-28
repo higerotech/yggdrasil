@@ -217,7 +217,7 @@ cambio en `deploy/.env`, o las unidades del host. Para eso está §3.3.
 ### 3.3 Restaurar desde el respaldo del NAS
 
 El respaldo nocturno (`deploy/cd/yggdrasil-respaldar.sh`, 22:30 hora de Caracas, `Persistent=true`)
-deja en `/mnt/nas/respaldos/yggdrasil/yggdrasil-<UTC>.tar.gz` y su `.sha256` los seis volúmenes
+deja en `/mnt/nas/respaldos/yggdrasil/yggdrasil-<UTC>.tar.gz.age`, cifrado, y su `.sha256` los seis volúmenes
 (`mimir-datos`, `odin-datos`, `gjallarhorn-datos`, `nornas-datos`, `ratatosk-datos`,
 `sleipnir-datos`), `despliegue.tar` (`/srv/apps/yggdrasil/deploy` **con `.env`** y los renderizados),
 `yggdrasil.json` (la etiqueta del receptor) y `host/host.tar` (nftables, sysctl, netplan, `apps.yml`
@@ -227,9 +227,11 @@ subida del día no verificó su suma.
 Restauración (`deploy/cd/README.md:163-169`), con el stack parado:
 
 ```sh
-cd /mnt/nas/respaldos/yggdrasil && sha256sum -c yggdrasil-<UTC>.tar.gz.sha256   # primero la suma
+cd /mnt/nas/respaldos/yggdrasil && sha256sum -c yggdrasil-<UTC>.tar.gz.age.sha256   # primero la suma
 docker compose -f /srv/apps/yggdrasil/deploy/docker-compose.yml -p yggdrasil stop
-tar -xzf yggdrasil-<UTC>.tar.gz -C /tmp/restaurar          # deja /tmp/restaurar/r/
+# Hace falta la clave privada de age, que guarda Jeremi: no está en midgard ni en el NAS
+umask 077; mkdir -p /tmp/restaurar
+age -d -i <clave-privada> yggdrasil-<UTC>.tar.gz.age | tar -xz -C /tmp/restaurar   # deja /tmp/restaurar/r/
 tar -C /var/lib/docker/volumes/yggdrasil_mimir-datos/_data --numeric-owner -xpf /tmp/restaurar/r/volumenes/mimir-datos.tar
 # ...igual con odin-datos, gjallarhorn-datos, nornas-datos, ratatosk-datos y sleipnir-datos
 # despliegue.tar va en /srv/apps/yggdrasil (contiene deploy/ con .env: mantener 0600 y dueño deploy)

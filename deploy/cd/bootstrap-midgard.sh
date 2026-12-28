@@ -75,7 +75,9 @@ install -m 0644 "$APP_DIR/deploy/cd/yggdrasil-arranque.service" /etc/systemd/sys
 systemctl daemon-reload
 systemctl enable yggdrasil-arranque.service >/dev/null 2>&1 && echo "   yggdrasil-arranque.service habilitada"
 
-echo "== 5c. Respaldo nocturno al NAS (/mnt/nas/respaldos/yggdrasil, 14 días)"
+echo "== 5c. Respaldo nocturno al NAS (/mnt/nas/respaldos/yggdrasil, cifrado, 14 días)"
+command -v age >/dev/null || apt-get install -y -qq age >/dev/null
+[ -s /etc/yggdrasil-respaldo.pub ] || echo "   FALTA /etc/yggdrasil-respaldo.pub con la clave pública de age; sin ella el respaldo falla (deploy/cd/README.md)"
 install -m 0755 "$APP_DIR/deploy/cd/yggdrasil-respaldar.sh" /usr/local/sbin/yggdrasil-respaldar.sh
 install -m 0644 "$APP_DIR/deploy/cd/yggdrasil-respaldo.service" /etc/systemd/system/yggdrasil-respaldo.service
 install -m 0644 "$APP_DIR/deploy/cd/yggdrasil-respaldo.timer" /etc/systemd/system/yggdrasil-respaldo.timer
