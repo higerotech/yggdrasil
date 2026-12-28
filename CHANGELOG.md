@@ -9,6 +9,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **Thor publica CPU, memoria y swap del host (HIG-345).** Hacían falta para medir si Fenrir cabe en nidavellir. Se
+  reutiliza Thor en lugar de desplegar `node_exporter`: ya corre en los tres hosts y no añade un contenedor que monte
+  la raíz. Siete alertas nuevas, solo para nidavellir, con los límites del PRD de Fenrir. **Hay que instalar a mano el
+  Thor nuevo** en cada host; hasta entonces las de CPU, memoria y swap no tienen datos.
+
 ## [0.5.45] - 2026-12-27
 
 **Ratatosk queda listo para recibir a Fenrir desde nidavellir, cifrado y sin que pueda recibir órdenes por el bus.** Ratatosk

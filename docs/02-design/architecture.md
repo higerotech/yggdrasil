@@ -269,6 +269,8 @@ Recordatorios de calendario (`recordatorios.yml`, `tipo: recordatorio`):
 | `RecordatorioPagoServitel` | warning | día 1 del mes, de 08:00 a 23:59 en Caracas (UTC-4) | un push al empezar, sin push al acabar el día; Baldr no la cuenta como pendiente |
 | `RecordatorioPagoNetUno` | warning | día 1 del mes, de 08:00 a 23:59 en Caracas | igual |
 
+De CPU, memoria, swap y raíz, solo en nidavellir (HIG-345): `host-alertas.yml`, con la tabla en `deploy/cd/README.md`.
+
 Alertas del host (Thor, `thor-alertas.yml`):
 | Alerta | Severidad | Condición |
 |---|---|---|

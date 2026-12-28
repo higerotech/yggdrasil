@@ -1,0 +1,101 @@
+# CPU, memoria, swap y raíz de nidavellir, con las series de Thor (HIG-345). Aparte de thor-alertas.yml
+# para que su prueba termine en segundos.
+#
+groups:
+  - name: host_alertas
+    rules:
+      # Solo nidavellir: los límites son los de Fenrir (RNF01 y RNF03 de su PRD), que compartirá ese host.
+      # midgard y Vanaheim publican las mismas series, sin alerta: sus límites serían otros.
+      #
+      # La media de 24 h es el presupuesto de RNF01. Los picos no avisan: el host ya pasa a ratos del
+      # 50 % sin Fenrir. El `for` de 1 h evita avisar con la media de unos minutos tras un arranque de Mimir.
+      - record: host:cpu_pct:5m
+        expr: >-
+          100 * sum by (host) (rate(yggdrasil_cpu_seconds_total{modo=~"user|system"}[5m]))
+          / sum by (host) (yggdrasil_cpu_nucleos)
+
+      - alert: HostCpuSobrePresupuesto
+        expr: avg_over_time(host:cpu_pct:5m{host="nidavellir"}[24h]) > 50
+        for: 1h
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "CPU de {{ $labels.host }} sobre presupuesto"
+          resumen: 'CPU de {{ $labels.host }} al {{ $value | printf "%.0f" }} % de media en 24 h; el límite es 50 %'
+          descripcion: >-
+            Ver quién la gasta con `docker stats`. Si es Fenrir, aplicar las palancas de su ADR-0009 en orden:
+            `detect.fps` a 4, menos objetos y `cpuset`.
+
+      - alert: HostCpuSaturada
+        expr: host:cpu_pct:5m{host="nidavellir"} > 85
+        for: 30m
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "CPU de {{ $labels.host }} saturada"
+          resumen: 'CPU de {{ $labels.host }} al {{ $value | printf "%.0f" }} %: lleva 30 min por encima del 85 %'
+          descripcion: "Los demás servicios del host ya lo notan. Ver quién la gasta con `docker stats`."
+
+      - alert: HostMemoriaBaja
+        expr: yggdrasil_memoria_disponible_bytes{host="nidavellir"} < 4 * 1024 ^ 3
+        for: 15m
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "Poca memoria en {{ $labels.host }}"
+          resumen: "{{ $labels.host }} tiene {{ $value | humanize1024 }}B de memoria disponible; el mínimo es 4 GiB"
+          descripcion: "Ver quién la gasta con `docker stats`. Fenrir tiene un tope de 3 GB."
+
+      - alert: HostMemoriaCritica
+        expr: yggdrasil_memoria_disponible_bytes{host="nidavellir"} < 1.5 * 1024 ^ 3
+        for: 5m
+        labels:
+          severity: critical
+          servicio: thor
+        annotations:
+          titulo: "Memoria crítica en {{ $labels.host }}"
+          resumen: "{{ $labels.host }} solo tiene {{ $value | humanize1024 }}B de memoria disponible"
+          descripcion: >-
+            El kernel puede matar cualquier servicio del host, no necesariamente al que la gasta. Parar el que
+            sobre: `docker stats` y `docker stop`.
+
+      - alert: HostSwapEnUso
+        expr: yggdrasil_swap_usado_bytes{host="nidavellir"} > 256 * 1024 ^ 2
+        for: 15m
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "Swap en uso en {{ $labels.host }}"
+          resumen: "{{ $labels.host }} usa {{ $value | humanize1024 }}B de swap"
+          descripcion: "Es swap de todo el host, no de un servicio. Ver si falta memoria: `free -m` y `docker stats`."
+
+      # La raíz: ahí viven Docker y los datos de casi todos los servicios. El disco de Fenrir es otro.
+      - alert: RaizHostAlta
+        expr: >-
+          yggdrasil_fs_libre_bytes{punto="/",host="nidavellir"}
+          / yggdrasil_fs_tamano_bytes{punto="/",host="nidavellir"} < 0.15
+        for: 15m
+        labels:
+          severity: warning
+          servicio: thor
+        annotations:
+          titulo: "Raíz de {{ $labels.host }} casi llena"
+          resumen: "A la raíz de {{ $labels.host }} le queda el {{ $value | humanizePercentage }} libre"
+          descripcion: "Ver qué ocupa: `docker system df` y `sudo du -xhd1 /var /srv`."
+
+      - alert: RaizHostCritica
+        expr: >-
+          yggdrasil_fs_libre_bytes{punto="/",host="nidavellir"}
+          / yggdrasil_fs_tamano_bytes{punto="/",host="nidavellir"} < 0.08
+        for: 5m
+        labels:
+          severity: critical
+          servicio: thor
+        annotations:
+          titulo: "Raíz de {{ $labels.host }} a punto de llenarse"
+          resumen: "A la raíz de {{ $labels.host }} solo le queda el {{ $value | humanizePercentage }} libre"
+          descripcion: "Con la raíz llena fallan las bases de datos de Hive y Morocota. Liberar ya: `docker system df`."

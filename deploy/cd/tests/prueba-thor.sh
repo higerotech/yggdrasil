@@ -167,7 +167,10 @@ EOF
 
 # /proc/stat y los sensores: acpitz es la placa, k10temp el procesador
 mkdir -p "$T/proc" "$T/sys/class/hwmon/hwmon0" "$T/sys/class/hwmon/hwmon1"
-printf '%s\n' "cpu  10 0 20 300" "btime 1792900000" "processes 4242" > "$T/proc/stat"
+printf '%s\n' "cpu  15180143 475221 4832511 109577030 1547903 7 166413 5 99 0" "cpu0 1 0 1 1 0 0 0 0 0 0" \
+    "cpu1 1 0 1 1 0 0 0 0 0 0" "btime 1792900000" "processes 4242" > "$T/proc/stat"
+printf '%s\n' "MemTotal:       13727376 kB" "MemFree:          361000 kB" "MemAvailable:   10225336 kB" \
+    "SwapTotal:       4194300 kB" "SwapFree:        4136332 kB" "HugePages_Total:       0" > "$T/proc/meminfo"
 echo acpitz > "$T/sys/class/hwmon/hwmon0/name"; echo 27800 > "$T/sys/class/hwmon/hwmon0/temp1_input"
 echo k10temp > "$T/sys/class/hwmon/hwmon1/name"; echo 41500 > "$T/sys/class/hwmon/hwmon1/temp1_input"
 
@@ -195,6 +198,18 @@ pasada() { bash "$THOR" || mal "el recolector salio con error"; }
 
 pasada
 tiene "marca de tiempo" "yggdrasil_thor_timestamp_seconds "
+# CPU, memoria y swap (HIG-345)
+hz=$(getconf CLK_TCK)
+cpu() { awk -v v="$2" -v hz="$hz" -v m="$1" 'BEGIN { printf "yggdrasil_cpu_seconds_total{modo=\"%s\"} %.2f", m, v / hz }'; }
+tiene "CPU: user suma nice" "$(cpu user 15655364)"
+tiene "CPU: system suma irq, softirq y steal" "$(cpu system 4998936)"
+tiene "CPU: iowait aparte" "$(cpu iowait 1547903)"
+no_tiene "CPU: idle no se publica" 'modo="idle"'
+tiene "CPU: nucleos" 'yggdrasil_cpu_nucleos 2'
+tiene "memoria total, por encima de 2 GB sin recortar" 'yggdrasil_memoria_total_bytes 14056833024'
+tiene "memoria disponible (MemAvailable, no MemFree)" 'yggdrasil_memoria_disponible_bytes 10470744064'
+tiene "swap total" 'yggdrasil_swap_total_bytes 4294963200'
+tiene "swap en uso" 'yggdrasil_swap_usado_bytes 59359232'
 tiene "pendientes = 16" 'yggdrasil_smart_atributo{disco="sda",id="197",nombre="Current_Pending_Sector"} 16'
 tiene "errores de cable" 'yggdrasil_smart_atributo{disco="sda",id="199",nombre="UDMA_CRC_Error_Count"} 229963'
 tiene "temperatura sin el detalle entre parentesis" 'yggdrasil_smart_atributo{disco="sda",id="194",nombre="Temperature_Celsius"} 38'
@@ -357,6 +372,8 @@ rm -rf "$T/sys/class/hwmon/hwmon1"
 THOR_WANS="" THOR_PROC="$T/no-existe" pasada
 no_tiene "THOR_WANS vacia: no publica WAN que este host no tiene" 'yggdrasil_wan_en_ruta{'
 no_tiene "sin /proc/stat legible: no se publica el arranque" 'yggdrasil_arranque_timestamp_seconds '
+no_tiene "sin /proc/stat legible: no se publica la CPU" 'yggdrasil_cpu_'
+no_tiene "sin /proc/meminfo legible: no se publica la memoria" 'yggdrasil_memoria_'
 no_tiene "solo la placa (acpitz): no se publica la temperatura del procesador" 'yggdrasil_cpu_temperatura_celsius'
 pasada
 tiene "THOR_WANS sin definir: wan1 y wan2 por defecto" 'yggdrasil_wan_en_ruta{wan="wan2"}'

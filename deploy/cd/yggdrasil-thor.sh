@@ -31,6 +31,7 @@
 #   - Cuando arranco el host y la temperatura del procesador. Un reinicio que nadie pidio delata un
 #     cuelgue: nidavellir se congelaba sin dejar rastro en el registro (2026-10-25) y ahora la
 #     reinicia su watchdog.
+#   - CPU, memoria y swap del host (HIG-345), de /proc: lo que cabe junto a los servicios que ya tiene.
 #   - La ultima actualizacion semanal de paquetes (yggdrasil-actualizar.sh, HIG-267): cuando, si salio bien
 #     y cuantos paquetes.
 #   - Si hay corriente en la red (ADR-0014): si responden los equipos enchufados a la pared, fuera del UPS
@@ -104,6 +105,38 @@ if [[ "$arranque" =~ ^[0-9]+$ ]]; then
     echo "# TYPE yggdrasil_arranque_timestamp_seconds gauge"
     echo "yggdrasil_arranque_timestamp_seconds $arranque"
 fi
+# --- CPU, memoria y swap (HIG-345) ------------------------------------------------------------
+# Solo los modos ocupados y iowait: `idle` puede retroceder en el kernel, y Mimir leeria ese retroceso
+# como un contador a cero. El uso sale de user + system entre los nucleos. Un /proc/stat raro no se publica.
+hz=$(getconf CLK_TCK 2>/dev/null); [[ "$hz" =~ ^[1-9][0-9]*$ ]] || hz=100
+awk -v hz="$hz" '
+    $1 == "cpu" && NF >= 9 { u = $2 + $3; s = $4 + $7 + $8 + $9; w = $6; ok = 1 }
+    $1 ~ /^cpu[0-9]+$/ { n++ }
+    END {
+        if (!ok || !n) exit
+        print "# HELP yggdrasil_cpu_seconds_total Segundos de CPU del host, sumados todos los nucleos (iowait es espera de disco, no uso)."
+        print "# TYPE yggdrasil_cpu_seconds_total counter"
+        printf "yggdrasil_cpu_seconds_total{modo=\"user\"} %.2f\n", u / hz
+        printf "yggdrasil_cpu_seconds_total{modo=\"system\"} %.2f\n", s / hz
+        printf "yggdrasil_cpu_seconds_total{modo=\"iowait\"} %.2f\n", w / hz
+        print "# HELP yggdrasil_cpu_nucleos Nucleos logicos del host."
+        print "# TYPE yggdrasil_cpu_nucleos gauge"
+        printf "yggdrasil_cpu_nucleos %d\n", n
+    }' "$PROC/stat" 2>/dev/null
+# %.0f y no %d: el awk de Debian (mawk) recorta %d a 2 GB.
+awk '
+    $2 ~ /^[0-9]+$/ { v[$1] = $2 * 1024 }
+    function serie(nombre, ayuda, valor) {
+        print "# HELP " nombre " " ayuda; print "# TYPE " nombre " gauge"; printf "%s %.0f\n", nombre, valor
+    }
+    END {
+        if (!("MemTotal:" in v) || !("MemAvailable:" in v)) exit
+        serie("yggdrasil_memoria_total_bytes", "Memoria del host.", v["MemTotal:"])
+        serie("yggdrasil_memoria_disponible_bytes", "Memoria que el kernel puede dar sin usar swap (MemAvailable).", v["MemAvailable:"])
+        serie("yggdrasil_swap_total_bytes", "Swap del host.", v["SwapTotal:"])
+        serie("yggdrasil_swap_usado_bytes", "Swap en uso.", v["SwapTotal:"] - v["SwapFree:"])
+    }' "$PROC/meminfo" 2>/dev/null
+
 # El sensor del procesador: k10temp en AMD, coretemp en Intel (su temp1 es el encapsulado), cpu_thermal en
 # una Raspberry Pi. Sin el, no se publica.
 for h in "$SYS"/class/hwmon/hwmon*; do
