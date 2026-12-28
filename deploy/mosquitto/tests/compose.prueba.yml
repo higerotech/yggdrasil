@@ -1,0 +1,9 @@
+# Aisla el Ratatosk de prueba: sin puertos publicados, sin nombre fijo y con su propia red.
+services:
+  ratatosk:
+    container_name: !reset null
+    restart: "no"
+    ports: !reset []
+networks:
+  heimdall:
+    name: prueba_ratatosk_heimdall

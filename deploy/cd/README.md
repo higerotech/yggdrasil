@@ -677,6 +677,33 @@ sudo env IMAGE_TAG=sha-<7> docker compose -f docker-compose.cd.yml -p yggdrasil 
 Si se vuelve a una versión anterior a la puerta, compose no la quita y sigue publicada:
 `docker rm -f yggdrasil-puerta-vanaheim`.
 
+### La cuenta MQTT de Fenrir (HIG-344)
+
+Ratatosk crea el usuario `frigate` si `MQTT_FRIGATE_PASSWORD` está en el `.env`. Solo puede publicar en `frigate/#`
+(ADR-0016).
+
+**En midgard, una vez, antes de la release.** El `.env` conserva la contraseña de septiembre de 2026 y no se reutiliza.
+Esto la cambia por una nueva, sin mostrarla, y sirve también para rotarla más adelante:
+
+```bash
+sudo bash -c '
+set -euo pipefail
+cd /srv/apps/yggdrasil/deploy; umask 077
+antes=$(grep "^MQTT_FRIGATE_PASSWORD=" .env | sha256sum)
+T=$(openssl rand -hex 24); [ ${#T} -eq 48 ]
+n=$(mktemp .env.XXXXXX); trap "rm -f $n" EXIT
+{ grep -v "^MQTT_FRIGATE_PASSWORD=" .env; echo "MQTT_FRIGATE_PASSWORD=$T"; } > "$n"
+chown --reference=.env "$n"; chmod --reference=.env "$n"; mv "$n" .env
+[ "$antes" != "$(grep "^MQTT_FRIGATE_PASSWORD=" .env | sha256sum)" ] && echo cambiada'
+```
+
+La release recrea Ratatosk y Nornas se reconecta solo. Para rotarla después sin release hay que recrear Ratatosk y poner la
+misma contraseña en Fenrir.
+
+Comprobar: `docker exec yggdrasil-mosquitto cut -d: -f1 /mosquitto/data/passwd` lista `nornas`, `iot` y `frigate`.
+
+Hasta HIG-365 la cuenta entra por el 1883, sin cifrar. Fenrir no se conecta hasta que exista el 8883 con TLS.
+
 ### Thor en otro host (nidavellir)
 
 Thor corre igual en un host sin el Compose de Yggdrasil (ADR-0007 1.1.0). Allí no hay contenedor `thor` ni

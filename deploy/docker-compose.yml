@@ -299,6 +299,7 @@ services:
     environment:
       MQTT_NORNAS_PASSWORD: ${MQTT_NORNAS_PASSWORD}
       MQTT_IOT_PASSWORD: ${MQTT_IOT_PASSWORD}
+      MQTT_FRIGATE_PASSWORD: ${MQTT_FRIGATE_PASSWORD:-}   # vacía = el usuario frigate no se crea
       YGG_REV: ${IMAGE_TAG:-local}                    # fuerza recreacion por despliegue (conf y ACL montados como ficheros)
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
@@ -314,6 +315,7 @@ services:
         set -e; P=/mosquitto/data/passwd;
         mosquitto_passwd -c -b "$$P" nornas "$$MQTT_NORNAS_PASSWORD";
         mosquitto_passwd -b "$$P" iot "$$MQTT_IOT_PASSWORD";
+        if [ -n "$$MQTT_FRIGATE_PASSWORD" ]; then mosquitto_passwd -b "$$P" frigate "$$MQTT_FRIGATE_PASSWORD"; fi;
         cp /mosquitto/config/acl /mosquitto/data/acl;
         chown mosquitto:mosquitto "$$P" /mosquitto/data/acl; chmod 0600 "$$P" /mosquitto/data/acl;
         exec /docker-entrypoint.sh mosquitto -c /mosquitto/config/mosquitto.conf

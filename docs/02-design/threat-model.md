@@ -52,7 +52,7 @@ flowchart LR
 | Prometheus | — | Escritura/borrado TSDB → puerto no publicado | — | API abierta → solo red interna | Cardinalidad de labels acotada | Contenedor no-root |
 | Blackbox (host) | Objetivos suplantados (DNS) → objetivos por IP + HTTPS | Config de módulos → volumen ro | — | — | Frecuencia de sondas acotada | `nobody` con `cap_drop: [ALL]`; ICMP por `ping_group_range` (v0.4.8) |
 | Alertmanager → Node-RED | Webhook falso → token Bearer en cabecera Authorization, solo por la red interna de Compose | Payload manipulado → validación en flujo | — | — | Agrupación/inhibición configuradas | — |
-| MQTT (Ratatosk, 1883 en la IP LAN) | Cliente anónimo → `allow_anonymous false`, credencial por cliente (`nornas`, `iot`) | Publicar estado falso → ACL: solo `nornas` escribe `midgard/#` (ADR-0006) | — | Suscripción abierta → ACL de lectura por usuario | Flood → `max_connections`, `max_queued_messages`, `message_size_limit` | Contenedor con rootfs de solo lectura |
+| MQTT (Ratatosk, 1883 en la IP LAN) | Cliente anónimo → `allow_anonymous false`, credencial por cliente (`nornas`, `iot`, `frigate`) | Publicar estado falso → ACL: solo `nornas` escribe `midgard/#` (ADR-0006) | — | Suscripción abierta → ACL de lectura por usuario | Flood → `max_connections`, `max_queued_messages`, `message_size_limit` | Contenedor con rootfs de solo lectura |
 | Nornas · Hlidskjalf (`/hlidskjalf/resumen` y `/historia`) | Lector sin token → Bearer propio (`HLIDSKJALF_TOKEN`), comparación en tiempo constante, 503 sin token | Consultas manipuladas → la tablet nunca construye PromQL: consultas, ventanas y pasos fijos en Nornas, sin parámetros (ADR-0015) | Datos viejos o parciales vistos como sanos → `frescura` por fuente, `generado_en` por nivel, `parcial` y huecos a `null` (T14) | Token robado lee 30 d de historia → historia agregada en el servidor, sin `createdBy` de los silencios (T6) | Historia en bucle → caché por niveles y una petición en vuelo por nivel: la carga de Mimir no depende de cuántas peticiones lleguen (T13) | Solo `GET`; no hay escritura |
 | Node-RED (Nornas, editor 1880 en la IP LAN) | Editor sin login → `adminAuth` obligatorio con bcrypt | Flujos alterados → solo administradores autenticados | Auditoría del runtime activada | — | LAN/WireGuard únicamente | Sin `require` dinámico en functions; paleta instalable solo por admin (riesgo aceptado) |
 
@@ -130,7 +130,7 @@ ejemplo) suben la explotabilidad de T8.
 > - Se proponen T7 a T10, con sus puntuaciones DREAD pendientes de que Jeremi las confirme. T7 es
 >   la amenaza que ADR-0005 llamaba «T6».
 > - Blackbox ya no lleva `NET_RAW` (v0.4.8).
-> - Ratatosk ya no tiene el cliente `frigate` (0.5.3).
+> - Ratatosk ya no tiene el cliente `frigate` (0.5.3). Vuelve con HIG-344, solo de escritura (T16).
 > - T5 deja de prometer un horario valle que nunca se implementó.
 
 > **Revisión 2026-10-19 — DREAD de T7-T10 aceptado.** Jeremi acepta las puntuaciones. En T7 y T8 se
