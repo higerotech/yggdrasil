@@ -382,6 +382,8 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_actualizacion_ultimo_exito_timestamp_seconds` | fin de la última actualización semanal correcta (`ultimo-exito`) |
 | `yggdrasil_arranque_timestamp_seconds` | cuándo arrancó el host (`btime` de `/proc/stat`) |
 | `yggdrasil_cpu_temperatura_celsius` | temperatura del procesador (`k10temp`, `coretemp` o, en una Raspberry Pi, `cpu_thermal`); sin sensor, no se publica |
+| `yggdrasil_cpu_seconds_total{modo}`, `yggdrasil_cpu_nucleos` | segundos de CPU del host en `user`, `system` e `iowait`, y sus núcleos (`/proc/stat`). `idle` no se publica, porque puede retroceder. El uso en % es `host:cpu_pct:5m` |
+| `yggdrasil_memoria_total_bytes`, `_disponible_bytes`, `yggdrasil_swap_total_bytes`, `_usado_bytes` | memoria y swap del host (`/proc/meminfo`; disponible es `MemAvailable`) |
 | `yggdrasil_subtension_activa`, `yggdrasil_subtension_eventos_15m` | en una Raspberry Pi: si la tensión está ahora bajo el mínimo (`rpi_volt`) y cuántos `Undervoltage detected` dejó el kernel en 15 min; en un PC no se publican |
 | `yggdrasil_cpu_limitada` | en una Raspberry Pi: 1 si va ahora con la frecuencia limitada por tensión o temperatura (`vcgencmd get_throttled`, bits 1-3) |
 | `yggdrasil_corriente_canario_up{canario}` | 1 si responde a ping un equipo enchufado a la pared, fuera del UPS (`THOR_CORRIENTE_CANARIOS`, ADR-0014); sin canarios, no se publica |
@@ -393,7 +395,7 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_certificado_lectura_ok{nombre}` | 1 si el servicio enseñó su certificado |
 | `yggdrasil_thor_timestamp_seconds` | última recolección |
 
-Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salvo las que llevan `push: "no"`):
+Alertas (`prometheus/rules/thor-alertas.yml` y, las de CPU, memoria y raíz, `host-alertas.yml`; entregadas por Nornas a ntfy, salvo las que llevan `push: "no"`):
 
 | Alerta | Cuándo |
 |---|---|
@@ -429,6 +431,9 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salv
 | `CorrienteTestigoCaido` | el testigo no responde, 15 min: sin él, `CorrienteCaida` no puede concluir nada. Calla durante un `CorrienteCaida` y cuenta desde que vuelve la luz |
 | `HostSubtension` | la placa registra caídas de tensión 10 min seguidos: la fuente no da lo suficiente (Raspberry Pi) |
 | `CpuCaliente` | el procesador lleva 15 min por encima de 80 °C |
+| `HostCpuSobrePresupuesto`, `HostCpuSaturada` | solo nidavellir: CPU por encima del 50 % de media en 24 h, o del 85 % durante 30 min |
+| `HostMemoriaBaja`, `HostMemoriaCritica`, `HostSwapEnUso` | solo nidavellir: menos de 4 GiB o de 1,5 GiB disponibles, o más de 256 MiB de swap |
+| `RaizHostAlta`, `RaizHostCritica` | solo nidavellir: menos del 15 % o del 8 % libre en `/` |
 | `ThorSinMetricas` | Mimir no recibe métricas frescas de Thor, 5 min; en otro host, que está colgado, apagado o sin red |
 
 ### Configuración del host

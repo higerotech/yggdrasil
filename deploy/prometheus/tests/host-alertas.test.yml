@@ -1,0 +1,140 @@
+# Pruebas de las alertas de CPU, memoria y disco de nidavellir. Ejecutar:
+#   promtool test rules deploy/prometheus/tests/host-alertas.test.yml
+rule_files:
+  - ../rules/host-alertas.yml
+
+evaluation_interval: 15s
+
+tests:
+  # 4 núcleos: 240 s de CPU por minuto son el 100 %. user 144 + system 12 = 65 %; iowait no cuenta.
+  - name: CPU de nidavellir al 65 % sostenido, presupuesto sí y saturada no; midgard igual, sin aviso
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_cpu_seconds_total{job="thor", host="nidavellir", modo="user"}'
+        values: '0+144x120'
+      - series: 'yggdrasil_cpu_seconds_total{job="thor", host="nidavellir", modo="system"}'
+        values: '0+12x120'
+      - series: 'yggdrasil_cpu_seconds_total{job="thor", host="nidavellir", modo="iowait"}'
+        values: '0+80x120'
+      - series: 'yggdrasil_cpu_nucleos{job="thor", host="nidavellir"}'
+        values: '4x120'
+      - series: 'yggdrasil_cpu_seconds_total{job="thor", modo="user"}'
+        values: '0+156x120'
+      - series: 'yggdrasil_cpu_nucleos{job="thor"}'
+        values: '4x120'
+    promql_expr_test:
+      - expr: host:cpu_pct:5m
+        eval_time: 30m
+        exp_samples:
+          - labels: 'host:cpu_pct:5m{host="nidavellir"}'
+            value: 65
+          - labels: 'host:cpu_pct:5m'
+            value: 65
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HostCpuSobrePresupuesto
+        exp_alerts: []          # aún dentro del for de 1 h
+      - eval_time: 70m        # 63 y no 65: la media incluye el arranque de la serie
+        alertname: HostCpuSobrePresupuesto
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, host: nidavellir}
+            exp_annotations:
+              titulo: "CPU de nidavellir sobre presupuesto"
+              resumen: "CPU de nidavellir al 63 % de media en 24 h; el límite es 50 %"
+              descripcion: "Ver quién la gasta con `docker stats`. Si es Fenrir, aplicar las palancas de su ADR-0009 en orden: `detect.fps` a 4, menos objetos y `cpuset`."
+      - eval_time: 70m
+        alertname: HostCpuSaturada
+        exp_alerts: []
+
+  - name: un pico de CPU de 35 min en un día tranquilo satura, pero no rompe el presupuesto
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_cpu_seconds_total{job="thor", host="nidavellir", modo="user"}'
+        values: '0+48x300 14640+228x45'
+      - series: 'yggdrasil_cpu_nucleos{job="thor", host="nidavellir"}'
+        values: '4x346'
+    alert_rule_test:
+      - eval_time: 325m
+        alertname: HostCpuSaturada
+        exp_alerts: []          # aún dentro del for de 30 min
+      - eval_time: 340m
+        alertname: HostCpuSaturada
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, host: nidavellir}
+            exp_annotations:
+              titulo: "CPU de nidavellir saturada"
+              resumen: "CPU de nidavellir al 95 %: lleva 30 min por encima del 85 %"
+              descripcion: "Los demás servicios del host ya lo notan. Ver quién la gasta con `docker stats`."
+      - eval_time: 340m
+        alertname: HostCpuSobrePresupuesto
+        exp_alerts: []
+
+  - name: memoria, swap y raíz de nidavellir por debajo del límite; las de midgard y Vanaheim no avisan
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_memoria_disponible_bytes{job="thor", instance="192.168.10.2:9471", host="nidavellir"}'
+        values: '3221225472x30 1073741824x15'
+      - series: 'yggdrasil_swap_usado_bytes{job="thor", instance="192.168.10.2:9471", host="nidavellir"}'
+        values: '536870912x45'
+      - series: 'yggdrasil_fs_libre_bytes{job="thor", instance="192.168.10.2:9471", host="nidavellir", punto="/"}'
+        values: '12x30 5x15'
+      - series: 'yggdrasil_fs_tamano_bytes{job="thor", instance="192.168.10.2:9471", host="nidavellir", punto="/"}'
+        values: '100x45'
+      # Vanaheim tiene 1 GB: con el límite de nidavellir avisaría siempre
+      - series: 'yggdrasil_memoria_disponible_bytes{job="thor", instance="192.168.10.171:9471", host="vanaheim"}'
+        values: '536870912x45'
+      - series: 'yggdrasil_memoria_disponible_bytes{job="thor", instance="thor:9471"}'
+        values: '1073741824x45'
+      - series: 'yggdrasil_swap_usado_bytes{job="thor", instance="thor:9471"}'
+        values: '1073741824x45'
+      - series: 'yggdrasil_fs_libre_bytes{job="thor", instance="thor:9471", punto="/"}'
+        values: '1x45'
+      - series: 'yggdrasil_fs_tamano_bytes{job="thor", instance="thor:9471", punto="/"}'
+        values: '100x45'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HostMemoriaBaja
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir}
+            exp_annotations:
+              titulo: "Poca memoria en nidavellir"
+              resumen: "nidavellir tiene 3GiB de memoria disponible; el mínimo es 4 GiB"
+              descripcion: "Ver quién la gasta con `docker stats`. Fenrir tiene un tope de 3 GB."
+      - eval_time: 20m
+        alertname: HostMemoriaCritica
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HostMemoriaCritica
+        exp_alerts:
+          - exp_labels: {severity: critical, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir}
+            exp_annotations:
+              titulo: "Memoria crítica en nidavellir"
+              resumen: "nidavellir solo tiene 1GiB de memoria disponible"
+              descripcion: "El kernel puede matar cualquier servicio del host, no necesariamente al que la gasta. Parar el que sobre: `docker stats` y `docker stop`."
+      - eval_time: 20m
+        alertname: HostSwapEnUso
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir}
+            exp_annotations:
+              titulo: "Swap en uso en nidavellir"
+              resumen: "nidavellir usa 512MiB de swap"
+              descripcion: "Es swap de todo el host, no de un servicio. Ver si falta memoria: `free -m` y `docker stats`."
+      - eval_time: 20m
+        alertname: RaizHostAlta
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir, punto: "/"}
+            exp_annotations:
+              titulo: "Raíz de nidavellir casi llena"
+              resumen: "A la raíz de nidavellir le queda el 12% libre"
+              descripcion: "Ver qué ocupa: `docker system df` y `sudo du -xhd1 /var /srv`."
+      - eval_time: 20m
+        alertname: RaizHostCritica
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: RaizHostCritica
+        exp_alerts:
+          - exp_labels: {severity: critical, servicio: thor, job: thor, instance: "192.168.10.2:9471", host: nidavellir, punto: "/"}
+            exp_annotations:
+              titulo: "Raíz de nidavellir a punto de llenarse"
+              resumen: "A la raíz de nidavellir solo le queda el 5% libre"
+              descripcion: "Con la raíz llena fallan las bases de datos de Hive y Morocota. Liberar ya: `docker system df`."
