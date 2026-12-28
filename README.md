@@ -18,7 +18,7 @@ tablero de pared es **Hlidskjalf**: una tablet que enseña de un vistazo qué es
 
 ## Estado
 
-- **Versión publicada:** `0.5.45` (2026-12-27), en producción con despliegue continuo desde la `0.4.0`.
+- **Versión publicada:** `0.5.46` (2026-12-27), en producción con despliegue continuo desde la `0.4.0`.
 - **Gate 4 (Deployment):** abierto desde el 2026-10-19 con su checklist (`.ai-dlc/gates/gate-4-deployment.md`). Su
   cierre cortará la `0.6.0`.
 - **Hlidskjalf V2**, el Observability Wallboard: su Gate 0 (PRD) y su Gate 1 (diseño) se cerraron el 2026-12-06. La
@@ -79,6 +79,7 @@ El detalle de cada una está en el [CHANGELOG](CHANGELOG.md).
 | `0.5.43` | 2026-12-27 | Los túneles de Cloudflare avisan si pierden el relevo o se cortan a menudo |
 | `0.5.44` | 2026-12-27 | El Pi de Vanaheim consulta Mimir y envía registros a Loki por una puerta propia, y nada más |
 | `0.5.45` | 2026-12-27 | Ratatosk recibe los eventos de Fenrir por MQTT con TLS, con una cuenta que solo publica |
+| `0.5.46` | 2026-12-27 | CPU, memoria y swap de los hosts en Mimir, con siete alertas para nidavellir |
 
 ## Mapa del repo
 
