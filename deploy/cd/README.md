@@ -62,8 +62,10 @@ el primer build publica `yggdrasil-sleipnir` y `yggdrasil-sync` pero el desplieg
 `error from registry: unauthorized` (ocurrió en la 0.4.0). Tras el primer build, en GitHub:
 Organization → Packages → `yggdrasil-sleipnir` → Package settings → Change visibility → **Public**;
 repetir para `yggdrasil-sync`. Conviene además enlazar cada paquete al repositorio (Manage
-Actions access) para que futuras publicaciones hereden los permisos. Después, relanzar el build
-(`gh run rerun <id>`) para que el `workflow_run` vuelva a disparar el despliegue. Comprobación:
+Actions access) para que futuras publicaciones hereden los permisos. **Relanzar el build no vuelve a
+desplegar** (comprobado el 2026-12-27): el webhook llega a nidavellir, que lo ignora, y el reconciliador de
+midgard no repite un commit que ya dio por decidido. Desde HIG-329, el receptor repite solo una descarga fallida,
+hasta 5 veces; si se agotan, hace falta un commit nuevo en `main` o desplegar a mano. Comprobación:
 
 ```bash
 TOK=$(curl -s 'https://ghcr.io/token?scope=repository:higerotech/yggdrasil-sync:pull' | jq -r .token)
@@ -73,12 +75,11 @@ curl -s -o /dev/null -w '%{http_code}
 
 ## 4. Primer despliegue y operación
 
-**Desfase del Compose.** El receptor ejecuta `up -d` con el `docker-compose*.yml` del checkout anterior,
-porque `sync-host` actualiza el clon durante ese mismo despliegue. Por eso los cambios en el Compose
-(montajes, variables, servicios) se aplican un despliegue después. El workflow `build` lo compensa: si
-el commit cambia el Compose, se relanza a sí mismo (`workflow_dispatch`) y el receptor despliega una
-segunda vez con el Compose nuevo. Los cambios en ficheros de configuración no sufren el desfase. La puerta de Vanaheim puede
-arrancar con los suyos viejos, pero los vigila y se reinicia sola en unos 10 s cuando llegan los nuevos.
+**Cambios en el Compose.** El receptor ejecuta `up -d` con el `docker-compose*.yml` del checkout anterior, porque
+`sync-host` actualiza el clon durante ese mismo despliegue. Desde HIG-330 (ADR-0012 de `despliegue-continuo`) el receptor
+lo detecta y lo aplica otra vez en el mismo despliegue: en el histórico sale `compose_reapplied: true`. Los ficheros de
+configuración no lo necesitan. La puerta de Vanaheim puede arrancar con los suyos viejos, pero los vigila y se reinicia
+sola en unos 10 s cuando llegan los nuevos.
 
 El primer arranque de Odín migra su base SQLite y en el HDD de midgard tarda unos 3 min antes de
 escuchar; por eso `health_timeout` es 300 s. Los despliegues siguientes responden en segundos. Si el
@@ -94,8 +95,8 @@ docker logs yggdrasil-sync-host --tail 20 && docker logs yggdrasil-sync-net --ta
 docker compose -f /srv/apps/yggdrasil/deploy/docker-compose.cd.yml -p yggdrasil ps
 ```
 
-Rollback manual: el receptor guarda el tag anterior; también vale volver a lanzar el workflow del
-commit bueno. Contingencia sin receptor: `deploy/scripts/deploy.sh` (con `IMAGE_TAG` de un SHA ya
+Rollback manual: el receptor guarda el tag anterior; volver a lanzar el workflow del commit bueno no
+sirve, por lo mismo que en 3b. Contingencia sin receptor: `deploy/scripts/deploy.sh` (con `IMAGE_TAG` de un SHA ya
 publicado, o `docker compose build` para construir en local).
 
 ## Pendientes conocidos
@@ -293,6 +294,71 @@ Comprobación:
 
 Pruebas: `bash deploy/cd/tests/prueba-actualizar.sh`.
 
+## Mantenimiento con apagado (HIG-364)
+
+`yggdrasil-mantenimiento.sh` sirve para apagar un host sin dañar datos y demostrar después que todo volvió. Lo lanzas
+tú, nunca un temporizador. Está pensado para nidavellir; su primer uso es instalar el disco de Fenrir (HIG-342).
+
+| Fase | Qué hace | ¿Cambia algo? |
+|---|---|---|
+| `inventario` | Guarda contenedores, montajes, discos con su SMART, unidades activas y `/etc/fstab`. Avisa de los contenedores que no volverían solos. | Solo escribe el inventario |
+| `apagar` | Cierra los contenedores en orden y apaga. Con `--reiniciar`, reinicia. | **Sí** |
+| `verificar` | Compara el host con el inventario. Sale con 1 si falta algo y dice cómo levantarlo. | No |
+| `actualizar` | Lanza la actualización semanal de arriba y dice si hace falta reiniciar. No reinicia. | **Sí** |
+
+`apagar` y `actualizar` admiten `--seco`: hacen las comprobaciones y muestran el plan sin parar ni instalar nada. El de
+`actualizar` sí refresca las listas de apt.
+
+**Procedimiento**
+
+```sh
+sudo yggdrasil-mantenimiento.sh inventario        # leer los avisos antes de seguir
+sudo yggdrasil-mantenimiento.sh apagar --seco     # leer el plan
+sudo yggdrasil-mantenimiento.sh apagar            # pide escribir el nombre del host
+# ... trabajo con el equipo apagado; encenderlo a mano ...
+sudo yggdrasil-mantenimiento.sh verificar
+sudo yggdrasil-mantenimiento.sh actualizar --seco
+sudo yggdrasil-mantenimiento.sh actualizar
+sudo yggdrasil-mantenimiento.sh verificar
+# solo si pide reiniciar
+sudo yggdrasil-mantenimiento.sh inventario && sudo yggdrasil-mantenimiento.sh apagar --reiniciar
+```
+
+**Por qué no basta `docker stop` ni `poweroff`.** Todos los contenedores usan `unless-stopped`: uno parado con
+`docker stop` no vuelve al arrancar, y Baldr no lo toca. Un `poweroff` directo avisa a todos los procesos a la vez, sin
+orden y sin la señal que pide cada imagen. `apagar` para primero el demonio de Docker (con `live-restore` los
+contenedores siguen vivos), manda a cada uno su señal, las bases de datos al final, y apaga. Al arrancar, Docker los
+levanta todos.
+
+**Salvaguardas de `apagar`**
+- Solo actúa en el host de `MANT_HOST`. En midgard, un apagado por error dejaría la casa sin internet.
+- Se niega sin un inventario de este arranque y de menos de 2 h, si algo ha cambiado desde entonces, o si hay un
+  respaldo, un despliegue, Baldr o una actualización en marcha.
+- Una aplicación que no cierra en 30 s se corta, como hace `docker stop`. Una base de datos **no se mata nunca**: si no
+  cierra en 180 s, el apagado se cancela y Docker vuelve a arrancar.
+- Si se corta la sesión ssh, sigue hasta el final. Ctrl-C lo cancela y vuelve a arrancar Docker.
+
+**Qué esperar**
+- Mientras nidavellir esté apagado, midgard avisará de que no responde. midgard no lo despierta: solo lo hace tras un
+  apagón.
+- `verificar` compara los discos por número de serie y los montajes por UUID: un disco nuevo puede hacer que `sda` pase a
+  ser `sdb`, y eso no es un fallo.
+- Un despliegue entre el inventario y `verificar` sale como «ha cambiado de imagen», sin contar como fallo.
+
+El inventario queda en `/var/lib/yggdrasil-mantenimiento/<fecha>/`, solo legible por root. No guarda variables de
+entorno ni etiquetas de los contenedores, y lleva números de serie: no se copia al repositorio. Para volver al `fstab`
+anterior: `sudo cp /var/lib/yggdrasil-mantenimiento/ultimo/fstab /etc/fstab`.
+
+Instalación en nidavellir:
+
+```sh
+sudo install -m 0755 yggdrasil-mantenimiento.sh /usr/local/sbin/
+echo 'MANT_HOST=hgtech002' | sudo tee /etc/default/yggdrasil-mantenimiento
+```
+
+Pruebas: `bash deploy/cd/tests/prueba-mantenimiento.sh`. Usa un Docker de verdad dentro de un contenedor desechable,
+con apagado y arranque incluidos.
+
 ## Thor: métricas del host
 
 `yggdrasil-thor.timer` ejecuta cada minuto `yggdrasil-thor.sh`, que escribe
@@ -323,6 +389,8 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_tunel_conexiones{nombre}` | conexiones registradas de cada túnel de Cloudflare de `THOR_TUNELES`, de `/ready` de cloudflared: cuatro si está entero (HIG-326). Con el contenedor parado o sin respuesta, no se publica |
 | `yggdrasil_tunel_cortes_1h{nombre}` | conexiones que perdió el túnel en la última hora («Connection terminated» en su log); una caída completa son cuatro |
 | `yggdrasil_tunel_lectura_ok{nombre}` | 1 si cloudflared dijo cuántas conexiones tiene |
+| `yggdrasil_certificado_caducidad_timestamp_seconds{nombre}` | cuándo caduca el certificado que sirve ahora cada servicio de `THOR_CERTIFICADOS` (`nombre=ip:puerto`, HIG-365) |
+| `yggdrasil_certificado_lectura_ok{nombre}` | 1 si el servicio enseñó su certificado |
 | `yggdrasil_thor_timestamp_seconds` | última recolección |
 
 Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salvo las que llevan `push: "no"`):
@@ -349,6 +417,8 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salv
 | `TunelSinConexiones` | un túnel de Cloudflare lleva 5 min sin conexiones. Con su réplica en marcha no se nota desde fuera: se ha perdido el relevo |
 | `TunelInestable` | algún túnel del host perdió 16 conexiones o más en una hora, cuatro caídas completas; un aviso por host |
 | `TunelSinLectura` | Thor lleva 15 min sin saber cuántas conexiones tiene un túnel |
+| `CertificadoPorCaducar` | a un certificado de `THOR_CERTIFICADOS` le quedan menos de 30 días |
+| `CertificadoSinLectura` | el servicio lleva 15 min sin enseñar su certificado: los clientes cifrados no pueden conectar |
 | `HostReiniciado` | el host arrancó hace menos de 15 min: un apagón o un cuelgue que resolvió el watchdog |
 | `BaldrConPendientes` | Baldr terminó dejando algo pendiente tras el último arranque; caduca a las 12 h, cuando ya avisan las alertas de cada cosa |
 | `BaldrSinTerminar` | Baldr no terminó 3 h 10 min después del arranque |
@@ -583,8 +653,9 @@ sudo tail -c1 .env | od -An -c                         # \n: si no, la línea nu
 echo "VANAHEIM_EMISOR=<IP del Pi>" | sudo tee -a .env > /dev/null
 ```
 
-La release cambia el Compose, así que el workflow la despliega dos veces y la segunda levanta la puerta sola. En esa segunda
-vuelta **Mimir se recrea** (red nueva, topes de consulta y 768 MB): falta alrededor de un minuto de métricas. El vecino fijo
+La release cambia el Compose, así que el receptor lo aplica dos veces en el mismo despliegue y la segunda levanta la puerta
+sola. En esa segunda pasada **Mimir se recrea** (red nueva, topes de consulta y 768 MB): falta alrededor de un minuto de
+métricas. En la 0.5.44 hubo que hacerlo a mano, porque el receptor aún no lo hacía (HIG-330). El vecino fijo
 del Pi va aparte, con `install-host.sh` y `dhcp-broadcast` (`deploy/host/README.md`).
 
 Comprobar:
@@ -609,6 +680,66 @@ sudo env IMAGE_TAG=sha-<7> docker compose -f docker-compose.cd.yml -p yggdrasil 
 
 Si se vuelve a una versión anterior a la puerta, compose no la quita y sigue publicada:
 `docker rm -f yggdrasil-puerta-vanaheim`.
+
+### El MQTT de Fenrir: cuenta y certificado (HIG-344, HIG-365)
+
+Fenrir publica desde nidavellir por el puerto 8883, con TLS (ADR-0016). Ratatosk lo abre si hay certificado en
+`/etc/yggdrasil-mqtt/servidor` y `MQTT_FRIGATE_PASSWORD` en el `.env`; si falta algo, arranca solo con el 1883 y a Nornas
+no le afecta. El usuario `frigate` solo existe en el 8883 y solo puede publicar en `frigate/#`.
+
+**Contraseña.** Esto pone una nueva, sin mostrarla. Se hizo el 2026-12-27, para no reutilizar la de septiembre; sirve para
+rotarla:
+
+```bash
+sudo bash -c '
+set -euo pipefail
+cd /srv/apps/yggdrasil/deploy; umask 077
+antes=$(grep "^MQTT_FRIGATE_PASSWORD=" .env | sha256sum)
+T=$(openssl rand -hex 24); [ ${#T} -eq 48 ]
+n=$(mktemp .env.XXXXXX); trap "rm -f $n" EXIT
+{ grep -v "^MQTT_FRIGATE_PASSWORD=" .env; echo "MQTT_FRIGATE_PASSWORD=$T"; } > "$n"
+chown --reference=.env "$n"; chmod --reference=.env "$n"; mv "$n" .env
+[ "$antes" != "$(grep "^MQTT_FRIGATE_PASSWORD=" .env | sha256sum)" ] && echo cambiada'
+```
+
+Para que valga hay que recrear Ratatosk (lo hace cada release) y poner la misma en Fenrir.
+
+**Certificado, una vez, antes de la release.** `yggdrasil-mqtt-tls.sh` crea una autoridad propia de 10 años y un
+certificado de 2 años para la IP LAN de midgard:
+
+```bash
+sudo install -m 0755 deploy/cd/yggdrasil-mqtt-tls.sh /usr/local/sbin/
+sudo yggdrasil-mqtt-tls.sh crear
+```
+
+El fichero que necesita Fenrir es `/etc/yggdrasil-mqtt/ca/ca.crt`, que es público; allí se llama `plataforma-ca.crt`.
+`ca.key` no sale de midgard: ni al contenedor, ni a git, ni al respaldo del NAS.
+
+**Después de la release:**
+
+```bash
+sudo yggdrasil-mqtt-tls.sh estado                                 # «sirve este certificado»
+docker logs yggdrasil-mosquitto 2>&1 | grep 'ratatosk:'           # «8883 con TLS abierto para frigate»
+```
+
+Cuando responda, añadir `THOR_CERTIFICADOS="ratatosk=<IP LAN de midgard>:8883"` a `/etc/default/yggdrasil-thor`. Thor mira
+el certificado que sirve el broker, no el fichero.
+
+**Renovar**, cuando avise `CertificadoPorCaducar` (30 días antes) o si cambia la IP de midgard:
+
+```bash
+sudo yggdrasil-mqtt-tls.sh renovar
+```
+
+Reinicia el broker, que tarda unos segundos, y comprueba que sirve el nuevo; si no, vuelve al anterior y termina con error.
+Nornas y Fenrir se reconectan solos y no hay que copiarles nada.
+
+**Si se pierde o se filtra `ca.key`**, o cuando la autoridad esté por caducar (el script se niega a emitir un certificado que
+dure más que ella): mover `/etc/yggdrasil-mqtt` a otro sitio, `crear`, recrear Ratatosk
+(`sudo -u deploy docker compose up -d --force-recreate ratatosk`, como en un despliegue manual) y copiar el `ca.crt` nuevo a
+Fenrir. Hasta entonces Fenrir sigue grabando, pero no publica.
+
+Pruebas: `bash deploy/mosquitto/tests/prueba-ratatosk.sh`.
 
 ### Thor en otro host (nidavellir)
 

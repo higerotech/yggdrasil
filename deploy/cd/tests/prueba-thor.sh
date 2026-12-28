@@ -129,6 +129,14 @@ u=${*: -1}; ip=${u#http://}; ip=${ip%%:*}
 [ "$u" = "http://$ip:20241/ready" ] || exit 7
 cat "$STUB/ready-$ip" 2>/dev/null || exit 7
 EOF
+# openssl s_client -connect <destino> | openssl x509 -noout -enddate: la fecha de $STUB/cert-<destino>
+cat > "$T/bin/openssl" <<'STUB_OPENSSL'
+#!/usr/bin/env bash
+case "$1" in
+  s_client) cat "$STUB/cert-${3%:*}" 2>/dev/null || exit 1 ;;
+  x509) read -r f || exit 1; echo "notAfter=$f" ;;
+esac
+STUB_OPENSSL
 chmod +x "$T/bin/"*
 
 # /sys simulado: sda mecanico en ata1, sdb SSD en ata6. THOR_DISCOS nombra el SSD por una ruta
@@ -497,6 +505,17 @@ tiene "respuesta ilegible: sin lectura" 'yggdrasil_tunel_lectura_ok{nombre="hive
 no_tiene "log que no se puede leer: no se publica un 0" 'yggdrasil_tunel_cortes_1h{'
 pasada
 no_tiene "sin THOR_TUNELES no se mira" 'yggdrasil_tunel_'
+
+# --- Certificados (HIG-365) --------------------------------------------------------------------
+echo "Dec 27 00:00:00 2028 GMT" > "$T/cert-192.0.2.10"
+THOR_CERTIFICADOS="ratatosk=192.0.2.10:8883 mudo=192.0.2.99:8883 mal-formado" pasada
+tiene "certificado: su caducidad" 'yggdrasil_certificado_caducidad_timestamp_seconds{nombre="ratatosk"} 1861488000'
+tiene "certificado leido" 'yggdrasil_certificado_lectura_ok{nombre="ratatosk"} 1'
+tiene "servicio que no responde: sin lectura" 'yggdrasil_certificado_lectura_ok{nombre="mudo"} 0'
+no_tiene "servicio que no responde: no se inventa una fecha" 'yggdrasil_certificado_caducidad_timestamp_seconds{nombre="mudo"}'
+no_tiene "entrada mal formada" 'nombre="mal-formado"'
+pasada
+no_tiene "sin THOR_CERTIFICADOS no se mira" 'yggdrasil_certificado_'
 
 # NVMe (HIG-266): el registro de salud sustituye a los atributos ATA
 touch "$T/dev/nvme0n1"; rm -f "$T/smartctl-falla"   # la prueba de smartctl roto lo dejo puesto

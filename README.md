@@ -18,7 +18,7 @@ tablero de pared es **Hlidskjalf**: una tablet que enseña de un vistazo qué es
 
 ## Estado
 
-- **Versión publicada:** `0.5.44` (2026-12-27), en producción con despliegue continuo desde la `0.4.0`.
+- **Versión publicada:** `0.5.45` (2026-12-27), en producción con despliegue continuo desde la `0.4.0`.
 - **Gate 4 (Deployment):** abierto desde el 2026-10-19 con su checklist (`.ai-dlc/gates/gate-4-deployment.md`). Su
   cierre cortará la `0.6.0`.
 - **Hlidskjalf V2**, el Observability Wallboard: su Gate 0 (PRD) y su Gate 1 (diseño) se cerraron el 2026-12-06. La
@@ -28,8 +28,8 @@ tablero de pared es **Hlidskjalf**: una tablet que enseña de un vistazo qué es
 | Fase | Artefactos | Gate | Estado |
 |---|---|---|---|
 | 00-project | charter, glosario, clasificación de datos, convención de nombres, identidad | — | approved (2026-09-05) |
-| 01-requirements | PRD F-001 Heimdall; PRD F-002 Hlidskjalf V2 | Gate 0 | approved: `v0.1.0` (2026-09-05); V2, 2026-12-06 |
-| 02-design | arquitectura C4, threat model STRIDE+DREAD, ADR-0001 a ADR-0015; sistema visual y contratos de la V2 | Gate 1 | approved: `v0.2.0` (2026-09-05); V2, 2026-12-06 |
+| 01-requirements | PRD F-001 Heimdall; PRD F-002 Hlidskjalf V2; PRD F-003 integración de Fenrir | Gate 0 | approved: `v0.1.0` (2026-09-05); V2, 2026-12-06 |
+| 02-design | arquitectura C4, threat model STRIDE+DREAD, ADR-0001 a ADR-0016; sistema visual y contratos de la V2 | Gate 1 | approved: `v0.2.0` (2026-09-05); V2, 2026-12-06 |
 | 03-implementation | `deploy/` (Compose, configuraciones, Sleipnir, Nornas, Thor, Fáfnir), baseline de configuración, triaje de CVEs, historial del repo | Gate 2 | approved: `v0.3.0` (2026-09-05) |
 | 04-testing | plan de verificación sobre el despliegue en midgard; inventario de las pruebas automatizadas | Gate 3 | approved: `v0.5.0` (2026-09-09) |
 | 05-deployment | despliegue continuo: C4 Deployment, pipeline, rollback, runbook y piloto de nidavellir | Gate 4 | en curso desde el 2026-10-19 |
@@ -78,6 +78,7 @@ El detalle de cada una está en el [CHANGELOG](CHANGELOG.md).
 | `0.5.42` | 2026-12-26 | El SLO de Hive no cuenta los fallos de la conexión de la casa; aviso si se queda sin medir |
 | `0.5.43` | 2026-12-27 | Los túneles de Cloudflare avisan si pierden el relevo o se cortan a menudo |
 | `0.5.44` | 2026-12-27 | El Pi de Vanaheim consulta Mimir y envía registros a Loki por una puerta propia, y nada más |
+| `0.5.45` | 2026-12-27 | Ratatosk recibe los eventos de Fenrir por MQTT con TLS, con una cuenta que solo publica |
 
 ## Mapa del repo
 

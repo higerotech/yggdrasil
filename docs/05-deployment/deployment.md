@@ -1,10 +1,10 @@
 # Despliegue — Yggdrasil en midgard
 
 * **Estado:** review
-* **Fecha:** 2026-10-19 (revisado el 2026-11-03: midgard despliega con el reconciliador, el túnel pasa a nidavellir; el 2026-12-06: tablet T11620-6)
+* **Fecha:** 2026-10-19 (revisado el 2026-11-03: midgard despliega con el reconciliador, el túnel pasa a nidavellir; el 2026-12-06: tablet T11620-6; el 2026-12-27: cambios del Compose)
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 05-deployment
-* **Versión:** 0.2.1
+* **Versión:** 0.2.2
 * **Gate:** 4
 * **Entorno objetivo:** midgard (Ubuntu Server 24.04, i3-3240, 8 GB; router dual-WAN de la casa), un único entorno: no hay staging
 * **Estrategia de release:** GitFlow; cada merge en `main` lleva tag `vX.Y.Z` y despliega solo, por SHA, con healthcheck y rollback (ADR-0005). Releases pequeñas y frecuentes (27 tags entre el 2026-09-05 y el 2026-10-19)
@@ -50,7 +50,7 @@ C4Deployment
             Container(mimir, "Mimir", "Prometheus :9090", "TSDB 30 d, reglas")
             Container(gjallarhorn, "Gjallarhorn", "Alertmanager :9093", "Rutas, inhibicion, webhook")
             Container(odin, "Odin", "Grafana, LAN :3000", "Dashboard y health_url")
-            Container(ratatosk, "Ratatosk", "Mosquitto, LAN :1883", "Bus MQTT con ACL")
+            Container(ratatosk, "Ratatosk", "Mosquitto, LAN :1883 y :8883 TLS", "Bus MQTT con ACL")
             Container(nornas, "Nornas", "Node-RED, LAN :1880", "Flujo Heimdall, ntfy, Hlidskjalf")
             Container(thor, "Thor", "httpd :9471", "Sirve host.prom a Mimir")
             Container(syncnet, "sync-net", "yggdrasil-sync, un solo uso", "Recarga Mimir y Gjallarhorn")
@@ -96,9 +96,9 @@ Notas de la topología:
   falte. Un webhook de yggdrasil que llegue a nidavellir se ignora: «no esta en el inventario». El
   contenedor parado en midgard es la vuelta atrás (ADR-0012, revisión del 2026-11-03).
 - **Dos regímenes de red** (ADR-0003): las sondas y `sync-host` en host-mode, ligadas a la IP de
-  docker0; el resto en `yggdrasil_heimdall`, con solo 3000, 1880 y 1883 publicados en la IP LAN.
+  docker0; el resto en `yggdrasil_heimdall`, con solo 3000, 1880, 1883 y 8883 publicados en la IP LAN.
 - **Lo que no despliega el receptor**: `deploy/host/` (router: balanceador y guardián) se instala
-  con `install-host.sh`; las unidades de `deploy/cd/` (arranque, respaldo, vigía, Thor) las instala
+  con `install-host.sh`; las unidades de `deploy/cd/` (arranque, respaldo, vigía, Thor) y el certificado del MQTT las instala
   `bootstrap-midgard.sh` una vez, y **no se actualizan solas** con cada release: un cambio en esos
   scripts exige volver a ejecutar el bootstrap o `install-host.sh` en midgard (ver §3.5).
 
@@ -129,9 +129,6 @@ flowchart TD
         E -- no --> E2["buildx + push yggdrasil-sleipnir y yggdrasil-sync, tags sha-7 y latest"]
         E1 --> W["workflow_run success"]
         E2 --> W
-        E1 --> RD{"¿el commit cambió docker-compose*.yml?"}
-        E2 --> RD
-        RD -- sí --> RD1["gh workflow run build-and-push.yml --ref main: segundo despliegue"]
     end
     W --> H["Reconciliador del cd-receiver de midgard: cada 300 s consulta el último run correcto de build y encola su SHA (el webhook va a nidavellir desde el 2026-11-03)"]
     subgraph MIDGARD["cd-receiver en midgard (apps.yml: compose_file deploy/docker-compose.cd.yml, rollback: true)"]
@@ -140,12 +137,14 @@ flowchart TD
         U --> SH["sync-host: git checkout SHA, render.sh --sin-recarga, marca deploy/.sync/rev, POST blackbox /-/reload"]
         SH --> SN["sync-net: POST mimir y gjallarhorn /-/reload"]
         U --> NI["nornas-init: espera .sync/rev == IMAGE_TAG e importa el flujo"]
-        U --> HC{"GET health_url Odín /api/health en ≤ 300 s"}
+        U --> CC{"¿cambió docker compose config?"}
+        CC -- sí --> CC1["Segunda pasada: pull + up -d con el Compose nuevo"]
+        CC1 --> HC
+        CC -- no --> HC{"GET health_url Odín /api/health en ≤ 300 s"}
         HC -- 200 --> OK["ok: current_tag = sha-7, previous_tag = el anterior"]
-        HC -- agotado --> RB["Rollback automático: pull + up -d con previous_tag"]
+        HC -- agotado --> RB["Rollback automático: pull + up -d con previous_tag y su Compose, guardado en memoria"]
         RB --> RB2["sync-host hace checkout del commit anterior: las configuraciones vuelven con él"]
     end
-    RD1 -.-> H
 ```
 *Eje comportamiento · fase 05 · evidencia Gate 4. Fuentes: `.github/workflows/validar-configs.yml`, `build-and-push.yml`, `gitflow-guard.yml`, `deploy/cd/apps.yggdrasil.yml`, `deploy/sync/sync.sh`, `deploy/docker-compose.cd.yml`, ADR-0005.*
 
@@ -157,11 +156,11 @@ Lo que conviene saber del dibujo:
 - **Hasta 7 minutos de espera.** Sin webhook, el despliegue empieza en el siguiente ciclo del
   reconciliador que pase después de `RECONCILE_GRACE` (120 s) desde que acabó `build`: entre 2 y 7
   minutos tras el merge en `main`. Antes era inmediato.
-- **Desfase del Compose.** El receptor levanta el stack con el `docker-compose*.yml` del checkout
-  anterior, porque `sync-host` actualiza el clon durante ese mismo despliegue
-  (`deploy/cd/README.md:69-73`). El job `redespliegue` lo compensa relanzando `build` si el commit
-  tocó el Compose; desde la 0.5.12 ese relanzamiento no reconstruye las imágenes, así que el segundo
-  despliegue solo recrea lo que cambió.
+- **Cambios en el Compose.** El receptor levanta el stack con el `docker-compose*.yml` del checkout
+  anterior, porque `sync-host` actualiza el clon durante ese mismo despliegue. Desde el 2026-12-27
+  (HIG-330, ADR-0012 de `despliegue-continuo`) compara la configuración antes y después y, si cambió,
+  la aplica otra vez. Antes lo hacía un segundo lanzamiento de `build`, que dejó de servir cuando
+  midgard pasó a desplegar por el reconciliador (2026-11-03).
 - **Healthcheck parcial.** El receptor solo mira Odín (`health_url`, 300 s por el primer arranque
   de Grafana en el HDD). El resultado de `sync-host`, `sync-net` y `nornas-init` **no** cuenta: si
   el render falla, el despliegue sale `ok` y las sondas siguen con la configuración vieja. Se lee en

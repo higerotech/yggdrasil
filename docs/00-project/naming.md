@@ -97,7 +97,7 @@ Prefijo por mundo: `midgard/...` para lo generado en el edge (p. ej. `midgard/wa
 ## Nombres reservados (futuros servicios)
 | Nombre | Candidato para |
 |---|---|
-| **Fenrir** | Frigate NVR (el lobo vigilante); proyecto independiente `higerotech/fenrir`. Se integró en la 0.5.1 y salió de midgard en la 0.5.3 (ADR-0004); el nombre queda reservado |
+| **Fenrir** | Frigate NVR (el lobo vigilante); proyecto independiente `higerotech/fenrir`. Se integró en la 0.5.1 y salió de midgard en la 0.5.3 (ADR-0004); vuelve en nidavellir (ADR-0016), aún sin desplegar |
 | **Freyja** | Sensores IoT / Home Assistant si llegara |
 | **Valhalla** | Archivo frío / respaldos de largo plazo (los respaldos diarios actuales van al NAS y se nombran por proyecto) |
 
