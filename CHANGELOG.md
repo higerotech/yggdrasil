@@ -9,6 +9,18 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.46] - 2026-12-27
+
+**Mimir pasa a medir la CPU, la memoria y el swap de los hosts**, para saber si Fenrir cabe en nidavellir. Después hay que
+instalar a mano el Thor nuevo en midgard, nidavellir y Vanaheim.
+
+### Añadido
+
+- **Thor publica CPU, memoria y swap del host (HIG-345).** Hacían falta para medir si Fenrir cabe en nidavellir. Se
+  reutiliza Thor en lugar de desplegar `node_exporter`: ya corre en los tres hosts y no añade un contenedor que monte
+  la raíz. Siete alertas nuevas, solo para nidavellir, con los límites del PRD de Fenrir. **Hay que instalar a mano el
+  Thor nuevo** en cada host; hasta entonces las de CPU, memoria y swap no tienen datos.
+
 ## [0.5.45] - 2026-12-27
 
 **Ratatosk queda listo para recibir a Fenrir desde nidavellir, cifrado y sin que pueda recibir órdenes por el bus.** Ratatosk
@@ -1961,7 +1973,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.45...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.46...HEAD
+[0.5.46]: https://github.com/higerotech/yggdrasil/compare/v0.5.45...v0.5.46
 [0.5.45]: https://github.com/higerotech/yggdrasil/compare/v0.5.44...v0.5.45
 [0.5.44]: https://github.com/higerotech/yggdrasil/compare/v0.5.43...v0.5.44
 [0.5.43]: https://github.com/higerotech/yggdrasil/compare/v0.5.42...v0.5.43
