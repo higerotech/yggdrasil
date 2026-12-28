@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.45] - 2026-12-27
+
+**Ratatosk queda listo para recibir a Fenrir desde nidavellir, cifrado y sin que pueda recibir órdenes por el bus.** Ratatosk
+se recrea una vez. Después hay que instalar a mano el Thor nuevo en midgard, con `THOR_CERTIFICADOS`, para vigilar el
+certificado.
+
 ### Añadido
 
 - **Diseño de la vuelta de Fenrir, desde nidavellir (PRD F-003 y ADR-0016, HIG-338).** Solo documentación. El usuario MQTT
@@ -27,9 +33,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 - **Los eventos de Fenrir van cifrados (HIG-365).** Ratatosk abre el 8883 con TLS en la IP LAN, y `frigate` solo entra por
   ahí; `nornas` e `iot` siguen en el 1883. `yggdrasil-mqtt-tls.sh` crea la autoridad propia y crea y renueva el certificado.
-  Thor publica cuándo caduca el que sirve el broker, y `CertificadoPorCaducar` avisa 30 días antes. **Antes de la release
-  hay que crear el certificado en midgard**; los pasos están en `deploy/cd/README.md`. Sin él, Ratatosk funciona como hasta
-  ahora y el 8883 queda cerrado. Ratatosk se recrea una vez.
+  Thor publica cuándo caduca el que sirve el broker, y `CertificadoPorCaducar` avisa 30 días antes. El certificado de
+  midgard se creó el 2026-12-27; los pasos están en `deploy/cd/README.md`. Sin certificado, Ratatosk funciona como hasta
+  ahora y el 8883 queda cerrado.
 
 ### Corregido
 
@@ -1955,7 +1961,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.44...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.45...HEAD
+[0.5.45]: https://github.com/higerotech/yggdrasil/compare/v0.5.44...v0.5.45
 [0.5.44]: https://github.com/higerotech/yggdrasil/compare/v0.5.43...v0.5.44
 [0.5.43]: https://github.com/higerotech/yggdrasil/compare/v0.5.42...v0.5.43
 [0.5.42]: https://github.com/higerotech/yggdrasil/compare/v0.5.41...v0.5.42
