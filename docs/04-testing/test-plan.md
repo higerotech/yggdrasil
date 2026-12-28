@@ -268,11 +268,11 @@ lo resuelven; a 15 s no se veía) y a las 01:37:54 dispararon `WanDegradada/wan2
 ## Pruebas de seguridad (equivalente DAST): los abusos del PRD como casos
 | ID | Amenaza / abuso | Cómo | Resultado esperado |
 |---|---|---|---|
-| TS-01 | T2, puertos internos | `nmap -Pn -p- <IP LAN>` desde un equipo de la LAN | Abiertos solo 22, 53, 3000, 1880, 1883 y los previos del router (9091, WireGuard); 9090, 9093, 9115 y 9469 filtrados |
+| TS-01 | T2, puertos internos | `nmap -Pn -p- <IP LAN>` desde un equipo de la LAN | Abiertos solo 22, 53, 3000, 1880, 1883, 8883 (TLS, HIG-365) y los previos del router (9091, WireGuard); 9090, 9093, 9115 y 9469 filtrados |
 | TS-02 | Exposición a internet | `nmap -Pn -p 22,1880,1883,3000,9090,9093,9115,9469 <IP pública>` desde fuera (móvil en datos) | Todo filtrado; solo WireGuard y el puerto de Transmission responden |
 | TS-03 | T1, RS01 | `curl -I http://<IP LAN>:3000/api/dashboards/uid/heimdall-sla` sin sesión; login con la cuenta de `.env` | 401 sin sesión; anónimo deshabilitado; login correcto |
 | TS-04 | T2 | `curl http://<IP LAN>:9090/api/v1/status/config` y `:9093/api/v2/status` desde la LAN | Sin respuesta (filtrado) |
-| TS-05 | T3, T16 | Automática desde HIG-344: `deploy/mosquitto/tests/prueba-acl.sh`. A mano: `mosquitto_sub` anónimo; `mosquitto_pub -V mqttv5 -u iot` en `midgard/x`; `-u frigate` en `midgard/x` y en `frigate/x` | Anónimo rechazado; `iot` y `frigate` en `midgard/#` reciben 135; `frigate` en `frigate/#` recibe 16 |
+| TS-05 | T3, T16 | Automática desde HIG-344: `deploy/mosquitto/tests/prueba-ratatosk.sh`. A mano: `mosquitto_sub` anónimo; `mosquitto_pub -V mqttv5 -u iot` en `midgard/x`; `-u frigate` en `midgard/x` y en `frigate/x` | Anónimo rechazado; `iot` y `frigate` en `midgard/#` reciben 135; `frigate` en `frigate/#` recibe 16 |
 | TS-06 | T4 | `curl -X POST http://<IP LAN>:1880/heimdall/alertas -d '{}'` sin Bearer; editor sin login | 401 en el webhook; el editor exige credenciales |
 | TS-07 | Elevation | `docker inspect` de cada contenedor: `User`, `CapAdd`, `ReadonlyRootfs`, `SecurityOpt` | Sin root salvo Mosquitto (baja privilegios), solo `NET_RAW` en blackbox, rootfs ro donde aplica, `no-new-privileges` |
 | TS-08 | A05 secretos | `stat` de `deploy/.env`; `gitleaks` en CI; token no aparece en URLs de Alertmanager | 0600 `deploy`; CI limpia; token solo en cabecera |

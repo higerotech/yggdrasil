@@ -552,6 +552,41 @@ tests:
               resumen: "Thor no sabe cuántas conexiones tiene hive-tunel"
               descripcion: "Thor lee `http://<ip del contenedor>:20241/ready` en nidavellir. Si cloudflared se actualizó, puede haber cambiado su puerto de métricas."
 
+  # time() empieza en 0: 40 días son 3456000 s, y 30 días y una hora, 2595600 s
+  - name: un certificado avisa cuando le quedan menos de 30 días
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_certificado_caducidad_timestamp_seconds{job="thor", instance="thor:9471", nombre="otro"}'
+        values: '3456000x90'
+      - series: 'yggdrasil_certificado_caducidad_timestamp_seconds{job="thor", instance="thor:9471", nombre="ratatosk"}'
+        values: '2595600x90'
+    alert_rule_test:
+      - {eval_time: 59m, alertname: CertificadoPorCaducar, exp_alerts: []}
+      - eval_time: 75m
+        alertname: CertificadoPorCaducar
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: certificado, job: thor, instance: "thor:9471", nombre: ratatosk}
+            exp_annotations:
+              titulo: "Certificado de ratatosk por caducar"
+              resumen: "Al certificado de ratatosk le quedan 30 días"
+              descripcion: "Para ratatosk, en midgard: `sudo yggdrasil-mqtt-tls.sh renovar`. Reinicia el broker unos segundos y comprueba que sirve el nuevo. En los clientes no hay que tocar nada."
+
+  - name: un servicio que no enseña su certificado avisa a los 15 min
+    interval: 1m
+    input_series:
+      - series: 'yggdrasil_certificado_lectura_ok{job="thor", instance="thor:9471", nombre="ratatosk"}'
+        values: '1x4 0x30'
+    alert_rule_test:
+      - {eval_time: 18m, alertname: CertificadoSinLectura, exp_alerts: []}
+      - eval_time: 25m
+        alertname: CertificadoSinLectura
+        exp_alerts:
+          - exp_labels: {severity: warning, servicio: certificado, job: thor, instance: "thor:9471", nombre: ratatosk}
+            exp_annotations:
+              titulo: "ratatosk no responde con TLS"
+              resumen: "ratatosk lleva 15 min sin enseñar su certificado"
+              descripcion: "Los clientes cifrados no pueden conectar. Para ratatosk, en midgard: `sudo yggdrasil-mqtt-tls.sh estado` y `docker logs yggdrasil-mosquitto`."
+
   - name: el túnel PIA sin desvío y el servicio parado
     interval: 1m
     input_series:

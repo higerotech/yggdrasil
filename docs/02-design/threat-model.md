@@ -52,7 +52,7 @@ flowchart LR
 | Prometheus | — | Escritura/borrado TSDB → puerto no publicado | — | API abierta → solo red interna | Cardinalidad de labels acotada | Contenedor no-root |
 | Blackbox (host) | Objetivos suplantados (DNS) → objetivos por IP + HTTPS | Config de módulos → volumen ro | — | — | Frecuencia de sondas acotada | `nobody` con `cap_drop: [ALL]`; ICMP por `ping_group_range` (v0.4.8) |
 | Alertmanager → Node-RED | Webhook falso → token Bearer en cabecera Authorization, solo por la red interna de Compose | Payload manipulado → validación en flujo | — | — | Agrupación/inhibición configuradas | — |
-| MQTT (Ratatosk, 1883 en la IP LAN) | Cliente anónimo → `allow_anonymous false`, credencial por cliente (`nornas`, `iot`, `frigate`) | Publicar estado falso → ACL: solo `nornas` escribe `midgard/#` (ADR-0006) | — | Suscripción abierta → ACL de lectura por usuario | Flood → `max_connections`, `max_queued_messages`, `message_size_limit` | Contenedor con rootfs de solo lectura |
+| MQTT (Ratatosk, 1883 y 8883 con TLS en la IP LAN) | Cliente anónimo → `allow_anonymous false`, credencial por cliente (`nornas`, `iot`, `frigate`) | Publicar estado falso → ACL: solo `nornas` escribe `midgard/#` (ADR-0006) | — | Suscripción abierta → ACL de lectura por usuario | Flood → `max_connections`, `max_queued_messages`, `message_size_limit` | Contenedor con rootfs de solo lectura |
 | Nornas · Hlidskjalf (`/hlidskjalf/resumen` y `/historia`) | Lector sin token → Bearer propio (`HLIDSKJALF_TOKEN`), comparación en tiempo constante, 503 sin token | Consultas manipuladas → la tablet nunca construye PromQL: consultas, ventanas y pasos fijos en Nornas, sin parámetros (ADR-0015) | Datos viejos o parciales vistos como sanos → `frescura` por fuente, `generado_en` por nivel, `parcial` y huecos a `null` (T14) | Token robado lee 30 d de historia → historia agregada en el servidor, sin `createdBy` de los silencios (T6) | Historia en bucle → caché por niveles y una petición en vuelo por nivel: la carga de Mimir no depende de cuántas peticiones lleguen (T13) | Solo `GET`; no hay escritura |
 | Node-RED (Nornas, editor 1880 en la IP LAN) | Editor sin login → `adminAuth` obligatorio con bcrypt | Flujos alterados → solo administradores autenticados | Auditoría del runtime activada | — | LAN/WireGuard únicamente | Sin `require` dinámico en functions; paleta instalable solo por admin (riesgo aceptado) |
 
@@ -122,7 +122,7 @@ ejemplo) suben la explotabilidad de T8.
 - T11, T12 → ADR-0009 · `deploy/host/pia-tunel.sh` · `deploy/host/tests/prueba-pia.sh` · `data-classification.md`.
 - T13 → ADR-0015 (caché por niveles, sin parámetros, presupuesto) · pruebas de la historia en `hlidskjalf.test.mjs` (hito 4) · medida de CPU en HIG-245.
 - T15 → `deploy/puerta-vanaheim/` y su contrato (`tests/README.md`) · `deploy/host/vecino-pi.sh` · en vanaheim, ADR-0006 y THR-013, THR-014 y THR-026.
-- T16 → ADR-0016 · `deploy/mosquitto/acl` (HIG-344) · TLS (HIG-365) · recolector y job `fenrir` (HIG-355).
+- T16 → ADR-0016 · `deploy/mosquitto/acl-tls` (HIG-344) · `deploy/mosquitto/mosquitto-tls.conf`, `yggdrasil-mqtt-tls.sh` y `CertificadoPorCaducar` (HIG-365) · recolector y job `fenrir` (HIG-355).
 - T14 → [contratos de Hlidskjalf V2](hlidskjalf-v2-contratos.md) · fixtures `historia-v1-parcial` y `resumen-v2-sin-gjallarhorn` · PRD F-002, escenarios «Pantalla congelada en verde» e «Historia parcial».
 
 > **Revisión 2026-10-19 — coherencia con la v0.5.13** (auditoría documental).

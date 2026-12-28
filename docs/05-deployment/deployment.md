@@ -50,7 +50,7 @@ C4Deployment
             Container(mimir, "Mimir", "Prometheus :9090", "TSDB 30 d, reglas")
             Container(gjallarhorn, "Gjallarhorn", "Alertmanager :9093", "Rutas, inhibicion, webhook")
             Container(odin, "Odin", "Grafana, LAN :3000", "Dashboard y health_url")
-            Container(ratatosk, "Ratatosk", "Mosquitto, LAN :1883", "Bus MQTT con ACL")
+            Container(ratatosk, "Ratatosk", "Mosquitto, LAN :1883 y :8883 TLS", "Bus MQTT con ACL")
             Container(nornas, "Nornas", "Node-RED, LAN :1880", "Flujo Heimdall, ntfy, Hlidskjalf")
             Container(thor, "Thor", "httpd :9471", "Sirve host.prom a Mimir")
             Container(syncnet, "sync-net", "yggdrasil-sync, un solo uso", "Recarga Mimir y Gjallarhorn")
@@ -96,9 +96,9 @@ Notas de la topología:
   falte. Un webhook de yggdrasil que llegue a nidavellir se ignora: «no esta en el inventario». El
   contenedor parado en midgard es la vuelta atrás (ADR-0012, revisión del 2026-11-03).
 - **Dos regímenes de red** (ADR-0003): las sondas y `sync-host` en host-mode, ligadas a la IP de
-  docker0; el resto en `yggdrasil_heimdall`, con solo 3000, 1880 y 1883 publicados en la IP LAN.
+  docker0; el resto en `yggdrasil_heimdall`, con solo 3000, 1880, 1883 y 8883 publicados en la IP LAN.
 - **Lo que no despliega el receptor**: `deploy/host/` (router: balanceador y guardián) se instala
-  con `install-host.sh`; las unidades de `deploy/cd/` (arranque, respaldo, vigía, Thor) las instala
+  con `install-host.sh`; las unidades de `deploy/cd/` (arranque, respaldo, vigía, Thor) y el certificado del MQTT las instala
   `bootstrap-midgard.sh` una vez, y **no se actualizan solas** con cada release: un cambio en esos
   scripts exige volver a ejecutar el bootstrap o `install-host.sh` en midgard (ver §3.5).
 

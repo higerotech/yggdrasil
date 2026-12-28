@@ -12,7 +12,7 @@
 # Odín pasó de 256 a 512 MB el 2026-09-16: rozaba el 86 % de su techo (220 MiB) y un OOM kill
 # se lleva por delante el dashboard y la sesión de Grafana.
 # Mimir pasó de 512 a 768 MB el 2026-12-26 (HIG-273): usaba 330 MiB, y el Pi puede pedirle consultas caras.
-# Puertos publicados, todos solo en la IP LAN (${HOST_LAN_IP}): Odín 3000, Ratatosk 1883 y el editor
+# Puertos publicados, todos solo en la IP LAN (${HOST_LAN_IP}): Odín 3000, Ratatosk 1883 y 8883, y el editor
 # de Nornas 1880, que sirve también Hlidskjalf, el tablero de pared (/hlidskjalf/, ADR-0007). Las sondas
 # en host-mode escuchan en la IP de docker0 (${DOCKER_HOST_GW}) para que Mimir las scrapee sin
 # exponerlas a la LAN ni a las WAN; la política INPUT de nftables es la segunda barrera (T2).
@@ -296,29 +296,20 @@ services:
     mem_limit: 64m
     ports:
       - "${HOST_LAN_IP}:1883:1883"   # dispositivos IoT de la LAN, con usuario y contraseña
+      - "${HOST_LAN_IP}:8883:8883"   # Fenrir desde nidavellir, con TLS (ADR-0016)
     environment:
       MQTT_NORNAS_PASSWORD: ${MQTT_NORNAS_PASSWORD}
       MQTT_IOT_PASSWORD: ${MQTT_IOT_PASSWORD}
       MQTT_FRIGATE_PASSWORD: ${MQTT_FRIGATE_PASSWORD:-}   # vacía = el usuario frigate no se crea
       YGG_REV: ${IMAGE_TAG:-local}                    # fuerza recreacion por despliegue (conf y ACL montados como ficheros)
     volumes:
-      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto:/mosquitto/config:ro
+      - /etc/yggdrasil-mqtt/servidor:/mosquitto/tls:ro   # solo el certificado del 8883, no la autoridad (HIG-365)
       - ratatosk-datos:/mosquitto/data
     tmpfs:
       - /tmp
     networks: [heimdall]
-    command:
-      - /bin/sh
-      - -c
-      - >-
-        set -e; P=/mosquitto/data/passwd;
-        mosquitto_passwd -c -b "$$P" nornas "$$MQTT_NORNAS_PASSWORD";
-        mosquitto_passwd -b "$$P" iot "$$MQTT_IOT_PASSWORD";
-        if [ -n "$$MQTT_FRIGATE_PASSWORD" ]; then mosquitto_passwd -b "$$P" frigate "$$MQTT_FRIGATE_PASSWORD"; fi;
-        cp /mosquitto/config/acl /mosquitto/data/acl;
-        chown mosquitto:mosquitto "$$P" /mosquitto/data/acl; chmod 0600 "$$P" /mosquitto/data/acl;
-        exec /docker-entrypoint.sh mosquitto -c /mosquitto/config/mosquitto.conf
+    command: ["/bin/sh", "/mosquitto/config/arranque.sh"]
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1883 -u nornas -P \"$$MQTT_NORNAS_PASSWORD\" -t midgard/ratatosk/salud -m 1 -q 1"]
       interval: 60s

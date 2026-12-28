@@ -103,6 +103,14 @@ done
 systemctl daemon-reload
 systemctl enable --now yggdrasil-vigia-servicios.timer >/dev/null 2>&1 && echo "   yggdrasil-vigia-servicios.timer habilitado"
 
+echo "== 5d2. Certificado del MQTT cifrado (ADR-0016)"
+install -m 0755 "$APP_DIR/deploy/cd/yggdrasil-mqtt-tls.sh" /usr/local/sbin/yggdrasil-mqtt-tls.sh
+if [ -s /etc/yggdrasil-mqtt/servidor/servidor.pem ]; then
+  echo "   certificado presente"
+else
+  /usr/local/sbin/yggdrasil-mqtt-tls.sh crear || echo "   AVISO: sin certificado, Ratatosk no abre el 8883"
+fi
+
 echo "== 5e. Thor: métricas del host (SMART, NAS, WAN en la ruta, servicios, respaldo) para Mimir"
 command -v smartctl >/dev/null || echo "   FALTA smartmontools: sin él Thor no publica el SMART del disco"
 # Discos, puntos y respaldos de este host: los escribe el operador (ver el README), no este script

@@ -23,6 +23,7 @@
 #   - De cada disco, si es mecanico o SSD, y cuantos errores del enlace SATA o de E/S registro el
 #     kernel en los ultimos 15 min. smartctl no ve que un disco se caiga del bus: el SSD de datos
 #     se cayo asi el 2026-10-19 con SMART limpio.
+#   - Cuando caduca el certificado que sirve cada servicio de THOR_CERTIFICADOS (HIG-365).
 #   - El tunel a PIA (ADR-0009), si pia-tunel.sh esta en marcha: si responde, si los equipos de
 #     PIA_MACS salen por el, cuantos son, el ultimo handshake y la region.
 #   - En una Raspberry Pi, si le falta tension (alarma de rpi_volt y caidas del kernel en 15 min) y si va con
@@ -64,6 +65,7 @@ CONTENEDORES=${THOR_CONTENEDORES:-}
 ANDVARI=${THOR_ANDVARI:-}
 # Contenedores de cloudflared: ademas de su salud, sus conexiones y sus cortes. Vacio, no se miran.
 TUNELES=${THOR_TUNELES:-}
+CERTIFICADOS=${THOR_CERTIFICADOS:-}
 UNIDADES=${THOR_UNIDADES:-docker.service wan-balancer.service pia-tunel.service dnsmasq.service cd-receiver.service wan-watchdog.timer yggdrasil-respaldo.timer yggdrasil-respaldo-vigia.timer yggdrasil-vigia-servicios.timer}
 RESPALDO_MARCA=${THOR_RESPALDO_MARCA:-/var/lib/yggdrasil-respaldo/ultimo-exito}
 RESPALDOS=${THOR_RESPALDOS:-yggdrasil=$RESPALDO_MARCA}
@@ -416,6 +418,32 @@ if [ -n "$TUNELES" ]; then
     echo "# HELP yggdrasil_tunel_lectura_ok 1 si cloudflared dijo cuantas conexiones tiene."
     echo "# TYPE yggdrasil_tunel_lectura_ok gauge"
     printf '%s' "$t_lec"
+fi
+
+# --- Certificados (HIG-365) ------------------------------------------------------------------
+# Se mira el que se sirve, no el fichero: uno renovado sin reiniciar el servicio caduca igual.
+# THOR_CERTIFICADOS: "<nombre>=<ip>:<puerto>" separados por espacios.
+if [ -n "$CERTIFICADOS" ]; then
+    c_fin=""; c_lec=""
+    for c in $CERTIFICADOS; do
+        nombre=${c%%=*}; destino=${c#*=}
+        [[ "$nombre" =~ ^[a-z0-9_-]+$ && "$destino" =~ ^[a-zA-Z0-9.-]+:[0-9]+$ ]] || continue
+        fin=$(timeout 8 openssl s_client -connect "$destino" </dev/null 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null)
+        fin=${fin#notAfter=}
+        # `date -d ""` no falla: da las 00:00 de hoy.
+        if [ -n "$fin" ] && fin=$(date -u -d "$fin" +%s 2>/dev/null); then
+            c_fin+="yggdrasil_certificado_caducidad_timestamp_seconds{nombre=\"$nombre\"} $fin"$'\n'
+            c_lec+="yggdrasil_certificado_lectura_ok{nombre=\"$nombre\"} 1"$'\n'
+        else
+            c_lec+="yggdrasil_certificado_lectura_ok{nombre=\"$nombre\"} 0"$'\n'
+        fi
+    done
+    echo "# HELP yggdrasil_certificado_caducidad_timestamp_seconds Caducidad del certificado que sirve ahora el servicio."
+    echo "# TYPE yggdrasil_certificado_caducidad_timestamp_seconds gauge"
+    printf '%s' "$c_fin"
+    echo "# HELP yggdrasil_certificado_lectura_ok 1 si el servicio enseño su certificado."
+    echo "# TYPE yggdrasil_certificado_lectura_ok gauge"
+    printf '%s' "$c_lec"
 fi
 
 # --- Tunel PIA (ADR-0009) --------------------------------------------------------------------
