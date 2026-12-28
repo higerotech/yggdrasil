@@ -19,6 +19,10 @@ T=""
 trap '[ -n "$T" ] && rm -rf "$T"' EXIT
 T=$(mktemp -d)
 mkdir -p "$T/bin" "$T/nas"
+command -v age >/dev/null || { apt-get update -qq && apt-get install -y -qq age >/dev/null 2>&1; }
+command -v age >/dev/null || { echo "prueba-respaldar.sh: no pude instalar age"; exit 2; }
+age-keygen -o "$T/clave.key" 2>/dev/null
+age-keygen -y "$T/clave.key" > "$T/clave.pub"
 
 # docker simulado: registra cada llamada. `pause` puede mandar TERM al script (como systemd al agotar
 # TimeoutStartSec) cuando el fichero termina-en nombra el contenedor.
@@ -43,7 +47,7 @@ mkdir -p /srv/apps/yggdrasil/deploy /var/lib/cd-receiver
 echo "SECRETO=prueba" > /srv/apps/yggdrasil/deploy/.env
 echo '{"etiqueta":"v0.0.0"}' > /var/lib/cd-receiver/yggdrasil.json
 
-export STUB="$T" PATH="$T/bin:$PATH" RESPALDO_DESTINO="$T/nas/yggdrasil" RESPALDO_ESTADO="$T/estado" RESPALDO_RETENER=2
+export STUB="$T" PATH="$T/bin:$PATH" RESPALDO_DESTINO="$T/nas/yggdrasil" RESPALDO_ESTADO="$T/estado" RESPALDO_RETENER=2 RESPALDO_CLAVE="$T/clave.pub"
 fallos=0
 ok()  { echo "ok   $1"; }
 mal() { echo "FALLO $1"; fallos=$((fallos + 1)); }
@@ -67,12 +71,14 @@ for viejo in 20260101T0230Z 20260102T0230Z; do
 done
 ejecuta
 comprueba "correcto: sale con 0" '[ "$rc" = 0 ]'
-nuevo=$(find "$T/nas/yggdrasil" -name 'yggdrasil-2*.tar.gz' -newer "$T/nas/yggdrasil/yggdrasil-20260102T0230Z.tar.gz" | head -n 1)
+nuevo=$(find "$T/nas/yggdrasil" -name 'yggdrasil-2*.tar.gz.age' -newer "$T/nas/yggdrasil/yggdrasil-20260102T0230Z.tar.gz" | head -n 1)
 comprueba "correcto: el archivo está en el NAS" '[ -s "$nuevo" ]'
 comprueba "correcto: la suma del NAS cuadra" '( cd "$T/nas/yggdrasil" && sha256sum -c --quiet "$(basename "$nuevo").sha256" )'
-comprueba "correcto: el archivo lleva los volúmenes y el .env" 'tar -xzOf "$nuevo" r/despliegue.tar | tar -t | grep -q "deploy/.env"'
+comprueba "correcto: el archivo lleva los volúmenes y el .env" 'age -d -i "$T/clave.key" "$nuevo" | tar -xzO r/despliegue.tar | tar -t | grep -q "deploy/.env"'
+comprueba "cifrado: sin la clave no se abre y no sube nada en claro" '! tar -tzf "$nuevo" >/dev/null 2>&1 && head -c 21 "$nuevo" | grep -q "^age-encryption.org/v1" && ! grep -rq "SECRETO" "$T/nas"'
+comprueba "cifrado: otra clave tampoco lo abre" 'age-keygen -o "$T/otra.key" 2>/dev/null; ! age -d -i "$T/otra.key" "$nuevo" >/dev/null 2>&1'
 comprueba "correcto: archivo y suma con modo 600" '[ "$(stat -c %a "$nuevo")" = 600 ] && [ "$(stat -c %a "$nuevo.sha256")" = 600 ]'
-comprueba "retención: quedan los 2 más recientes por nombre" '[ "$(find "$T/nas/yggdrasil" -name "yggdrasil-*.tar.gz" | wc -l)" = 2 ] && [ ! -e "$T/nas/yggdrasil/yggdrasil-20260101T0230Z.tar.gz" ]'
+comprueba "retención: quedan los 2 más recientes por nombre" '[ "$(find "$T/nas/yggdrasil" -name "yggdrasil-*.tar.gz*" ! -name "*.sha256" | wc -l)" = 2 ] && [ -e "$T/nas/yggdrasil/yggdrasil-20260102T0230Z.tar.gz" ] && [ ! -e "$T/nas/yggdrasil/yggdrasil-20260101T0230Z.tar.gz" ]'
 comprueba "correcto: congela y reanuda los tres contenedores" '[ "$(llamadas pause)" = 3 ] && [ "$(llamadas unpause)" = 3 ]'
 comprueba "correcto: no deja temporales" '[ -z "$(find /var/tmp -maxdepth 1 -name "yggdrasil-respaldo.*")" ]'
 exito=$(cat "$T/estado/ultimo-exito" 2>/dev/null)
@@ -89,6 +95,14 @@ comprueba "sin NAS: no congela nada" '[ "$(llamadas pause)" = 0 ]'
 intento
 comprueba "sin NAS: último intento con resultado 0" '[ "$res" = 0 ] && [ "$ts" -ge "$antes" ]'
 comprueba "sin NAS: la marca de éxito no cambia" '[ "$(cat "$T/estado/ultimo-exito")" = "$exito" ]'
+
+# --- Sin clave publica, o con la privada en su sitio: falla sin congelar nada ni subir en claro ---
+RESPALDO_CLAVE="$T/no-existe" ejecuta
+comprueba "sin clave: falla sin congelar nada" '[ "$rc" != 0 ] && [ "$(llamadas pause)" = 0 ] && grep -q "falta la clave" "$T/salida.log"'
+intento
+comprueba "sin clave: resultado 0" '[ "$res" = 0 ]'
+RESPALDO_CLAVE="$T/clave.key" ejecuta
+comprueba "clave privada en el host: falla sin congelar nada" '[ "$rc" != 0 ] && [ "$(llamadas pause)" = 0 ] && grep -q "PRIVADA" "$T/salida.log"'
 
 # --- Falla con los contenedores congelados: el trap los reanuda ---------------------------------
 mv /var/lib/docker/volumes/yggdrasil_sleipnir-datos /var/lib/docker/volumes/apartado
@@ -116,6 +130,23 @@ comprueba "TERM: no deja temporales" '[ -z "$(find /var/tmp -maxdepth 1 -name "y
 ejecuta
 intento
 comprueba "recuperado: resultado 1" '[ "$rc" = 0 ] && [ "$res" = 1 ]'
+
+# --- Cifrar las copias antiguas -----------------------------------------------------------------
+A="$T/antiguas"; mkdir "$A"
+for f in 20260103T0230Z 20260104T0230Z; do
+    echo "SECRETO $f" > "$A/yggdrasil-$f.tar.gz"; ( cd "$A" && sha256sum "yggdrasil-$f.tar.gz" > "yggdrasil-$f.tar.gz.sha256" )
+done
+echo danado >> "$A/yggdrasil-20260104T0230Z.tar.gz"
+antiguos() { RESPALDO_DESTINO="$A" bash "$RESPALDAR" cifrar-antiguos > "$T/salida.log" 2>&1; rc=$?; }
+antiguos
+comprueba "antiguas: una copia dañada se queda como estaba y avisa" '[ "$rc" != 0 ] && [ -e "$A/yggdrasil-20260104T0230Z.tar.gz" ] && [ ! -e "$A/yggdrasil-20260104T0230Z.tar.gz.age" ]'
+comprueba "antiguas: la buena queda cifrada, con suma, y sin el claro" '[ ! -e "$A/yggdrasil-20260103T0230Z.tar.gz" ] && [ ! -e "$A/yggdrasil-20260103T0230Z.tar.gz.sha256" ] && ( cd "$A" && sha256sum -c --quiet yggdrasil-20260103T0230Z.tar.gz.age.sha256 )'
+comprueba "antiguas: se descifra igual que era" '[ "$(age -d -i "$T/clave.key" "$A/yggdrasil-20260103T0230Z.tar.gz.age")" = "SECRETO 20260103T0230Z" ]'
+( cd "$A" && sha256sum yggdrasil-20260104T0230Z.tar.gz > yggdrasil-20260104T0230Z.tar.gz.sha256 )
+antiguos
+comprueba "antiguas: al repetir termina lo pendiente" '[ "$rc" = 0 ] && [ "$(find "$A" -name "*.age" | wc -l)" = 2 ] && ! grep -rq SECRETO "$A"'
+antiguos
+comprueba "antiguas: sin nada que hacer sale con 0" '[ "$rc" = 0 ] && grep -q " 0 copia" "$T/salida.log"'
 
 echo
 [ "$fallos" -eq 0 ] && echo "todas las pruebas pasan" || { echo "$fallos prueba(s) fallan"; cat "$T/salida.log"; exit 1; }

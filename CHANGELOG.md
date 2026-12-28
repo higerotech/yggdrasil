@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Seguridad
+
+- **El respaldo nocturno sale cifrado de midgard (HIG-366).** Lleva el `.env`, y el NAS sirve la carpeta a toda la LAN por NFS sin
+  autenticar. Se cifra con `age`; midgard solo tiene la clave pública. **Hay que instalarlo a mano**: `age`,
+  `/etc/yggdrasil-respaldo.pub` y el script nuevo, en ese orden. `cifrar-antiguos` convierte las copias en claro que ya hay.
+
 ## [0.5.46] - 2026-12-27
 
 **Mimir pasa a medir la CPU, la memoria y el swap de los hosts**, para saber si Fenrir cabe en nidavellir. Después hay que

@@ -17,7 +17,7 @@
 | Resumen del tablero de pared (estado de WAN, alertas, host y servicios) | Interno | — | No (no se guarda; la tablet solo lo pinta) | LAN | No se retiene |
 | Patrones de uso/presencia derivables de tráfico | Confidencial | — | No | LAN/WireGuard | Implícita en métricas |
 | Tema de ntfy (los avisos al móvil) | Restringido: el tema **es** la credencial | — | Sí (`/etc/yggdrasil-aviso.env` y `.env`, 600) | HTTPS | Hasta rotación |
-| Archivo de respaldo en el NAS (volúmenes, `.env` y configuración renderizada) | Restringido | — | No (directorio 700, ficheros 600). **Desde el 2026-10-25 el export `respaldos` admite a toda la LAN** (la interfaz del NAS solo permite un host o todos): revisar T8 | NFS en la LAN | 14 días |
+| Archivo de respaldo en el NAS (volúmenes, `.env` y configuración renderizada) | Restringido | — | **Sí, con `age`** desde que se instale HIG-366; la clave privada no está en los hosts ni en el NAS. El export admite a toda la LAN (la interfaz del NAS solo permite un host o todos), así que el modo 700/600 no basta | NFS en la LAN | 14 días |
 | Inventarios y catálogo de Fáfnir (nombres de ficheros personales, tamaños, fechas, huellas) | Interno | — | No (`/var/lib/fafnir` 0750; inventarios en `descargas/fafnir` del NAS) | NFS en la LAN | Se sobrescriben a diario |
 | Salida de `smartctl` (número de serie de los discos) | Confidencial | — | No (`/var/cache/yggdrasil-thor`, 0700, fuera de lo servido) | No sale del host | Se sobrescribe en cada pasada |
 | Métricas del host (Thor: discos, espacio, servicios, respaldos) | Interno | — | No | Red interna de Compose | 30 días |
