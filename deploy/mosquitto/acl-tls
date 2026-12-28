@@ -1,0 +1,6 @@
+# Ratatosk — ACL del puerto 8883, con TLS (ADR-0016).
+
+# Fenrir (Frigate, en nidavellir): solo publica. Con "readwrite", su propia credencial bastaría para parar la grabación:
+# Frigate obedece lo que le llega a frigate/<cámara>/recordings/set.
+user frigate
+topic write frigate/#

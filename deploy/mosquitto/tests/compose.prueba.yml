@@ -1,9 +1,20 @@
-# Aisla el Ratatosk de prueba: sin puertos publicados, sin nombre fijo y con su propia red.
+# Aisla el Ratatosk de prueba: sin puertos publicados, sin nombre fijo, con su red y con los certificados en un volumen.
 services:
   ratatosk:
     container_name: !reset null
     restart: "no"
     ports: !reset []
+    volumes:
+      - tls-servidor:/mosquitto/tls:ro
+    networks: !override
+      heimdall:
+        ipv4_address: 172.30.251.10
 networks:
   heimdall:
     name: prueba_ratatosk_heimdall
+    ipam:
+      config:
+        - subnet: 172.30.251.0/24
+volumes:
+  tls-servidor:
+    name: prueba-ratatosk-tls-servidor

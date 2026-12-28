@@ -389,6 +389,8 @@ sirve a Mimir, job `thor`.
 | `yggdrasil_tunel_conexiones{nombre}` | conexiones registradas de cada túnel de Cloudflare de `THOR_TUNELES`, de `/ready` de cloudflared: cuatro si está entero (HIG-326). Con el contenedor parado o sin respuesta, no se publica |
 | `yggdrasil_tunel_cortes_1h{nombre}` | conexiones que perdió el túnel en la última hora («Connection terminated» en su log); una caída completa son cuatro |
 | `yggdrasil_tunel_lectura_ok{nombre}` | 1 si cloudflared dijo cuántas conexiones tiene |
+| `yggdrasil_certificado_caducidad_timestamp_seconds{nombre}` | cuándo caduca el certificado que sirve ahora cada servicio de `THOR_CERTIFICADOS` (`nombre=ip:puerto`, HIG-365) |
+| `yggdrasil_certificado_lectura_ok{nombre}` | 1 si el servicio enseñó su certificado |
 | `yggdrasil_thor_timestamp_seconds` | última recolección |
 
 Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salvo las que llevan `push: "no"`):
@@ -415,6 +417,8 @@ Alertas (`prometheus/rules/thor-alertas.yml`, entregadas por Nornas a ntfy, salv
 | `TunelSinConexiones` | un túnel de Cloudflare lleva 5 min sin conexiones. Con su réplica en marcha no se nota desde fuera: se ha perdido el relevo |
 | `TunelInestable` | algún túnel del host perdió 16 conexiones o más en una hora, cuatro caídas completas; un aviso por host |
 | `TunelSinLectura` | Thor lleva 15 min sin saber cuántas conexiones tiene un túnel |
+| `CertificadoPorCaducar` | a un certificado de `THOR_CERTIFICADOS` le quedan menos de 30 días |
+| `CertificadoSinLectura` | el servicio lleva 15 min sin enseñar su certificado: los clientes cifrados no pueden conectar |
 | `HostReiniciado` | el host arrancó hace menos de 15 min: un apagón o un cuelgue que resolvió el watchdog |
 | `BaldrConPendientes` | Baldr terminó dejando algo pendiente tras el último arranque; caduca a las 12 h, cuando ya avisan las alertas de cada cosa |
 | `BaldrSinTerminar` | Baldr no terminó 3 h 10 min después del arranque |
@@ -677,13 +681,14 @@ sudo env IMAGE_TAG=sha-<7> docker compose -f docker-compose.cd.yml -p yggdrasil 
 Si se vuelve a una versión anterior a la puerta, compose no la quita y sigue publicada:
 `docker rm -f yggdrasil-puerta-vanaheim`.
 
-### La cuenta MQTT de Fenrir (HIG-344)
+### El MQTT de Fenrir: cuenta y certificado (HIG-344, HIG-365)
 
-Ratatosk crea el usuario `frigate` si `MQTT_FRIGATE_PASSWORD` está en el `.env`. Solo puede publicar en `frigate/#`
-(ADR-0016).
+Fenrir publica desde nidavellir por el puerto 8883, con TLS (ADR-0016). Ratatosk lo abre si hay certificado en
+`/etc/yggdrasil-mqtt/servidor` y `MQTT_FRIGATE_PASSWORD` en el `.env`; si falta algo, arranca solo con el 1883 y a Nornas
+no le afecta. El usuario `frigate` solo existe en el 8883 y solo puede publicar en `frigate/#`.
 
-**En midgard, una vez, antes de la release.** El `.env` conserva la contraseña de septiembre de 2026 y no se reutiliza.
-Esto la cambia por una nueva, sin mostrarla, y sirve también para rotarla más adelante:
+**Contraseña.** Esto pone una nueva, sin mostrarla. Se hizo el 2026-12-27, para no reutilizar la de septiembre; sirve para
+rotarla:
 
 ```bash
 sudo bash -c '
@@ -697,12 +702,44 @@ chown --reference=.env "$n"; chmod --reference=.env "$n"; mv "$n" .env
 [ "$antes" != "$(grep "^MQTT_FRIGATE_PASSWORD=" .env | sha256sum)" ] && echo cambiada'
 ```
 
-La release recrea Ratatosk y Nornas se reconecta solo. Para rotarla después sin release hay que recrear Ratatosk y poner la
-misma contraseña en Fenrir.
+Para que valga hay que recrear Ratatosk (lo hace cada release) y poner la misma en Fenrir.
 
-Comprobar: `docker exec yggdrasil-mosquitto cut -d: -f1 /mosquitto/data/passwd` lista `nornas`, `iot` y `frigate`.
+**Certificado, una vez, antes de la release.** `yggdrasil-mqtt-tls.sh` crea una autoridad propia de 10 años y un
+certificado de 2 años para la IP LAN de midgard:
 
-Hasta HIG-365 la cuenta entra por el 1883, sin cifrar. Fenrir no se conecta hasta que exista el 8883 con TLS.
+```bash
+sudo install -m 0755 deploy/cd/yggdrasil-mqtt-tls.sh /usr/local/sbin/
+sudo yggdrasil-mqtt-tls.sh crear
+```
+
+El fichero que necesita Fenrir es `/etc/yggdrasil-mqtt/ca/ca.crt`, que es público; allí se llama `plataforma-ca.crt`.
+`ca.key` no sale de midgard: ni al contenedor, ni a git, ni al respaldo del NAS.
+
+**Después de la release:**
+
+```bash
+sudo yggdrasil-mqtt-tls.sh estado                                 # «sirve este certificado»
+docker logs yggdrasil-mosquitto 2>&1 | grep 'ratatosk:'           # «8883 con TLS abierto para frigate»
+```
+
+Cuando responda, añadir `THOR_CERTIFICADOS="ratatosk=<IP LAN de midgard>:8883"` a `/etc/default/yggdrasil-thor`. Thor mira
+el certificado que sirve el broker, no el fichero.
+
+**Renovar**, cuando avise `CertificadoPorCaducar` (30 días antes) o si cambia la IP de midgard:
+
+```bash
+sudo yggdrasil-mqtt-tls.sh renovar
+```
+
+Reinicia el broker, que tarda unos segundos, y comprueba que sirve el nuevo; si no, vuelve al anterior y termina con error.
+Nornas y Fenrir se reconectan solos y no hay que copiarles nada.
+
+**Si se pierde o se filtra `ca.key`**, o cuando la autoridad esté por caducar (el script se niega a emitir un certificado que
+dure más que ella): mover `/etc/yggdrasil-mqtt` a otro sitio, `crear`, recrear Ratatosk
+(`sudo -u deploy docker compose up -d --force-recreate ratatosk`, como en un despliegue manual) y copiar el `ca.crt` nuevo a
+Fenrir. Hasta entonces Fenrir sigue grabando, pero no publica.
+
+Pruebas: `bash deploy/mosquitto/tests/prueba-ratatosk.sh`.
 
 ### Thor en otro host (nidavellir)
 

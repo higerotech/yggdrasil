@@ -348,6 +348,34 @@ groups:
             Thor lee `http://<ip del contenedor>:20241/ready` en {{ $labels.host }}. Si cloudflared se actualizó, puede
             haber cambiado su puerto de métricas.
 
+      # --- Certificados (THOR_CERTIFICADOS, HIG-365) ----------------------------------------------
+      # Al caducar el del MQTT dejan de llegar los eventos de Fenrir, sin más señal que su ausencia.
+      - alert: CertificadoPorCaducar
+        expr: (yggdrasil_certificado_caducidad_timestamp_seconds - time()) / 86400 < 30
+        for: 10m
+        labels:
+          severity: warning
+          servicio: certificado
+        annotations:
+          titulo: "Certificado de {{ $labels.nombre }} por caducar"
+          resumen: 'Al certificado de {{ $labels.nombre }} le quedan {{ $value | printf "%.0f" }} días'
+          descripcion: >-
+            Para ratatosk, en midgard: `sudo yggdrasil-mqtt-tls.sh renovar`. Reinicia el broker unos segundos y comprueba
+            que sirve el nuevo. En los clientes no hay que tocar nada.
+
+      - alert: CertificadoSinLectura
+        expr: yggdrasil_certificado_lectura_ok == 0
+        for: 15m
+        labels:
+          severity: warning
+          servicio: certificado
+        annotations:
+          titulo: "{{ $labels.nombre }} no responde con TLS"
+          resumen: "{{ $labels.nombre }} lleva 15 min sin enseñar su certificado"
+          descripcion: >-
+            Los clientes cifrados no pueden conectar. Para ratatosk, en midgard: `sudo yggdrasil-mqtt-tls.sh estado` y
+            `docker logs yggdrasil-mosquitto`.
+
       # --- Infraestructura de midgard (THOR_CONTENEDORES, THOR_ANDVARI) ---------------------------
       # Andvari guarda la clave maestra del gateway: sellado, el gateway responde 503 a todo lo cifrado. Pasa si el
       # contenedor arranca sin su clave de sello (/srv/infra/andvari/secretos/sello.key) o con otra.

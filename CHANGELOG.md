@@ -22,9 +22,14 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
   tiempo, cancela el apagado. Se instala a mano; los pasos están en `deploy/cd/README.md`.
 
 - **Ratatosk vuelve a tener el usuario `frigate`, solo para publicar (HIG-344).** Escribe en `frigate/#` y no lee nada, así
-  que su credencial no sirve para dar órdenes al NVR. Solo Nornas lee esos eventos. **Antes de la release hay que cambiar
-  `MQTT_FRIGATE_PASSWORD` en el `.env` de midgard**, que conserva la de septiembre; los pasos están en
-  `deploy/cd/README.md`. Ratatosk se recrea una vez. Los permisos se prueban en el CI con Mosquitto real.
+  que su credencial no sirve para dar órdenes al NVR. Solo Nornas lee esos eventos. La contraseña de septiembre no se
+  reutiliza: en midgard se cambió el 2026-12-27.
+
+- **Los eventos de Fenrir van cifrados (HIG-365).** Ratatosk abre el 8883 con TLS en la IP LAN, y `frigate` solo entra por
+  ahí; `nornas` e `iot` siguen en el 1883. `yggdrasil-mqtt-tls.sh` crea la autoridad propia y crea y renueva el certificado.
+  Thor publica cuándo caduca el que sirve el broker, y `CertificadoPorCaducar` avisa 30 días antes. **Antes de la release
+  hay que crear el certificado en midgard**; los pasos están en `deploy/cd/README.md`. Sin él, Ratatosk funciona como hasta
+  ahora y el 8883 queda cerrado. Ratatosk se recrea una vez.
 
 ### Corregido
 
