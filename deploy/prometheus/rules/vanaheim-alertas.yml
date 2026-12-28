@@ -14,6 +14,6 @@ groups:
           titulo: "Servicio {{ $labels.servicio }} caído"
           resumen: "{{ $labels.servicio }} no responde en {{ $labels.host }}"
           descripcion: >-
-            Mimir no lee sus métricas desde hace 5 minutos. En {{ $labels.host }}: `systemctl status '*{{ $labels.servicio
-            }}*'` y `journalctl -u '*{{ $labels.servicio }}*' -n 50`. Si está en marcha, puede ser el cortafuegos del Pi o
+            Mimir no lee sus métricas desde hace 5 minutos. En {{ $labels.host }}: `systemctl status --all '*{{
+            $labels.servicio }}*'` y `journalctl -u '*{{ $labels.servicio }}*' -n 50`. Si está en marcha, puede ser el cortafuegos del Pi o
             una lectura de más de 500 series, que Mimir descarta (`sample_limit` en deploy/prometheus/prometheus.yml).

@@ -51,6 +51,7 @@ C4Container
     Rel(host, thor, "Escribe host.prom", "fichero, solo lectura")
     Rel(prom, thor, "Scrapea", "HTTP 9471, cada 60 s")
     Rel(prom, bragi, "Scrapea", "HTTP 9471 por la LAN, cada 30 s")
+    Rel(prom, vanaheim, "Scrapea vanaheimd", "HTTP 9472 por la LAN, cada 15 s")
     Rel(nodered, ntfy, "Avisa", "HTTPS")
     Rel(host, ntfy, "Avisos del host (respaldo, vigia)", "HTTPS, sin pasar por el stack")
     Rel(prom, am, "Envia alertas a", "HTTP 9093")
