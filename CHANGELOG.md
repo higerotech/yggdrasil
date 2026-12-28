@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **Mimir lee a `vanaheimd` y avisa si cae (HIG-285).** Job `vanaheim`: el puerto 9472 del Pi cada 15 s, con un tope de 500
+  series por lectura. `VanaheimServicioCaido` (aviso) salta a los 5 min y dice qué servicio es; si no responde el Pi entero,
+  solo avisa `ThorSinMetricas`. Los demás servicios de Vanaheim se añaden cuando existan. No hay que instalar nada a mano.
+
 ### Seguridad
 
 - **El respaldo nocturno sale cifrado de midgard (HIG-366).** Lleva el `.env`, y el NAS sirve la carpeta a toda la LAN por NFS sin
