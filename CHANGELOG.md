@@ -9,6 +9,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **El resumen de Hlidskjalf lleva los datos que enseña Vör, la terminal de Vanaheim (HIG-295).** El túnel PIA y, por host, CPU,
+  RAM, última actualización y respaldos. Salen de Mimir en la misma consulta. La tablet no los usa y no cambia.
+
 ### Cambiado
 
 - **El SLO de NetUno vuelve a 360/360 Mbps**, el 90 % de lo contratado. Estaba en 306/306 porque su adaptador iba en un USB
