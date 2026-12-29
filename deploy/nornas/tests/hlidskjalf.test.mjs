@@ -256,7 +256,121 @@ test("resumen: un host colgado sigue en la lista por su up, sin datos viejos", a
     const series = SERIES.concat([s("up", { job: "thor", host: "nidavellir", instance: "192.168.10.2:9471" }, 0)]);
     const { payload: r } = await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series }) }).ejecutar({});
     assert.deepEqual(r.hosts, [{ nombre: "nidavellir", up: 0, thor_hace_s: null, arranque_hace_s: null,
-        cpu_temperatura_c: null, discos: [], fs: [], servicios: [] }]);
+        cpu_temperatura_c: null, discos: [], fs: [], servicios: [],
+        respaldos: [], cpu_pct: null, memoria_pct: null, actualizacion: SIN_ACTUALIZACION }]);
+});
+
+// --- Lo que añade Vör (HIG-295, contratos, sección 2) ----------------------------------------------
+const SIN_ACTUALIZACION = { ultimo_exito: null, hace_s: null, resultado: null };
+const SIN_PIA = { tunel_up: null, desvio_activo: null, equipos: null };
+const RESPALDO = "yggdrasil_respaldo_ultimo_exito_timestamp_seconds";
+const resumenDe = async (series, mas = {}) => (await nodo("hlidskjalf-resumen.js", { globales: fuentes({ series, ...mas }) }).ejecutar({})).payload;
+// Las series de Thor de un host. Las de midgard no llevan la etiqueta `host`.
+const deHost = (host, { cpu, total, disponible, actualizado, resultado }) => {
+    const e = host ? { job: "thor", host } : { job: "thor" };
+    return [
+        s("up", { ...e, instance: `${host || "thor"}:9471` }, 1), s("yggdrasil_thor_timestamp_seconds", e, AHORA - 20),
+        s("host:cpu_pct:5m", host ? { host } : {}, cpu),
+        s("yggdrasil_memoria_total_bytes", e, total), s("yggdrasil_memoria_disponible_bytes", e, disponible),
+        s("yggdrasil_actualizacion_ultimo_exito_timestamp_seconds", e, AHORA - actualizado), s("yggdrasil_actualizacion_resultado", e, resultado),
+    ];
+};
+const TRES = [
+    ...deHost("", { cpu: 27.4449, total: 8e9, disponible: 5e9, actualizado: 3 * 86400, resultado: 1 }),
+    ...deHost("nidavellir", { cpu: 12.36, total: 32e9, disponible: 24e9, actualizado: 16 * 86400, resultado: 0 }),
+    ...deHost("vanaheim", { cpu: 3, total: 1e9, disponible: 3.336e8, actualizado: 600, resultado: 1 }),
+];
+const nuevosDe = (h) => [h.cpu_pct, h.memoria_pct, h.actualizacion.resultado];
+
+test("resumen: CPU, memoria y actualización de cada host, con la etiqueta `host` y sin ella (HIG-295)", async () => {
+    // El orden en el que responde Mimir no decide de quién es cada dato
+    for (const series of [TRES, [...TRES].reverse()]) {
+        const r = await resumenDe(series);
+        assert.deepEqual(r.hosts.map((h) => h.nombre), ["nidavellir", "vanaheim"]);
+        const [n, v] = r.hosts;
+        assert.deepEqual([r.host, n, v].map(nuevosDe), [[27.4, 37.5, 1], [12.4, 25, 0], [3, 66.6, 1]], "con un decimal");
+        for (const [h, hace] of [[r.host, 3 * 86400], [n, 16 * 86400], [v, 600]]) {
+            assert.deepEqual(Object.keys(h.actualizacion).sort(), ["hace_s", "resultado", "ultimo_exito"]);
+            assert.equal(h.actualizacion.ultimo_exito, AHORA - hace);
+            casi(h.actualizacion.hace_s, hace, "actualizacion.hace_s");
+        }
+        assert.deepEqual(validar(esquemaResumenV2(), r), [], "cumple el esquema v2");
+    }
+});
+
+test("resumen: los datos de un host no rellenan los que le faltan a otro (HIG-295)", async () => {
+    const deMidgard = TRES.filter((x) => !x.metric.host);
+    const soloUp = (h) => s("up", { job: "thor", host: h, instance: `${h}:9471` }, 1);
+    let r = await resumenDe([...deMidgard, soloUp("nidavellir")]);
+    assert.deepEqual([r.hosts[0].cpu_pct, r.hosts[0].memoria_pct, r.hosts[0].actualizacion], [null, null, SIN_ACTUALIZACION]);
+    assert.deepEqual(nuevosDe(r.host), [27.4, 37.5, 1]);
+    r = await resumenDe(TRES.filter((x) => x.metric.host));
+    assert.deepEqual([r.host.cpu_pct, r.host.memoria_pct, r.host.actualizacion], [null, null, SIN_ACTUALIZACION]);
+    assert.deepEqual(r.hosts.map(nuevosDe), [[12.4, 25, 0], [3, 66.6, 1]]);
+});
+
+test("resumen: los respaldos de cada host van en el suyo; los de midgard, solo en `host` (HIG-295)", async () => {
+    const r = await resumenDe([...SERIES, ...TRES,
+        s(RESPALDO, { job: "thor", host: "nidavellir", respaldo: "zeta" }, AHORA - 27 * 3600),
+        // Se llama como el de midgard y es más reciente: ni lo sustituye ni pasa delante por su nombre
+        s(RESPALDO, { job: "thor", host: "nidavellir", respaldo: "yggdrasil" }, AHORA - 3600),
+        s(RESPALDO, { job: "thor", host: "nidavellir", respaldo: "alfa" }, AHORA - 9 * 3600)]);
+    const lista = (x) => x.respaldos.map((y) => [y.nombre, y.hace_h]);
+    assert.deepEqual(lista(r.host), [["yggdrasil", 5], ["bifrost", 2]], "los de midgard, como antes");
+    assert.equal(r.host.respaldo.hace_h, 5);
+    const [n, v] = r.hosts;
+    assert.deepEqual(lista(n).sort(), [["alfa", 9], ["yggdrasil", 1], ["zeta", 27]]);
+    assert.equal(n.respaldos.find((x) => x.nombre === "zeta").ultimo_exito, AHORA - 27 * 3600);
+    assert.deepEqual(v.respaldos, [], "uno sin respaldos lleva la lista vacía");
+    assert.deepEqual(validar(esquemaResumenV2(), r), []);
+});
+
+test("resumen: sin total de memoria, con el total a 0 o sin la disponible, memoria_pct es null (HIG-295)", async () => {
+    const memoria = async (total, disponible) => {
+        const una = (nombre, v) => (v === undefined ? [] : [s(nombre, {}, v), s(nombre, { host: "nidavellir" }, v)]);
+        const r = await resumenDe([s("up", { job: "thor", host: "nidavellir" }, 1), ...una("yggdrasil_memoria_total_bytes", total),
+            ...una("yggdrasil_memoria_disponible_bytes", disponible)]);
+        assert.equal(r.host.memoria_pct, r.hosts[0].memoria_pct);
+        assert.deepEqual(validar(esquemaResumenV2(), r), []);
+        return r.host.memoria_pct;
+    };
+    for (const [total, disponible] of [[0, 0], [0, 5], [undefined, 5], [8e9, undefined], ["NaN", 5], [8e9, "NaN"]]) {
+        assert.equal(await memoria(total, disponible), null, `${total}, ${disponible}`);
+    }
+    assert.equal(await memoria(8e9, 0), 100, "sin nada disponible, el 100 %; no es un dato que falte");
+    assert.equal(await memoria(8e9, 8e9), 0);
+});
+
+test("resumen: el túnel PIA; lo que Thor no publica es null, y un 0 es un 0 (HIG-295)", async () => {
+    const pia = (tunel, desvio, equipos) => [["yggdrasil_pia_tunel_up", tunel], ["yggdrasil_pia_desvio_activo", desvio], ["yggdrasil_pia_equipos", equipos]]
+        .filter(([, v]) => v !== null).map(([n, v]) => s(n, { job: "thor" }, v));
+    for (const [tunel, desvio, equipos] of [[1, 1, 6], [0, 0, 6], [1, 0, 0], [null, null, null], [0, null, null], [null, 1, 2]]) {
+        const r = await resumenDe([...SERIES, ...pia(tunel, desvio, equipos)]);
+        assert.deepEqual(r.pia, { tunel_up: tunel, desvio_activo: desvio, equipos });
+        assert.deepEqual(validar(esquemaResumenV2(), r), []);
+    }
+});
+
+test("resumen: sin las series nuevas, o sin Mimir, los campos de Vör están y no inventan nada (HIG-295)", async () => {
+    for (const r of [await resumenDe(SERIES), await resumenDe([], { mimir: false })]) {
+        assert.deepEqual([r.host.cpu_pct, r.host.memoria_pct, r.host.actualizacion, r.pia], [null, null, SIN_ACTUALIZACION, SIN_PIA]);
+        assert.deepEqual(validar(esquemaResumenV2(), r), []);
+    }
+    // El resultado sin ningún éxito: la primera actualización falló
+    const r = await resumenDe([s("yggdrasil_actualizacion_resultado", { job: "thor" }, 0)]);
+    assert.deepEqual(r.host.actualizacion, { ultimo_exito: null, hace_s: null, resultado: 0 });
+});
+
+test("resumen: las series de Vör van en la misma consulta a Mimir (HIG-295)", async () => {
+    const f = fuentes();
+    await nodo("hlidskjalf-resumen.js", { globales: f }).ejecutar({});
+    const aMimir = f.urls.filter((u) => u.includes("mimir"));
+    assert.equal(aMimir.length, 1);
+    const nombres = /__name__=~"([^"]*)"/.exec(decodeURIComponent(aMimir[0]))[1];
+    for (const n of ["yggdrasil_pia_tunel_up", "yggdrasil_pia_desvio_activo", "yggdrasil_pia_equipos", "host:cpu_pct:5m", "yggdrasil_memoria_total_bytes",
+        "yggdrasil_memoria_disponible_bytes", "yggdrasil_actualizacion_ultimo_exito_timestamp_seconds", "yggdrasil_actualizacion_resultado", RESPALDO]) {
+        assert.match(n, new RegExp(`^(?:${nombres})$`), n);
+    }
 });
 
 test("resumen: si una fuente cae, su sección va vacía, fuentes lo dice y el aviso sale una vez", async () => {
@@ -1927,6 +2041,10 @@ test("contratos: el esquema rechaza lo que no admite (el validador no es de ador
     assert.ok(mal((r) => { r.incidentes[0].severidad = "info"; }).length, "un incidente nunca es info");
     assert.ok(mal((r) => { r.incidentes[0].alertas = []; }).length);
     assert.ok(mal((r) => { r.hallazgos[0].contador.atributos = { pendientes: 0 }; }).length, "un contador a cero no es hallazgo");
+    assert.ok(mal((r) => { delete r.pia; }).length);
+    assert.ok(mal((r) => { delete r.hosts[0].respaldos; }).length);
+    assert.ok(mal((r) => { r.host.actualizacion = null; }).length, "sin datos, sus tres campos van a null");
+    assert.ok(mal((r) => { r.host.cpu_pct = "27"; }).length);
     const s = fixture("resumen-v2-critica-silencio-aviso");
     s.avisos[0].motivo = "warning";
     assert.ok(validar(e, s).length, "el motivo de un aviso es info o recordatorio");
@@ -2107,6 +2225,22 @@ test("escenarios: los ocho del tablero completo cumplen los contratos y son lo q
     // 8. Respaldo fallido: el último intento de Yggdrasil, en rojo
     const f = e["proteccion-respaldo-fallido"];
     assert.equal(tablero.tiraRespaldo(f.h, "yggdrasil").at(-1), "critico");
+});
+
+test("tablero: los campos de Vör no cambian nada de lo que pinta la tablet (HIG-295)", () => {
+    for (const { nombre, r, h } of Object.values(TABLERO())) {
+        const sin = structuredClone(r), otro = structuredClone(r);
+        delete sin.pia;
+        otro.pia = { tunel_up: 0, desvio_activo: 0, equipos: 9 };
+        for (const x of [sin.host, ...sin.hosts]) for (const k of ["cpu_pct", "memoria_pct", "actualizacion"]) delete x[k];
+        for (const x of sin.hosts) delete x.respaldos;
+        for (const x of [otro.host, ...otro.hosts]) Object.assign(x, { cpu_pct: 100, memoria_pct: 100, actualizacion: { ultimo_exito: 1, hace_s: 9e8, resultado: 0 } });
+        for (const x of otro.hosts) x.respaldos = [{ nombre: "yggdrasil", ultimo_exito: 1, hace_h: 9999 }];
+        assert.notDeepEqual(sin, r, `${nombre}: el escenario lleva los campos nuevos`);
+        const vista = bloquesDe(tablero.vistaTodo(r, h));
+        assert.deepEqual(bloquesDe(tablero.vistaTodo(sin, h)), vista, `${nombre}: sin ellos`);
+        assert.deepEqual(bloquesDe(tablero.vistaTodo(otro, h)), vista, `${nombre}: con otros valores`);
+    }
 });
 
 test("tablero: cada bloque se pinta con los ocho escenarios, con su historia, sin ella y sin Mimir, y sus cajas no se mueven (HIG-244)", () => {

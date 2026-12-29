@@ -50,7 +50,14 @@
       "ultimo_exito": null,
       "hace_h": null
     },
-    "respaldos": []
+    "respaldos": [],
+    "cpu_pct": null,
+    "memoria_pct": null,
+    "actualizacion": {
+      "ultimo_exito": null,
+      "hace_s": null,
+      "resultado": null
+    }
   },
   "servicios": [],
   "hosts": [],
@@ -82,5 +89,10 @@
       "umbral_s": null
     }
   ],
+  "pia": {
+    "tunel_up": null,
+    "desvio_activo": null,
+    "equipos": null
+  },
   "_historia": null
 }
