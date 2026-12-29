@@ -325,6 +325,29 @@ test("resumen: los respaldos de cada host van en el suyo; los de midgard, solo e
     assert.deepEqual(validar(esquemaResumenV2(), r), []);
 });
 
+test("resumen: un respaldo que nunca salió bien está en su host con las fechas a null; los de midgard, como antes (HIG-295)", async () => {
+    const e = (host, respaldo) => ({ job: "thor", ...(host && { host }), respaldo });
+    const resultado = (host, respaldo, v) => s("yggdrasil_respaldo_resultado", e(host, respaldo), v);
+    const series = [...SERIES, ...TRES,
+        s(RESPALDO, e("nidavellir", "alfa"), AHORA - 9 * 3600), resultado("nidavellir", "alfa", 1),
+        // Falló el último intento, pero otro salió bien antes: solo una vez, y con su fecha
+        s(RESPALDO, e("nidavellir", "beta"), AHORA - 30 * 3600), resultado("nidavellir", "beta", 0),
+        resultado("nidavellir", "zeta", 0),
+        // En vanaheim nunca salió bien uno que se llama como el de midgard, y otro que se llama como uno de nidavellir
+        resultado("vanaheim", "yggdrasil", 0), resultado("vanaheim", "alfa", 0),
+        resultado("", "yggdrasil", 1), resultado("", "nuevo", 0)];
+    for (const orden of [series, [...series].reverse()]) {
+        const r = await resumenDe(orden);
+        const lista = (x) => x.respaldos.map((y) => [y.nombre, y.ultimo_exito, y.hace_h]).sort((a, b) => a[0].localeCompare(b[0]));
+        const [n, v] = r.hosts;
+        assert.deepEqual(lista(n), [["alfa", AHORA - 9 * 3600, 9], ["beta", AHORA - 30 * 3600, 30], ["zeta", null, null]]);
+        assert.deepEqual(lista(v), [["alfa", null, null], ["yggdrasil", null, null]]);
+        assert.deepEqual(lista(r.host).map(([x, , h]) => [x, h]), [["bifrost", 2], ["yggdrasil", 5]], "los de `host` los pinta la tablet");
+        assert.equal(r.host.respaldo.hace_h, 5);
+        assert.deepEqual(validar(esquemaResumenV2(), r), []);
+    }
+});
+
 test("resumen: sin total de memoria, con el total a 0 o sin la disponible, memoria_pct es null (HIG-295)", async () => {
     const memoria = async (total, disponible) => {
         const una = (nombre, v) => (v === undefined ? [] : [s(nombre, {}, v), s(nombre, { host: "nidavellir" }, v)]);
@@ -368,7 +391,7 @@ test("resumen: las series de Vör van en la misma consulta a Mimir (HIG-295)", a
     assert.equal(aMimir.length, 1);
     const nombres = /__name__=~"([^"]*)"/.exec(decodeURIComponent(aMimir[0]))[1];
     for (const n of ["yggdrasil_pia_tunel_up", "yggdrasil_pia_desvio_activo", "yggdrasil_pia_equipos", "host:cpu_pct:5m", "yggdrasil_memoria_total_bytes",
-        "yggdrasil_memoria_disponible_bytes", "yggdrasil_actualizacion_ultimo_exito_timestamp_seconds", "yggdrasil_actualizacion_resultado", RESPALDO]) {
+        "yggdrasil_memoria_disponible_bytes", "yggdrasil_actualizacion_ultimo_exito_timestamp_seconds", "yggdrasil_actualizacion_resultado", RESPALDO, "yggdrasil_respaldo_resultado"]) {
         assert.match(n, new RegExp(`^(?:${nombres})$`), n);
     }
 });
