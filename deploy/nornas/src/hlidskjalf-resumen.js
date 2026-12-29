@@ -30,6 +30,7 @@ const SERIES = [
     "yggdrasil_pia_tunel_up", "yggdrasil_pia_desvio_activo", "yggdrasil_pia_equipos",
     "host:cpu_pct:5m", "yggdrasil_memoria_total_bytes", "yggdrasil_memoria_disponible_bytes",
     "yggdrasil_actualizacion_ultimo_exito_timestamp_seconds", "yggdrasil_actualizacion_resultado",
+    "yggdrasil_respaldo_resultado",
 ];
 // Atributos SMART que enseña el tablero (los que publica Thor y vigila DiscoEmpeora, más contexto).
 const SMART = { 5: "reasignados", 187: "no_corregidos", 197: "pendientes", 198: "incorregibles", 199: "errores_cable", 194: "temperatura_c", 9: "horas" };
@@ -125,6 +126,10 @@ const respaldosDe = (host) => de("yggdrasil_respaldo_ultimo_exito_timestamp_seco
         return { nombre: s.metric.respaldo || "yggdrasil", ultimo_exito: ts, hace_h: ts === null ? null : Math.floor(hace(ts) / 3600) };
     })
     .sort((a, b) => (a.nombre === "yggdrasil" ? -1 : b.nombre === "yggdrasil" ? 1 : a.nombre.localeCompare(b.nombre)));
+// De uno que nunca salió bien solo hay su resultado. Los de midgard no lo llevan: la tablet los pinta y no cambia (HIG-295)
+const sinExito = (host) => de("yggdrasil_respaldo_resultado", { host })
+    .filter((s) => !de("yggdrasil_respaldo_ultimo_exito_timestamp_seconds", { host, respaldo: s.metric.respaldo }).length)
+    .map((s) => ({ nombre: s.metric.respaldo || "yggdrasil", ultimo_exito: null, hace_h: null }));
 const respaldos = respaldosDe("");
 const respaldo = respaldos.find((r) => r.nombre === "yggdrasil") || { ultimo_exito: null, hace_h: null };
 const servicios = serviciosDe("");
@@ -138,7 +143,7 @@ const hosts = [...new Set(series.filter((s) => s.metric.__name__ === "up" && s.m
     discos: discosDe(h),
     fs: fsDe(h),
     servicios: serviciosDe(h),
-    respaldos: respaldosDe(h),
+    respaldos: respaldosDe(h).concat(sinExito(h)),
     ...usoDe(h),
 }));
 const thorHaceS = hace(valor("yggdrasil_thor_timestamp_seconds"));

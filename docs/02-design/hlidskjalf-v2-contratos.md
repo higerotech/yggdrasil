@@ -41,7 +41,7 @@ Los fixtures son el contrato con datos: la implementación (hito 4) tiene que pr
   - `pia`: si el túnel responde, si el desvío está activo y cuántos equipos lleva.
   - `cpu_pct`, `memoria_pct` y `actualizacion`, en `host` y en cada `hosts`.
   - `respaldos` en cada `hosts`: los de ese host. Los de `host` siguen siendo solo los de midgard. Un host sin respaldos lleva la
-    lista vacía.
+    lista vacía, y uno que se intentó y nunca salió bien va con sus fechas a `null`.
   - Lo que Mimir no tiene va a `null`, como el resto.
 - **Los campos de la V1 salen en el resumen v3,** cuando la página V2 esté desplegada y la V1 retirada.
 - **Fechas.** Las marcas de Nornas son segundos desde 1970 (`generado`, `generado_en`, `inicio`). Las fechas que
