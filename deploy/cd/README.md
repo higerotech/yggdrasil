@@ -163,7 +163,7 @@ recientes. Cada uno ronda los 780 MB (2026-12-28).
 | `volumenes/<volumen>.tar` | los seis volúmenes `yggdrasil_*` |
 | `despliegue.tar` | `/srv/apps/yggdrasil/deploy`, **con `.env` y la configuración renderizada** |
 | `yggdrasil.json` | etiqueta desplegada según el receptor |
-| `host/host.tar` | nftables, sysctl, netplan, `apps.yml` y las unidades y scripts de WAN y Yggdrasil |
+| `host/host.tar` | nftables, sysctl, netplan, `/etc/dnsmasq.d` (con las reservas de IP), `apps.yml` y las unidades y scripts de WAN y Yggdrasil |
 
 Mimir y Odin se congelan con `docker pause` unos 5 s mientras se copian a disco local, para que la
 TSDB y la SQLite queden consistentes. Ratatosk y Nornas se copian en caliente: congelarlos marca su

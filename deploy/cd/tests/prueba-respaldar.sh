@@ -43,7 +43,8 @@ for v in $VOLUMENES; do
     mkdir -p "/var/lib/docker/volumes/yggdrasil_$v/_data"
     echo "$v" > "/var/lib/docker/volumes/yggdrasil_$v/_data/dato"
 done
-mkdir -p /srv/apps/yggdrasil/deploy /var/lib/cd-receiver
+mkdir -p /srv/apps/yggdrasil/deploy /var/lib/cd-receiver /etc/dnsmasq.d
+echo "dhcp-host=00:00:5E:00:53:01,prueba,192.0.2.23" > /etc/dnsmasq.d/reservas.conf
 echo "SECRETO=prueba" > /srv/apps/yggdrasil/deploy/.env
 echo '{"etiqueta":"v0.0.0"}' > /var/lib/cd-receiver/yggdrasil.json
 
@@ -75,6 +76,7 @@ nuevo=$(find "$T/nas/yggdrasil" -name 'yggdrasil-2*.tar.gz.age' -newer "$T/nas/y
 comprueba "correcto: el archivo está en el NAS" '[ -s "$nuevo" ]'
 comprueba "correcto: la suma del NAS cuadra" '( cd "$T/nas/yggdrasil" && sha256sum -c --quiet "$(basename "$nuevo").sha256" )'
 comprueba "correcto: el archivo lleva los volúmenes y el .env" 'age -d -i "$T/clave.key" "$nuevo" | tar -xzO r/despliegue.tar | tar -t | grep -q "deploy/.env"'
+comprueba "correcto: lleva las reservas de IP de dnsmasq" 'age -d -i "$T/clave.key" "$nuevo" | tar -xzO r/host/host.tar | tar -xO etc/dnsmasq.d/reservas.conf | grep -q "192.0.2.23"'
 comprueba "cifrado: sin la clave no se abre y no sube nada en claro" '! tar -tzf "$nuevo" >/dev/null 2>&1 && head -c 21 "$nuevo" | grep -q "^age-encryption.org/v1" && ! grep -rq "SECRETO" "$T/nas"'
 comprueba "cifrado: otra clave tampoco lo abre" 'age-keygen -o "$T/otra.key" 2>/dev/null; ! age -d -i "$T/otra.key" "$nuevo" >/dev/null 2>&1'
 comprueba "correcto: archivo y suma con modo 600" '[ "$(stat -c %a "$nuevo")" = 600 ] && [ "$(stat -c %a "$nuevo.sha256")" = 600 ]'

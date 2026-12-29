@@ -78,7 +78,7 @@ journey
 - **Acceso no autorizado al dashboard:** un dispositivo IoT comprometido en la LAN intenta leer métricas o la API de Prometheus → autenticación en Grafana y Prometheus no expuesto fuera de la red interna de Docker/localhost.
 - **Manipulación de métricas (tampering):** escritura directa a la TSDB para ocultar una caída → puertos de escritura no expuestos; contenedores sin privilegios innecesarios.
 - **Exfiltración de patrones de presencia:** métricas accesibles remotamente solo vía WireGuard.
-- **Falso positivo de throughput por techo de medición:** si la cadena USB 3.0 (VL805/UE300), la CPU del host o el servidor de prueba no alcanzan el umbral más alto (800 Mbps), la alerta de throughput dispararía siempre → calibrar el techo medible en Gate 3 antes de activar la alerta; si el techo queda por debajo del SLO, evaluar contra el techo calibrado y documentarlo como límite de medición, no del ISP.
+- **Falso positivo de throughput por techo de medición:** si la tarjeta de red, la CPU del host o el servidor de prueba no alcanzan el umbral más alto (800 Mbps), la alerta de throughput dispararía siempre → calibrar el techo medible en Gate 3 antes de activar la alerta; si el techo queda por debajo del SLO, evaluar contra el techo calibrado y documentarlo como límite de medición, no del ISP.
 
 ## Requisitos funcionales
 | ID | Requisito |
@@ -296,8 +296,8 @@ quadrantChart
 - Throughput por WAN **y dirección** evaluado contra su SLO (la garantía contratada con cada proveedor) en cada medición, con el techo de medición calibrado y documentado en el dashboard. El panel de Odín dibuja el SLO de cada WAN desde el 2026-10-30.
 
 ## Dependencias y riesgos
-- Depende de: WANs operativas sobre la tarjeta VL805 (verificación pendiente con `lsusb -t`) y de Ratatosk y Nornas, servicios de plataforma del propio Compose de Yggdrasil (ADR-0006).
-- Riesgo: el throughput medido queda acotado por la cadena USB 3.0/UE300 y por la CPU del i3-3240 al ejecutar la prueba; el SLO más alto (800 Mbps) está cerca de ese techo, así que hay que calibrarlo (Gate 3) y documentarlo como límite de medición, no del ISP. Preferir iperf3 contra un servidor cercano sobre speedtest-cli para reducir el sesgo de CPU.
+- Depende de: WANs operativas sobre la NIC PCIe Intel I340-T2 (desde el 2026-12-28; antes, adaptadores USB) y de Ratatosk y Nornas, servicios de plataforma del propio Compose de Yggdrasil (ADR-0006).
+- Riesgo: el throughput medido queda acotado por el puerto de 1 Gb/s y por la CPU del i3-3240 al ejecutar la prueba. Con la I340-T2 (2026-12-28) wan1 midió 938/941 Mbps con la CPU por debajo del 30 % de media, por encima del SLO más alto (900 Mbps). Preferir iperf3 contra un servidor cercano sobre speedtest-cli para reducir el sesgo de CPU.
 
 ## Revisiones
 

@@ -197,7 +197,7 @@ los fija la [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) en Gat
 |---|---|---|---|---|
 | KPI Internet | `hogar:disponibilidad:30d`, `hogar:up` | 30 d | 1 d | Reglas de Heimdall (15 s) |
 | KPI Conectividad, tarjetas WAN | `wan:up`, `wan:latencia_p95:5m`, `wan:perdida_pct:5m`, `yggdrasil_wan_en_ruta` | 60 min, 24 h, 30 d | 1 min, 15–30 min, 1 d | Heimdall (15 s), Thor |
-| Tarjetas WAN (throughput) | `wan_throughput_mbps`, `wan:slo_throughput_mbps` (wan1 900, wan2 306) | 24 h | por medición | Sleipnir |
+| Tarjetas WAN (throughput) | `wan_throughput_mbps`, `wan:slo_throughput_mbps` (wan1 900, wan2 360) | 24 h | por medición | Sleipnir |
 | KPI Protección, FAFNIR | `fafnir_coleccion_en_riesgo_bytes` y otras `fafnir_*` | 30 d | 1 d | FAFNIR |
 | Respaldos | `yggdrasil_respaldo_ultimo_exito_timestamp_seconds` | actual | — | Thor (60 s). **No hay historial de ejecuciones**: lo añade HIG-234 |
 | Tarjetas de host | `yggdrasil_cpu_temperatura_celsius`, `yggdrasil_smart_atributo` (28 series), `yggdrasil_fs_libre_bytes` (5) | 24 h | 15–30 min | Thor (60 s) |

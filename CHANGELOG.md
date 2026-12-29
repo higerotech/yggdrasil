@@ -9,6 +9,24 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.48] - 2026-12-29
+
+**El resumen de Hlidskjalf lleva los datos que enseñará Vör, y el SLO de NetUno vuelve a 360 Mbps.** No deja pasos a mano: el
+respaldo que guarda `/etc/dnsmasq.d` ya se instaló en midgard.
+
+### Añadido
+
+- **El resumen de Hlidskjalf lleva los datos que enseña Vör, la terminal de Vanaheim (HIG-295).** El túnel PIA y, por host, CPU,
+  RAM, última actualización y respaldos. Salen de Mimir en la misma consulta. La tablet no los usa y no cambia.
+
+### Cambiado
+
+- **El SLO de NetUno vuelve a 360/360 Mbps**, el 90 % de lo contratado. Estaba en 306/306 porque su adaptador iba en un USB
+  2.0 que no pasaba de 340. Desde el 2026-12-28 las dos WAN van en una NIC PCIe Intel I340-T2 (ADR-0012), y Sleipnir mide 421
+  de bajada y 897 de subida. `WanThroughputBajo` avisará por debajo de 360. No hay que instalar nada a mano.
+- **El respaldo nocturno guarda también `/etc/dnsmasq.d`** (HIG-341): el rango DHCP y las reservas de IP de la casa, que solo
+  estaban en el disco de midgard. **Hay que instalarlo a mano**: el `yggdrasil-respaldar.sh` nuevo.
+
 ## [0.5.47] - 2026-12-28
 
 **Mimir avisa si se para el servicio de Vanaheim en el Pi, y el respaldo nocturno sale cifrado de midgard.** No deja pasos a
@@ -1990,7 +2008,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.47...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.48...HEAD
+[0.5.48]: https://github.com/higerotech/yggdrasil/compare/v0.5.47...v0.5.48
 [0.5.47]: https://github.com/higerotech/yggdrasil/compare/v0.5.46...v0.5.47
 [0.5.46]: https://github.com/higerotech/yggdrasil/compare/v0.5.45...v0.5.46
 [0.5.45]: https://github.com/higerotech/yggdrasil/compare/v0.5.44...v0.5.45

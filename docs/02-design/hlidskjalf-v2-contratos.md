@@ -1,10 +1,10 @@
 # Hlidskjalf V2 — contratos JSON del resumen v2 y de la historia
 
 * **Estado:** approved
-* **Fecha:** 2026-12-07
+* **Fecha:** 2026-12-28
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.6.2
+* **Versión:** 0.7.0
 * **Linear:** HIG-228 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF02, RF03, RF04, RF05, RF06, RF07, RF08, RNF04, RNF06, RS01 y RS02 del [PRD F-002](../01-requirements/hlidskjalf-v2.md);
   [ADR-0015](../00-project/adr/ADR-0015-historia-hlidskjalf.md) (historia)
@@ -37,6 +37,12 @@ Los fixtures son el contrato con datos: la implementación (hito 4) tiene que pr
 - **Qué sube la versión.** Quitar o renombrar un campo, o cambiar su tipo o su significado. Añadir un campo no la
   sube, pero hay que declararlo en el esquema: los dos tienen `additionalProperties: false`, así que la prueba falla
   si la implementación manda algo que el contrato no dice.
+- **Lo que añade Vör** (HIG-295, 2026-12-28), sin subir la versión y sin cambiar la tablet:
+  - `pia`: si el túnel responde, si el desvío está activo y cuántos equipos lleva.
+  - `cpu_pct`, `memoria_pct` y `actualizacion`, en `host` y en cada `hosts`.
+  - `respaldos` en cada `hosts`: los de ese host. Los de `host` siguen siendo solo los de midgard. Un host sin respaldos lleva la
+    lista vacía, y uno que se intentó y nunca salió bien va con sus fechas a `null`.
+  - Lo que Mimir no tiene va a `null`, como el resto.
 - **Los campos de la V1 salen en el resumen v3,** cuando la página V2 esté desplegada y la V1 retirada.
 - **Fechas.** Las marcas de Nornas son segundos desde 1970 (`generado`, `generado_en`, `inicio`). Las fechas que
   vienen de Gjallarhorn (`desde`, `hasta`) siguen en ISO 8601, como en la V1.
@@ -320,3 +326,6 @@ classDiagram
 > - **Forma:** unos 40 caracteres. Las WAN como en la maqueta («WAN 02 degradada»), los contenedores sin el prefijo
 >   `yggdrasil-` y la alerta info `WanNoAptaLlamadas` sin la WAN, porque sale como impacto de su incidente.
 > - **Pruebas:** las `exp_annotations` de promtool comparan el título renderizado.
+
+> **2026-12-28 (0.7.0).** Campos para Vör, la terminal de Vanaheim (HIG-295): `pia`, `cpu_pct`, `memoria_pct`, `actualizacion` y los
+> respaldos de cada host. La tablet no los usa. El resumen sigue en la versión 2.

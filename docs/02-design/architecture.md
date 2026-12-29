@@ -244,7 +244,7 @@ Métricas (contrato Prometheus):
 | `hogar:disponibilidad:30d` (recording) | — | Disponibilidad mensual de internet del hogar |
 | `hogar:ruta_up` (recording) | — | Quórum (2 de 3) de las sondas **sin IP de origen** (2 ICMP + 1 TLS): mide la tabla `main`, la ruta que usa la casa. Complementa a `hogar:up`, que por definición de RF08 mide "al menos una WAN operativa" |
 | `hogar:ruta_disponibilidad:30d` (recording) | — | `avg_over_time` de `hogar:ruta_up` en 30 días |
-| `wan:slo_throughput_mbps` (recording) | `wan`, `direccion` | Umbral de RF09, garantía contratada con cada proveedor: Servitel (wan1) 900/900; NetUno (wan2) 306/306, el 90 % del tope de 340 del USB 2.0 (sin él, 360/360) |
+| `wan:slo_throughput_mbps` (recording) | `wan`, `direccion` | Umbral de RF09, garantía contratada con cada proveedor: Servitel (wan1) 900/900; NetUno (wan2) 360/360 |
 | `wan_throughput_mbps` | `wan`, `direccion` | Resultado periódico de throughput; SLO = `wan:slo_throughput_mbps` (RF09) |
 | `wan_throughput_medicion_ok` | `wan` | 1 si la última medición de Sleipnir fue válida; condiciona `WanThroughputBajo` |
 | `wan_throughput_ultima_medicion_timestamp_seconds` | `wan` | Epoch de la última medición; base de `SleipnirSinMedicion` |

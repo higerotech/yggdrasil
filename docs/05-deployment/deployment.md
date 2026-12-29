@@ -4,7 +4,7 @@
 * **Fecha:** 2026-10-19 (revisado el 2026-11-03: midgard despliega con el reconciliador, el túnel pasa a nidavellir; el 2026-12-06: tablet T11620-6; el 2026-12-27: cambios del Compose)
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 05-deployment
-* **Versión:** 0.2.2
+* **Versión:** 0.2.3
 * **Gate:** 4
 * **Entorno objetivo:** midgard (Ubuntu Server 24.04, i3-3240, 8 GB; router dual-WAN de la casa), un único entorno: no hay staging
 * **Estrategia de release:** GitFlow; cada merge en `main` lleva tag `vX.Y.Z` y despliega solo, por SHA, con healthcheck y rollback (ADR-0005). Releases pequeñas y frecuentes (27 tags entre el 2026-09-05 y el 2026-10-19)
@@ -220,8 +220,8 @@ El respaldo nocturno (`deploy/cd/yggdrasil-respaldar.sh`, 22:30 hora de Caracas,
 deja en `/mnt/nas/respaldos/yggdrasil/yggdrasil-<UTC>.tar.gz.age`, cifrado, y su `.sha256` los seis volúmenes
 (`mimir-datos`, `odin-datos`, `gjallarhorn-datos`, `nornas-datos`, `ratatosk-datos`,
 `sleipnir-datos`), `despliegue.tar` (`/srv/apps/yggdrasil/deploy` **con `.env`** y los renderizados),
-`yggdrasil.json` (la etiqueta del receptor) y `host/host.tar` (nftables, sysctl, netplan, `apps.yml`
-y las unidades y scripts de WAN y Yggdrasil). Conserva los 14 más recientes y no borra nada si la
+`yggdrasil.json` (la etiqueta del receptor) y `host/host.tar` (nftables, sysctl, netplan,
+`/etc/dnsmasq.d`, `apps.yml` y las unidades y scripts de WAN y Yggdrasil). Conserva los 14 más recientes y no borra nada si la
 subida del día no verificó su suma.
 
 Restauración (`deploy/cd/README.md:163-169`), con el stack parado:
@@ -367,7 +367,6 @@ para cerrar Gate 4 es de Jeremi y queda en la checklist.
   receptor no tiene entrada para encolar un SHA a mano (`/status` y `/reload` no despliegan). Queda
   `deploy.sh` (§3.2). Deuda de `despliegue-continuo`: un endpoint local y autenticado para encolar.
 - **Hardware**: HDD con sectores pendientes al alza, SSD de datos que se cayó del bus el 2026-10-19,
-  adaptador USB de `wan2` que puede colgarse al arrancar, sin UPS. Thor y sus alertas los vigilan;
-  no los arreglan. Desde el 2026-10-30 fallan **los dos** adaptadores de las WAN, en tres puertos de la
-  tarjeta USB 3.0 VIA VL805 (`-71`, `Tx timeout`). ADR-0012 propone sustituirla por una NIC PCIe de dos
-  puertos y mover aplicaciones a nidavellir tras un [piloto de una semana](piloto-nidavellir.md).
+  UPS sin puerto de datos (ADR-0014). Thor y sus alertas los vigilan; no los arreglan. Las WAN dejaron el USB el 2026-12-28: la
+  tarjeta USB 3.0 VIA VL805, que colgaba los adaptadores (`-71`, `Tx timeout`), se cambió por una NIC PCIe
+  Intel de dos puertos ([ADR-0012](../00-project/adr/ADR-0012-ubicacion-servicios-midgard-nidavellir.md)).
