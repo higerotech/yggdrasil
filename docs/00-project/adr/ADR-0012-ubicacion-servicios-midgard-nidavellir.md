@@ -1,10 +1,10 @@
 # ADR-0012: Ubicación de los servicios entre midgard y nidavellir
 
 * **Estado:** proposed
-* **Fecha:** 2026-10-31 (revisado el 2026-11-02: la fase 2 se adelanta, ver [Revisión](#revisión-del-2026-11-02-la-fase-2-se-adelanta-por-la-caída-del-ssd); y el 2026-11-03: el túnel de despliegue pasa a nidavellir, ver [Revisión](#revisión-del-2026-11-03-el-túnel-de-despliegue-pasa-a-nidavellir))
+* **Fecha:** 2026-10-31 (revisado el 2026-11-02: la fase 2 se adelanta, ver [Revisión](#revisión-del-2026-11-02-la-fase-2-se-adelanta-por-la-caída-del-ssd); y el 2026-11-03: el túnel de despliegue pasa a nidavellir, ver [Revisión](#revisión-del-2026-11-03-el-túnel-de-despliegue-pasa-a-nidavellir); y el 2026-12-28: las WAN dejan el USB, ver [Revisión](#revisión-del-2026-12-28-las-wan-de-midgard-dejan-el-usb))
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.3.0
+* **Versión:** 0.4.0
 * **ID:** ADR-0012
 * **Supersede / Superseded-by:** — (complementa ADR-0002: el placement sigue siendo local; este ADR reparte entre los dos hosts)
 * **Controles OWASP afectados:** A04 (no concentrar en un solo host el router y las aplicaciones mientras no esté probado), A05 (el piloto no abre puertos nuevos en la LAN; la infraestructura compartida —NATS, RabbitMQ, OpenBao— no se expone fuera de midgard), A09 (el piloto se decide con métricas, no a ojo)
@@ -123,6 +123,8 @@ Mide si nidavellir aguanta carga real sin cuelgues ni degradación. Tiene dos ol
 vuelta atrás: [piloto de nidavellir](../../05-deployment/piloto-nidavellir.md).
 
 ### 4. Requisito aparte: las WAN de midgard sin USB
+
+> Cumplido el 2026-12-28 con una Intel I340-T2: ver la [revisión](#revisión-del-2026-12-28-las-wan-de-midgard-dejan-el-usb).
 
 Mientras las WAN dependan de la tarjeta VL805, midgard no es un router fiable, esté donde esté el resto.
 Hay dos acciones, por orden:
@@ -256,3 +258,32 @@ reconciliador, en lugar de abrir su receptor a la LAN con un segundo hostname.
 - El contenedor parado en midgard es la vuelta atrás: `docker update --restart=unless-stopped
   deploy-service-tunnel && docker start deploy-service-tunnel`, después de parar el de nidavellir.
   Retirarlo cuando lleve unos días estable.
+
+## Revisión del 2026-12-28: las WAN de midgard dejan el USB
+
+**Qué se hizo.** Una **Intel I340-T2** (chip 82580, driver `igb`, dos puertos de 1 Gb/s) ocupa el slot PCIe de la
+tarjeta VIA VL805. wan1 pasó primero a un puerto y wan2 al otro, y los adaptadores USB quedaron sin uso. En netplan
+solo cambió la MAC de cada WAN: nombres, tablas, reglas y pesos del balanceador siguen igual. Es un modelo distinto de los
+propuestos (i226 o i350), pero cumple lo pedido: NIC PCIe Intel de dos puertos.
+
+**Por qué ahora.** La VL805 siguió dando `Tx timeout` después de cambiar la fuente de midgard, en tres puertos y
+con adaptadores distintos. El adaptador de wan1 dejó de responder en ella el 2026-12-27. Ese mismo adaptador pasó después 25
+minutos de carga a 947 Mbps en otro equipo sin un solo corte, lo que señala a la tarjeta y no al adaptador.
+
+**Verificación.** Ookla contra los servidores de Sleipnir, en Mbps:
+
+| WAN | Antes, por USB (bajada / subida) | I340-T2 (bajada / subida) | SLO |
+|---|---|---|---|
+| wan1, Servitel | 305 / 285 | 938 / 941 | 900 / 900 |
+| wan2, NetUno | 344 / 338 | 421 / 897 | 360 / 360 (era 306 / 306) |
+
+- 0 % de pérdida en 300 ping por WAN y 0 errores en la tarjeta.
+- Tras un reinicio de midgard, las dos WAN volvieron solas.
+- Falló una de las tres pruebas de Ookla de cada WAN, con un servidor distinto en cada una. Sin investigar; los
+  valores salen de las otras dos.
+
+**Consecuencias.**
+- El SLO de wan2 vuelve a la garantía contratada.
+- El rescate USB de `wan-watchdog` queda sin uso: se salta las interfaces que no son USB.
+- Las dos WAN comparten ahora una tarjeta. Si falla, caen juntas.
+- La vuelta atrás es reponer la VL805 con sus adaptadores y las MAC anteriores en netplan.

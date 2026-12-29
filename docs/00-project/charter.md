@@ -51,7 +51,7 @@ mindmap
 
 ## Restricciones y supuestos
 - Hardware fijo: i3-3240, 8 GB DDR3, disco 456 GB; presupuesto de RAM para monitoreo ≤ 1.5 GB; Frigate se despliega y presupuesta desde el proyecto `nvr-frigate` (ADR-0004).
-- WANs vía adaptadores UE300 sobre tarjeta PCIe VL805 (USB 3.0); el throughput medible está acotado por esa cadena.
+- WANs en una NIC PCIe Intel I340-T2 de dos puertos desde el 2026-12-28 (antes, adaptadores UE300 por USB); el throughput medible está acotado por el puerto de 1 Gb/s.
 - Todo corre en Docker Compose sobre el appliance; sin dependencia de nube.
 
 ## Métricas de éxito del proyecto

@@ -367,7 +367,6 @@ para cerrar Gate 4 es de Jeremi y queda en la checklist.
   receptor no tiene entrada para encolar un SHA a mano (`/status` y `/reload` no despliegan). Queda
   `deploy.sh` (§3.2). Deuda de `despliegue-continuo`: un endpoint local y autenticado para encolar.
 - **Hardware**: HDD con sectores pendientes al alza, SSD de datos que se cayó del bus el 2026-10-19,
-  adaptador USB de `wan2` que puede colgarse al arrancar, sin UPS. Thor y sus alertas los vigilan;
-  no los arreglan. Desde el 2026-10-30 fallan **los dos** adaptadores de las WAN, en tres puertos de la
-  tarjeta USB 3.0 VIA VL805 (`-71`, `Tx timeout`). ADR-0012 propone sustituirla por una NIC PCIe de dos
-  puertos y mover aplicaciones a nidavellir tras un [piloto de una semana](piloto-nidavellir.md).
+  UPS sin puerto de datos (ADR-0014). Thor y sus alertas los vigilan; no los arreglan. Las WAN dejaron el USB el 2026-12-28: la
+  tarjeta USB 3.0 VIA VL805, que colgaba los adaptadores (`-71`, `Tx timeout`), se cambió por una NIC PCIe
+  Intel de dos puertos ([ADR-0012](../00-project/adr/ADR-0012-ubicacion-servicios-midgard-nidavellir.md)).

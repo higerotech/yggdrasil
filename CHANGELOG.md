@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Cambiado
+
+- **El SLO de NetUno vuelve a 360/360 Mbps**, el 90 % de lo contratado. Estaba en 306/306 porque su adaptador iba en un USB
+  2.0 que no pasaba de 340. Desde el 2026-12-28 las dos WAN van en una NIC PCIe Intel I340-T2 (ADR-0012), y Sleipnir mide 421
+  de bajada y 897 de subida. `WanThroughputBajo` avisará por debajo de 360. No hay que instalar nada a mano.
+
 ## [0.5.47] - 2026-12-28
 
 **Mimir avisa si se para el servicio de Vanaheim en el Pi, y el respaldo nocturno sale cifrado de midgard.** No deja pasos a

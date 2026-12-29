@@ -9,7 +9,7 @@
 
 | Término | Definición | Contexto acotado (Bounded Context) |
 |---|---|---|
-| Enlace WAN | Conexión física/lógica a un ISP (`wan1` = Servitel, `wan2` = NetUno, cada una un UE300) | Observabilidad SLA |
+| Enlace WAN | Conexión física/lógica a un ISP (`wan1` = Servitel, `wan2` = NetUno, cada una un puerto de la NIC PCIe Intel I340-T2) | Observabilidad SLA |
 | Proveedor (ISP) | Empresa que da el servicio de una WAN; su contrato fija el SLO de throughput. **Servitel** en `wan1` (1000/1000 Mbps, 90 % garantizado) y **NetUno** en `wan2` (400/400 Mbps, 90 % garantizado; sustituyó a Silverdata hacia el 2026-10-19). Los documentos anteriores al 2026-10-30 los llaman ISP1 e ISP2 | Observabilidad SLA |
 | Sonda (probe) | Medición activa (ICMP, TCP+TLS o prueba de velocidad de Ookla) forzada a salir por una WAN concreta vía source IP | Observabilidad SLA |
 | SLI | Indicador medido: latencia (percentiles p90, p95 y p99), pérdida %, jitter (pendiente de implementar), Mbps, disponibilidad | Observabilidad SLA |
@@ -17,7 +17,7 @@
 | Estado del enlace | Saludable / Degradado / Caído / Recuperando, derivado de los SLO | Observabilidad SLA |
 | Apto para llamadas | Indicador por WAN: `si` cuando p95 < 200 ms y pérdida < 1 % en 5 min; no altera el estado del enlace | Observabilidad SLA |
 | Disponibilidad mensual | Fracción del tiempo, en ventana de 30 días, en que una WAN no estuvo Caída; la del hogar cuenta el tiempo con al menos una WAN operativa | Observabilidad SLA |
-| Techo de medición | Throughput máximo que la cadena USB 3.0 (VL805/UE300) y el host pueden medir; límite del instrumento, no del ISP | Observabilidad SLA |
+| Techo de medición | Throughput máximo que la tarjeta de red (1 Gb/s por puerto) y el host pueden medir; límite del instrumento, no del ISP | Observabilidad SLA |
 | Objetivo de sondeo | Host externo estable contra el que se mide: 1.1.1.1, 8.8.8.8 y 208.67.222.222 por ICMP (pérdida y latencia); `www.gstatic.com:443`, `1.1.1.1:443` y `8.8.8.8:443` por TCP+TLS (quórum de caída, 2 de 3). Confirmados en Gate 0, ampliados el 2026-10-06 y el 2026-10-17 | Observabilidad SLA |
 | Alerta | Evento generado al violar un SLO, ruteado a notificación y publicado en `midgard/wan/<id>/alerta` | Observabilidad SLA |
 | Tópico de estado | Tópicos MQTT retained `midgard/wan/<id>/estado`, `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado` que reflejan el estado de cada enlace y del hogar | Domótica/Eventos |

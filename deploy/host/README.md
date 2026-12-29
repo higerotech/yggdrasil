@@ -68,8 +68,9 @@ El acoplamiento con Yggdrasil es deliberadamente flojo: las rutas salen por vari
 salta en silencio. Un appliance sin Yggdrasil sigue teniendo un guardián de router perfectamente
 funcional.
 
-**4. Rescate de adaptadores USB colgados (HIG-262).** Las dos WAN llegan a midgard por adaptadores
-USB-Ethernet (r8152). El **2026-12-14**, el de wan2, que estaba en la tarjeta VL805, encadenó `Tx timeout`
+**4. Rescate de adaptadores USB colgados (HIG-262).** Sin uso en midgard desde el 2026-12-28: las dos WAN van
+en una NIC PCIe, y este paso se salta las interfaces que no son USB. Se conserva por si una vuelve a un
+adaptador. Hasta entonces llegaban por adaptadores USB-Ethernet (r8152). El **2026-12-14**, el de wan2, que estaba en la tarjeta VL805, encadenó `Tx timeout`
 y 51 resets USB, y a las 16:42 UTC se quedó **sordo**: enlace a 1 Gb/s, cero paquetes recibidos y el módem
 sin contestar al ARP. `wan-balancer` la sacó bien, pero nadie la recuperó. Estuvo **47 min fuera** hasta
 que se reautorizó el puerto USB a mano.
@@ -106,7 +107,7 @@ comprueba. `tests/prueba-rescate-usb.sh` prueba las cuatro condiciones, la marca
 compartido, el aviso (sin que el tema de ntfy salga en el journal) y el dry-run.
 
 Es un parche, no el arreglo. En la VL805 el adaptador volvió a dar `Tx timeout` minutos después de
-reconectarlo. El arreglo de fondo es sacar las WAN del USB con la NIC PCIe (ADR-0012).
+reconectarlo. El arreglo de fondo fue sacar las WAN del USB con la NIC PCIe (ADR-0012).
 
 ## Salud de cada WAN: mayoría de destinos TCP
 
