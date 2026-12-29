@@ -26,6 +26,11 @@ const SERIES = [
     "yggdrasil_disco_rotacional", "yggdrasil_disco_errores_kernel_15m",
     "yggdrasil_servicio_ok", "yggdrasil_respaldo_ultimo_exito_timestamp_seconds",
     "yggdrasil_arranque_timestamp_seconds", "yggdrasil_cpu_temperatura_celsius",
+    // Lo que enseña Vör y la tablet no (HIG-295)
+    "yggdrasil_pia_tunel_up", "yggdrasil_pia_desvio_activo", "yggdrasil_pia_equipos",
+    "host:cpu_pct:5m", "yggdrasil_memoria_total_bytes", "yggdrasil_memoria_disponible_bytes",
+    "yggdrasil_actualizacion_ultimo_exito_timestamp_seconds", "yggdrasil_actualizacion_resultado",
+    "yggdrasil_respaldo_resultado",
 ];
 // Atributos SMART que enseña el tablero (los que publica Thor y vigila DiscoEmpeora, más contexto).
 const SMART = { 5: "reasignados", 187: "no_corregidos", 197: "pendientes", 198: "incorregibles", 199: "errores_cable", 194: "temperatura_c", 9: "horas" };
@@ -99,16 +104,33 @@ const serviciosDe = (host) => de("yggdrasil_servicio_ok", { host })
     .map((s) => ({ tipo: s.metric.tipo, nombre: s.metric.nombre, ok: num(s.value[1]) }))
     .sort((a, b) => (a.tipo === b.tipo ? a.nombre.localeCompare(b.nombre) : a.tipo === "contenedor" ? -1 : 1));
 const temperatura = (host) => { const t = valor("yggdrasil_cpu_temperatura_celsius", { host }); return t === null ? null : Math.round(t); };
+// Para Vör (HIG-295): en %, con un decimal
+const decima = (v) => (v === null ? null : Math.round(v * 10) / 10);
+const usoDe = (host) => {
+    const total = valor("yggdrasil_memoria_total_bytes", { host });
+    const disponible = valor("yggdrasil_memoria_disponible_bytes", { host });
+    const exito = valor("yggdrasil_actualizacion_ultimo_exito_timestamp_seconds", { host });
+    return {
+        cpu_pct: decima(valor("host:cpu_pct:5m", { host })),
+        memoria_pct: total > 0 && disponible !== null ? decima(100 * (1 - disponible / total)) : null,
+        actualizacion: { ultimo_exito: exito, hace_s: hace(exito), resultado: valor("yggdrasil_actualizacion_resultado", { host }) },
+    };
+};
 const discos = discosDe("");
 const fs = fsDe("");
 // Un respaldo por etiqueta `respaldo` (Yggdrasil, Bifrost...). Sin etiqueta es el de Yggdrasil:
 // así lo publicaba Thor antes de admitir varios.
-const respaldos = de("yggdrasil_respaldo_ultimo_exito_timestamp_seconds")
+const respaldosDe = (host) => de("yggdrasil_respaldo_ultimo_exito_timestamp_seconds", { host })
     .map((s) => {
         const ts = num(s.value[1]);
         return { nombre: s.metric.respaldo || "yggdrasil", ultimo_exito: ts, hace_h: ts === null ? null : Math.floor(hace(ts) / 3600) };
     })
     .sort((a, b) => (a.nombre === "yggdrasil" ? -1 : b.nombre === "yggdrasil" ? 1 : a.nombre.localeCompare(b.nombre)));
+// De uno que nunca salió bien solo hay su resultado. Los de midgard no lo llevan: la tablet los pinta y no cambia (HIG-295)
+const sinExito = (host) => de("yggdrasil_respaldo_resultado", { host })
+    .filter((s) => !de("yggdrasil_respaldo_ultimo_exito_timestamp_seconds", { host, respaldo: s.metric.respaldo }).length)
+    .map((s) => ({ nombre: s.metric.respaldo || "yggdrasil", ultimo_exito: null, hace_h: null }));
+const respaldos = respaldosDe("");
 const respaldo = respaldos.find((r) => r.nombre === "yggdrasil") || { ultimo_exito: null, hace_h: null };
 const servicios = serviciosDe("");
 // Los otros hosts, por su `up` de Thor: sigue ahí (a 0) aunque el host esté colgado.
@@ -121,6 +143,8 @@ const hosts = [...new Set(series.filter((s) => s.metric.__name__ === "up" && s.m
     discos: discosDe(h),
     fs: fsDe(h),
     servicios: serviciosDe(h),
+    respaldos: respaldosDe(h).concat(sinExito(h)),
+    ...usoDe(h),
 }));
 const thorHaceS = hace(valor("yggdrasil_thor_timestamp_seconds"));
 
@@ -258,9 +282,15 @@ msg.payload = {
         // `respaldo` (solo el de Yggdrasil) queda para la tablet que aún tenga cargado el tablero viejo
         respaldo: { ultimo_exito: respaldo.ultimo_exito, hace_h: respaldo.hace_h },
         respaldos,
+        ...usoDe(""),
     },
     servicios,
     hosts,
+    pia: {
+        tunel_up: valor("yggdrasil_pia_tunel_up"),
+        desvio_activo: valor("yggdrasil_pia_desvio_activo"),
+        equipos: valor("yggdrasil_pia_equipos"),
+    },
     estado_global: estadoGlobal,
     contadores: { incidentes: incidentes.length, avisos: avisos.length, hallazgos: hallazgos.length },
     incidentes,
