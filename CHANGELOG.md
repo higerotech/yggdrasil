@@ -9,6 +9,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.48] - 2026-12-29
+
+**El resumen de Hlidskjalf lleva los datos que enseñará Vör, y el SLO de NetUno vuelve a 360 Mbps.** No deja pasos a mano: el
+respaldo que guarda `/etc/dnsmasq.d` ya se instaló en midgard.
+
 ### Añadido
 
 - **El resumen de Hlidskjalf lleva los datos que enseña Vör, la terminal de Vanaheim (HIG-295).** El túnel PIA y, por host, CPU,
@@ -2003,7 +2008,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.47...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.48...HEAD
+[0.5.48]: https://github.com/higerotech/yggdrasil/compare/v0.5.47...v0.5.48
 [0.5.47]: https://github.com/higerotech/yggdrasil/compare/v0.5.46...v0.5.47
 [0.5.46]: https://github.com/higerotech/yggdrasil/compare/v0.5.45...v0.5.46
 [0.5.45]: https://github.com/higerotech/yggdrasil/compare/v0.5.44...v0.5.45
