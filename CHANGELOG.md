@@ -14,6 +14,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - **El SLO de NetUno vuelve a 360/360 Mbps**, el 90 % de lo contratado. Estaba en 306/306 porque su adaptador iba en un USB
   2.0 que no pasaba de 340. Desde el 2026-12-28 las dos WAN van en una NIC PCIe Intel I340-T2 (ADR-0012), y Sleipnir mide 421
   de bajada y 897 de subida. `WanThroughputBajo` avisará por debajo de 360. No hay que instalar nada a mano.
+- **El respaldo nocturno guarda también `/etc/dnsmasq.d`** (HIG-341): el rango DHCP y las reservas de IP de la casa, que solo
+  estaban en el disco de midgard. **Hay que instalarlo a mano**: el `yggdrasil-respaldar.sh` nuevo.
 
 ## [0.5.47] - 2026-12-28
 
