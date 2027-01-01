@@ -5,7 +5,9 @@ La tablet llega al PC por `adb reverse` (lo monta vista-previa.sh). El servidor 
 igual que deploy/nornas/generar-flujo.py, con CSS y JS en línea y la CSP por hash, a partir de
 deploy/nornas/hlidskjalf/ tal como está en disco, y le añade un medidor. A los 4 s de pintar, el
 medidor compara cada bloque con la retícula de la V2 y dice qué queda recortado, solapado o fuera, y
-qué texto no llega al contraste WCAG AA (HIG-246; el esqueleto atenuado es una excepción decidida).
+qué texto no llega al contraste WCAG AA (HIG-246; el esqueleto atenuado es una excepción decidida). En las
+cuatro tarjetas de 03 (HIG-288) mide además cada texto y cada gráfico: el informe falla si uno se corta, se pisa
+con otro o baja de 12 px, y si una tarjeta no está en su sitio.
 
     GET  /hlidskjalf/          la página, con el medidor
     GET  /hlidskjalf/resumen   el escenario elegido (hlidskjalf/escenarios/*.json, o un JSON propio)
@@ -67,9 +69,12 @@ MEDIDOR = """
     "#kpi-internet": [24, 108, 450, 132], "#kpi-conectividad": [498, 108, 450, 132],
     "#kpi-proteccion": [972, 108, 450, 132], "#kpi-servicios": [1446, 108, 450, 132],
     "#wan-1": [24, 296, 1086, 188], "#wan-2": [24, 500, 1086, 188], ".incidentes": [1134, 296, 762, 392],
-    "#host-1": [24, 744, 608, 250], "#host-2": [656, 744, 608, 250], "#proteccion": [1288, 744, 608, 250],
+    "#host-1": [24, 744, 450, 250], "#host-2": [498, 744, 450, 250], "#host-3": [972, 744, 450, 250], "#proteccion": [1446, 744, 450, 250],
     "#servicios": [24, 1014, 1872, 162]
   };
+  // Las cuatro tarjetas de 03, en su orden (HIG-288)
+  var TARJETAS = { "#host-1": "MIDGARD", "#host-2": "NIDAVELLIR", "#host-3": "VANAHEIM", "#proteccion": "PROTECCIÓN DE DATOS" };
+  var LETRA_MIN = 12;   // la más pequeña del sistema visual
   function texto(e) { return e.textContent.replace(/\\s+/g, " ").trim().slice(0, 60); }
   function medir() {
     var z = innerWidth / 1920;
@@ -79,9 +84,11 @@ MEDIDOR = """
     };
     var visible = function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && getComputedStyle(e).visibility !== "hidden"; };
     var out = { vw: innerWidth, vh: innerHeight, zoom: z, tablero: caja(document.getElementById("tablero")),
-      bloques: [], recortes: [], anchos: [], solapes: [], fuera: [], pies: [] };
+      bloques: [], recortes: [], anchos: [], solapes: [], fuera: [], pies: [], tarjetas: [] };
     Object.keys(RETICULA).forEach(function (sel) {
-      var b = document.querySelector(sel), c = caja(b), e = RETICULA[sel];
+      var b = document.querySelector(sel), e = RETICULA[sel], c;
+      if (!b) { out.bloques.push({ bloque: sel, esperado: e, medido: null }); return; }
+      c = caja(b);
       out.bloques.push({ bloque: sel, esperado: e, medido: [c.x, c.y, c.w, c.h] });
       Array.prototype.forEach.call(b.querySelectorAll(".incidente, .mas, .servicio, .col, .caida, .pie, .chips, .eventos, .valor, .sub, .vol, .pie-discos, .cpu-24h, .fafnir, .respaldo, .otros-respaldos"), function (f) {
         if (!visible(f)) return;
@@ -101,6 +108,50 @@ MEDIDOR = """
         var a = hijos[i].getBoundingClientRect(), b = hijos[j].getBoundingClientRect();
         if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
           out.solapes.push({ en: p.id || p.className, a: texto(hijos[i]), b: texto(hijos[j]) });
+      }
+    });
+    // Las tarjetas de 03 (HIG-288): cada texto y cada gráfico, entero y sin pisar a otro. Se mide el texto de verdad (Range),
+    // no su caja: así se ve lo que tapan los puntos suspensivos o un overflow, se llame como se llame su clase. En vertical
+    // se admiten 3 px de recorte y 4 de solape: la caja de la letra mide más que su interlineado, y la línea de la CPU entra
+    // 2 px en su eje.
+    Object.keys(TARJETAS).forEach(function (sel) {
+      var t = document.querySelector(sel), titulo = t && t.querySelector("h3"), cuerpo = t && t.querySelector(".cuerpo"), pie = t && t.querySelector(".ocultas");
+      var falla = function (que, x) { out.tarjetas.push({ bloque: sel, que: que, elemento: x }); };
+      if (!t) { falla("no está en la página", TARJETAS[sel]); return; }
+      if (!titulo || texto(titulo) !== TARJETAS[sel]) falla("otro título en su sitio, se esperaba " + TARJETAS[sel], titulo ? texto(titulo) : "");
+      if (!cuerpo || !cuerpo.textContent.trim()) falla("sin cuerpo", "");
+      if (pie && !pie.hidden) falla("no cabe todo", texto(pie));
+      var piezas = [], w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n;
+      while ((n = w.nextNode())) {
+        var el = n.parentElement;
+        if (!n.textContent.trim() || el.closest("[hidden], svg")) continue;
+        var rango = document.createRange();
+        rango.selectNodeContents(n);
+        var nombre = n.textContent.replace(/\\s+/g, " ").trim().slice(0, 80), px = parseFloat(getComputedStyle(el).fontSize);
+        if (!visible(el)) falla("oculto", nombre);
+        if (px < LETRA_MIN) falla("letra de " + px + " px, menos de " + LETRA_MIN, nombre);
+        piezas.push({ nombre: nombre, el: el, r: rango.getBoundingClientRect() });
+      }
+      Array.prototype.forEach.call(t.querySelectorAll("svg"), function (s) {
+        if (!s.closest("[hidden]")) piezas.push({ nombre: "gráfico " + (s.getAttribute("class") || ""), el: s, r: s.getBoundingClientRect() });
+      });
+      // Con puntos suspensivos basta que sobre 1 px, aunque sea un margen, para que «…» se coma la última letra
+      Array.prototype.forEach.call(t.querySelectorAll("*"), function (e) {
+        if (visible(e) && !e.closest("[hidden], svg") && getComputedStyle(e).textOverflow === "ellipsis" && e.scrollWidth > e.clientWidth)
+          falla("acaba en puntos suspensivos", e.textContent.trim());
+      });
+      piezas.forEach(function (p) {
+        for (var e = p.el; e; e = e === t ? null : e.parentElement) {
+          if (e !== t && getComputedStyle(e).overflow === "visible") continue;
+          var c = e.getBoundingClientRect();
+          var ancho = Math.max(p.r.right - c.right, c.left - p.r.left) / z, alto = Math.max(p.r.bottom - c.bottom, c.top - p.r.top) / z;
+          if (ancho > 1 || alto > 3) { falla("recortado " + Math.round(Math.max(ancho, alto)) + " px", p.nombre); break; }
+        }
+      });
+      for (var i = 0; i < piezas.length; i++) for (var j = i + 1; j < piezas.length; j++) {
+        var a = piezas[i].r, b = piezas[j].r;
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > z && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4 * z)
+          falla("se pisan", piezas[i].nombre + " / " + piezas[j].nombre);
       }
     });
     Array.prototype.forEach.call(document.querySelectorAll(".bloque, .seccion, #cabecera"), function (e) {
@@ -366,7 +417,7 @@ def informe():
     print(f"{m['hora']} {Path(m['escenario']).name}  pantalla {d['vw']}x{d['vh']}  zoom {d['zoom']:.4f}  batería {d.get('bateria')}")
     saltos = []
     for b in d["bloques"]:
-        dif = max(abs(x - y) for x, y in zip(b["esperado"], b["medido"]))
+        dif = max(abs(x - y) for x, y in zip(b["esperado"], b["medido"])) if b["medido"] else 9999
         marca = "" if dif <= 1 else f"  SALTO: esperado {b['esperado']}"
         if marca:
             saltos.append(b["bloque"])
@@ -388,6 +439,7 @@ def informe():
         print(f"  contraste: {con.get('textos')} textos, {len(con.get('fallos', []))} por debajo de AA; el más justo, "
               f"{peor.get('texto')!r} con {peor.get('ratio')}:1 (mín {peor.get('minimo')}); {con.get('esqueleto')} en esqueleto (excepción)")
     perdidas = ([("salto", x) for x in saltos] + [("cabecera", x) for x in no_llega] + [("recortado", x) for x in d["recortes"]] +
+                [("tarjeta", f"{x['bloque']}: {x['que']}: {x['elemento']}") for x in d["tarjetas"]] +
                 [("solapado", x) for x in d["solapes"]] + [("fuera", x) for x in d["fuera"]] +
                 [("contraste", x) for x in con.get("fallos", [])])
     for tipo, x in perdidas:

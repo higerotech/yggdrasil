@@ -9,6 +9,16 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.49] - 2027-01-01
+
+**El Pi tiene su tarjeta en Hlidskjalf.** Tras el despliegue hay que recargar la página en la tablet.
+
+### Añadido
+
+- **Tarjeta VANAHEIM en Hlidskjalf (HIG-288).** El Pi tiene su tarjeta en la fila 03: tiempo encendido, temperatura de la CPU con
+  sus 24 h, servicios, disco, RAM y uso de CPU. Antes solo salía en una línea al pie de NIDAVELLIR. Las cuatro tarjetas de la
+  fila miden ahora lo mismo, con barras y gráficos más estrechos. Solo cambia la página: la app de la tablet sigue igual.
+
 ## [0.5.48] - 2026-12-29
 
 **El resumen de Hlidskjalf lleva los datos que enseñará Vör, y el SLO de NetUno vuelve a 360 Mbps.** No deja pasos a mano: el
@@ -2008,7 +2018,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.48...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.49...HEAD
+[0.5.49]: https://github.com/higerotech/yggdrasil/compare/v0.5.48...v0.5.49
 [0.5.48]: https://github.com/higerotech/yggdrasil/compare/v0.5.47...v0.5.48
 [0.5.47]: https://github.com/higerotech/yggdrasil/compare/v0.5.46...v0.5.47
 [0.5.46]: https://github.com/higerotech/yggdrasil/compare/v0.5.45...v0.5.46

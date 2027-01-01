@@ -296,7 +296,7 @@
           "libre_bytes": 91268055040
         },
         {
-          "punto": "/srv/medios/wd",
+          "punto": "/srv/medios/nvme",
           "montado": 1,
           "tamano_bytes": 984373760000,
           "libre_bytes": 738280320000

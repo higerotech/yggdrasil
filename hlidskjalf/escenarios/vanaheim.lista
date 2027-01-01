@@ -1,0 +1,18 @@
+# Las cuatro tarjetas de 03 con VANAHEIM (HIG-288), para `vista-previa.sh recorrer hlidskjalf/escenarios/vanaheim.lista`.
+# Una ruta por línea, relativa a la raíz del repositorio. Los tres primeros los pintan también las pruebas de Node.
+#
+# 1. El Pi sano, con el caso real del HDD sda de midgard: 1375 no corregidos, 16 pendientes y 16 incorregibles.
+hlidskjalf/escenarios/vanaheim-sano.json
+# 2. El Pi no responde: su tarjeta con «—», sin cifras antiguas.
+hlidskjalf/escenarios/vanaheim-caido.json
+# 3. Lo más largo que puede salir: datos del Pi de hace 12 min, un servicio caído, el disco al 98 % y RAM y CPU al 100 %;
+#    nidavellir recién arrancado y, en su pie, un equipo nuevo sin tarjeta («zeta») que no responde.
+hlidskjalf/escenarios/vanaheim-apretado.json
+# 4. Contadores SMART en los dos hosts, y el Pi fuera del resumen: su tarjeta, en esqueleto.
+hlidskjalf/escenarios/hosts-smart.json
+# 5. Sin Mimir: las cuatro en esqueleto.
+hlidskjalf/escenarios/hosts-sin-datos.json
+# 6. El NAS al 98 %, medios al 92 % y el SSD de midgard sin montar.
+hlidskjalf/escenarios/hosts-lleno.json
+# 7. Respaldos atrasados: las antigüedades de PROTECCIÓN DE DATOS, en ámbar.
+hlidskjalf/escenarios/proteccion-respaldo-viejo.json

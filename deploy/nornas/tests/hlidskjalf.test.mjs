@@ -1243,6 +1243,12 @@ const H24 = fixtureHistoria("maqueta");
 const serie24 = (bloque, host, clave, valor) => H24.niveles["24h"].bloques[bloque].series
     .find((x) => x.host === host && (!clave || x[clave] === valor)).valores;
 const verde = (html) => /class="[^"]*\bok\b/.test(html);
+// Las medidas de los gráficos las decide el tablero (HIG-288): aquí se buscan por lo que dibujan. `linea` devuelve la
+// sparkline de `valores` tal como está en el html, con sus medidas, o null si no está.
+const graficos = (html, clase) => [...html.matchAll(new RegExp(`<svg class="${clase}[^"]*" width="([0-9.]+)" height="([0-9.]+)"`, "g"))]
+    .map((m) => ({ ancho: Number(m[1]), alto: Number(m[2]) }));
+const linea = (html, valores, opciones) => graficos(html, "spark").map((m) => tablero.sparkline(valores, { ...m, ...opciones }))
+    .find((x) => /<polyline|<circle/.test(x) && html.includes(x)) || null;
 
 test("tablero: sin datos, las tarjetas de host salen en esqueleto, con «—» y nunca en verde (HIG-241)", () => {
     const sinMimir = { ...base, fuentes: { mimir: false, gjallarhorn: true } };
@@ -1283,15 +1289,19 @@ test("tablero: MIDGARD, la temperatura de cada disco y el uso de cada volumen, c
     assert.equal(v.vacio, false);
     assert.match(v.cabecera, /<h3>MIDGARD<\/h3><span class="estado critico">● CRÍTICO</);
     const html = v.cuerpo(0);
-    // Dos discos: 271 px por columna, 130 para el valor y 141 para su línea de 24 h, con 10 °C de eje mínimo
-    const tSda = tablero.sparkline(serie24("disco_temperatura_c", "midgard", "disco", "sda"), { ancho: 141, alto: 28, rango: 10, nivel: "aviso" });
+    // Cada disco, su temperatura y su línea de 24 h, con 10 °C de eje mínimo
+    const tSda = linea(html, serie24("disco_temperatura_c", "midgard", "disco", "sda"), { rango: 10, nivel: "aviso" });
+    assert.ok(tSda, "la línea de 24 h de sda");
     assert.ok(html.includes(`<div class="col disco aviso"><small>HDD sda</small><div class="lectura"><span class="valor">33 °C</span>${tSda}</div></div>`));
     assert.match(html, /<div class="col disco ok"><small>SSD sdb<\/small><div class="lectura"><span class="valor">42 °C<\/span><svg class="spark ok"/);
     assert.match(html, /<p class="smart-discos"><span class="aviso">HDD sda: 16 pendientes · 16 incorregibles<\/span><\/p>/, "SMART, en su línea");
-    // Cada volumen: barra de 270 px, «% usado» y su línea de 24 h con 10 puntos de eje mínimo
-    const uRaiz = tablero.sparkline(serie24("fs_uso", "midgard", "punto", "/"), { ancho: 102, alto: 22, rango: 0.1, nivel: "ok" });
-    assert.ok(html.includes(`<div class="vol ok"><span>Raíz</span>${tablero.barraUso(0.16, "ok", { ancho: 270 })}<b>16 %<small> usado</small></b>${uRaiz}</div>`));
-    assert.match(html, /<div class="vol critico"><span>NAS<\/span><svg class="uso critico" width="270"[^]*?width="264.6"[^]*?<b>98 %<small> usado<\/small><\/b><svg class="spark critico"/);
+    // Cada volumen: su barra, «% usado» y su línea de 24 h con 10 puntos de eje mínimo
+    const uRaiz = linea(html, serie24("fs_uso", "midgard", "punto", "/"), { rango: 0.1, nivel: "ok" });
+    assert.ok(uRaiz, "la línea de 24 h de la raíz");
+    const [barra, ...otras] = graficos(html, "uso");
+    assert.ok(otras.length === 2 && otras.every((x) => x.ancho === barra.ancho), "las tres barras, del mismo ancho");
+    assert.ok(html.includes(`<div class="vol ok"><span>Raíz</span>${tablero.barraUso(0.16, "ok", { ancho: barra.ancho })}<b>16 %<small> usado</small></b>${uRaiz}</div>`));
+    assert.ok(html.includes(`<div class="vol critico"><span>NAS</span>${tablero.barraUso(0.98, "critico", { ancho: barra.ancho })}<b>98 %<small> usado</small></b><svg class="spark critico"`));
     assert.match(html, /<div class="vol critico"><span>SSD<\/span><svg class="uso nodato"[^]*?<b>—<\/b><span class="nm">no montado<\/span><\/div>/);
     assert.ok(!/libre/.test(html), "el uso es «% usado», como la barra");
 
@@ -1341,12 +1351,13 @@ test("tablero: PROTECCIÓN DE DATOS, FAFNIR con su línea de 30 d y el respaldo 
     // FAFNIR: hoy, fotos (201,1 GB) y medios (215,9 GB) bajo política; medios, además, solo en discos que fallan
     const porDia = h.niveles["30d"].bloques.fafnir_bajo_politica_bytes.series.map((s) => s.valores)
         .reduce((suma, v) => suma.map((x, i) => (v[i] === null ? x : (x ?? 0) + v[i])), Array(31).fill(null));
-    const linea = tablero.sparkline(porDia, { ancho: 290, alto: 34, cero: true, nivel: "aviso" });
+    const deFafnir = linea(html, porDia, { cero: true, nivel: "aviso" });
+    assert.ok(deFafnir, "la línea de 30 d de FAFNIR");
     assert.ok(html.startsWith(`<div class="fafnir aviso"><small>FAFNIR · 215,9 GB en discos que fallan</small><div class="lectura">` +
-        `<span class="valor">417,0 GB</span><div class="grafico"><div class="hist">${linea}</div><div class="eje"><span>30 días</span><span>Hoy</span></div>`));
+        `<span class="valor">417,0 GB</span><div class="grafico"><div class="hist">${deFafnir}</div><div class="eje"><span>30 días</span><span>Hoy</span></div>`));
     // Yggdrasil: su antigüedad y el resultado del último intento de cada día
     assert.deepEqual(tablero.tiraRespaldo(h, "yggdrasil"), [...Array(24).fill("nodato"), "ok", "critico", "ok", "ok", "ok", "ok", "nodato"]);
-    const tira = tablero.tira(tablero.tiraRespaldo(h, "yggdrasil"), { ancho: 396, alto: 20 });
+    const tira = tablero.tira(tablero.tiraRespaldo(h, "yggdrasil"), graficos(html, "tira")[0]);
     assert.ok(html.includes(`<div class="respaldo ok"><small>Último respaldo · Yggdrasil</small><div class="lectura"><span class="valor">5 h</span>` +
         `<div class="grafico"><div class="hist">${tira}</div><div class="eje"><span>Historial de ejecuciones · 30 días</span><span>Hoy</span></div>`));
     // Los demás, en una línea con su antigüedad y su color; el nombre se escapa
@@ -1456,7 +1467,8 @@ test("tablero: NIDAVELLIR, encendido, CPU y servicios, la CPU de 24 h, sus volú
     assert.match(html, /^<div class="cifras"><div class="col c1 "><small>Uptime<\/small><span class="valor">7 h<\/span><\/div>/);
     assert.match(html, /<div class="col c2 "><small>CPU<\/small><span class="valor">41 °C<\/span><\/div>/);
     assert.match(html, /<div class="col c3 critico"><small>Servicios<\/small><span class="valor">1 \/ 2<\/span><\/div><\/div>/);
-    const cpu = tablero.sparkline(serie24("cpu_temperatura_c", "nidavellir"), { ancho: 566, alto: 26, rango: 10, nivel: "ok" });
+    const cpu = linea(html, serie24("cpu_temperatura_c", "nidavellir"), { rango: 10, nivel: "ok" });
+    assert.ok(cpu, "la CPU de 24 h de nidavellir");
     assert.ok(html.includes(`<div class="cpu-24h"><div class="hist">${cpu}</div>`), "la CPU de nidavellir, no la de midgard");
     assert.match(html, /<span>Temperatura CPU · 24 h<\/span><span>Ahora<\/span>/);
     assert.match(html, /<div class="vol ok"><span>Raíz<\/span>[^]*?<b>38 %<small> usado<\/small><\/b><svg class="spark ok"[^>]*><polyline/);
@@ -1486,7 +1498,7 @@ test("tablero: un host que no responde enseña la forma de su tarjeta, sin datos
         assert.equal(v.nivel, "critico");
         assert.match(v.cabecera, new RegExp(`<h3>NIDAVELLIR</h3><span class="estado critico">● ${etiqueta}<`));
         const html = v.cuerpo(0);
-        assert.ok(!/41|7 h|46|38 %|sdb|<polyline/.test(html), `${etiqueta}: ni cifras ni historia viejas`);
+        assert.ok(!/41|7 h|46|38 %|sdb/.test(texto(html)) && !/<polyline/.test(html), `${etiqueta}: ni cifras ni historia viejas`);
         assert.ok(!verde(html));
         assert.match(html, /vol nodato"><span>Raíz<\/span>/, "sus volúmenes, con «—»");
     }
@@ -1495,26 +1507,36 @@ test("tablero: un host que no responde enseña la forma de su tarjeta, sin datos
         .matchAll(/vol nodato"><span>([^<]+)</g)].map((x) => x[1]), ["Raíz", "Medios"]);
 });
 
-test("tablero: las tres tarjetas de 03 tienen un sitio fijo para cada cosa, y el CSS mide lo que dibuja el tablero", () => {
+test("tablero: las cuatro tarjetas de 03 tienen un sitio fijo para cada cosa, y el CSS mide lo que dibuja el tablero", () => {
     const r = { ...base, host: { thor_hace_s: 30, discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1, temperatura_c: 33 }],
         fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 84 }], respaldos: [{ nombre: "yggdrasil", hace_h: 5 }] },
-    hosts: [{ nombre: "nidavellir", up: 1, thor_hace_s: 20, cpu_temperatura_c: 41, fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }] }] };
-    for (const v of [tablero.vistaMidgard(r, H24), tablero.vistaOtroHost(r, H24), tablero.vistaProteccion(r, H24)]) {
+    hosts: [{ nombre: "nidavellir", up: 1, thor_hace_s: 20, cpu_temperatura_c: 41, fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }] }, PI] };
+    const las4 = [tablero.vistaMidgard(r, H24), tablero.vistaOtroHost(r, H24), tablero.vistaOtroHost(r, H24, "vanaheim"), tablero.vistaProteccion(r, H24)];
+    for (const v of las4) {
         for (const d of [1, 2]) assert.equal(v.cuerpo(d), v.cuerpo(0), "sin escalera de densidades");
     }
     assert.equal(tablero.DENSIDADES, undefined, "la escalera de filas ya no existe");
     const css = leer("../hlidskjalf/tablero.css");
     assert.ok(!/^\.fila\b/m.test(css), "sin las reglas de las filas");
-    assert.match(css, /\.vol \{ display: grid; grid-template-columns: 56px 270px 96px 102px;/);
-    assert.match(tablero.vistaMidgard(r, H24).cuerpo(0), /<svg class="uso ok" width="270"[^]*<svg class="spark ok" width="102" height="22"/);
-    assert.match(css, /\.fafnir \.grafico \{ width: 290px; \}/);
-    assert.match(css, /\.respaldo \.grafico \{ width: 396px; \}/);
+    // La fila de un volumen: cuatro columnas que caben en el cuerpo, con la barra y la línea de su ancho exacto
+    const cols = /\.vol \{ display: grid; grid-template-columns: (\d+)px (\d+)px (\d+)px (\d+)px; column-gap: (\d+)px;/.exec(css);
+    assert.ok(cols, "las columnas de un volumen son fijas");
+    const [c1, c2, c3, c4, hueco] = cols.slice(1).map(Number);
+    assert.ok(c1 + c2 + c3 + c4 + 3 * hueco <= CUERPO_03, `un volumen mide ${c1 + c2 + c3 + c4 + 3 * hueco} de ${CUERPO_03}`);
+    for (const v of las4.slice(0, 3)) {
+        const vol = [...v.cuerpo(0).matchAll(/<div class="vol [^]*?<\/div>/g)].map((m) => m[0]).filter((x) => x.includes("Raíz"));
+        assert.equal(vol.length, 1);
+        assert.deepEqual([graficos(vol[0], "uso")[0].ancho, graficos(vol[0], "spark")[0].ancho], [c2, c4], "el CSS mide lo que dibuja el tablero");
+    }
     const p = tablero.vistaProteccion(r, H24).cuerpo(0);
-    assert.match(p, /<svg class="spark aviso" width="290" height="34"/);
-    assert.match(p, /<svg class="tira" width="396" height="20"/);
-    assert.match(leer("../hlidskjalf/tablero.js"), /return \[el, b\.cuerpo\(0\)\];/, "las tres se pintan sin subir de densidad");
-    assert.deepEqual(tablero.vistaTodo(r, H24).hosts.map((v) => v.cuerpo(0)),
-        [tablero.vistaMidgard(r, H24), tablero.vistaOtroHost(r, H24), tablero.vistaProteccion(r, H24)].map((v) => v.cuerpo(0)), "con la historia");
+    for (const [bloque, clase] of [["fafnir", "spark aviso"], ["respaldo", "tira"]]) {
+        const ancho = new RegExp(`\\.${bloque} \\.grafico \\{ width: (\\d+)px; \\}`).exec(css);
+        assert.ok(ancho, `${bloque}: el ancho de su gráfico es fijo`);
+        assert.equal(graficos(p, clase)[0].ancho, Number(ancho[1]), bloque);
+        assert.ok(Number(ancho[1]) < CUERPO_03, `${bloque}: deja sitio a su cifra`);
+    }
+    assert.match(leer("../hlidskjalf/tablero.js"), /return \[el, b\.cuerpo\(0\)\];/, "las cuatro se pintan sin subir de densidad");
+    assert.deepEqual(tablero.vistaTodo(r, H24).hosts.map((v) => v.cuerpo(0)), las4.map((v) => v.cuerpo(0)), "con la historia");
 });
 
 test("tablero: la frescura de Thor va en la etiqueta de MIDGARD, no en una fila", () => {
@@ -1527,7 +1549,7 @@ test("tablero: la frescura de Thor va en la etiqueta de MIDGARD, no en una fila"
     assert.match(v.cabecera, /<h3>MIDGARD<\/h3><span class="estado aviso">● DATOS DE HACE 12 MIN</);
     assert.ok(!/Thor|hace/.test(v.cuerpo(0)), "ya no es una fila");
     // Las tarjetas de host se repintan cuando llega la historia, no solo con el resumen
-    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHistoria\(r, h\) \{[^}]*pintarHosts\(\[vistaMidgard\(r, h\), vistaOtroHost\(r, h\), vistaProteccion\(r, h\)\]/);
+    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHistoria\(r, h\) \{[^}]*pintarHosts\(\[vistaMidgard\(r, h\), vistaOtroHost\(r, h(, [^()]+)?\), vistaOtroHost\(r, h, [^()]+\), vistaProteccion\(r, h\)\]/);
 });
 
 test("tablero: niveles de WAN, NAS, disco y respaldo", () => {
@@ -1931,7 +1953,7 @@ test("tablero: la pérdida que provoca Sleipnir al medir no pone la WAN en ámba
 const RETICULA = {
     "kpi-internet": [24, 108, 450, 132], "kpi-conectividad": [498, 108, 450, 132], "kpi-proteccion": [972, 108, 450, 132],
     "kpi-servicios": [1446, 108, 450, 132], "wan-1": [24, 296, 1086, 188], "wan-2": [24, 500, 1086, 188],
-    "host-1": [24, 744, 608, 250], "host-2": [656, 744, 608, 250], "proteccion": [1288, 744, 608, 250], "servicios": [24, 1014, 1872, 162],
+    "host-1": [24, 744, 450, 250], "host-2": [498, 744, 450, 250], "host-3": [972, 744, 450, 250], "proteccion": [1446, 744, 450, 250], "servicios": [24, 1014, 1872, 162],
 };
 
 test("página: cada bloque tiene en el CSS la posición y el tamaño fijos de la retícula", () => {
@@ -1967,7 +1989,7 @@ test("página: cada bloque tiene en el CSS la posición y el tamaño fijos de la
 test("página: tablero.js solo pinta en elementos que existen en index.html", () => {
     const js = leer("../hlidskjalf/tablero.js"), html = leer("../hlidskjalf/index.html");
     const ids = new Set([...js.matchAll(/\$\("([a-z0-9-]+)"\)/g)].map((m) => m[1]));
-    ["kpi-internet", "kpi-conectividad", "kpi-proteccion", "kpi-servicios", "wan-1", "wan-2", "host-1", "host-2"].forEach((id) => ids.add(id));
+    ["kpi-internet", "kpi-conectividad", "kpi-proteccion", "kpi-servicios", "wan-1", "wan-2", "host-1", "host-2", "host-3"].forEach((id) => ids.add(id));
     for (const id of ids) assert.match(html, new RegExp(`id="${id}"`), id);
     for (const sel of ["titulo-bloque", "cuerpo", "ocultas"]) assert.match(html, new RegExp(`class="[^"]*${sel}`), sel);
 });
@@ -2173,6 +2195,7 @@ function escenarioTablero(ruta) {
     return { nombre: ruta.split("/").pop().replace(/\.json$/, ""), r, h, extra };
 }
 const TABLERO = () => Object.fromEntries(ESCENARIOS.map((ruta) => { const e = escenarioTablero(ruta); return [e.nombre, e]; }));
+const DE_VANAHEIM = () => ["sano", "caido", "apretado"].map((n) => [`vanaheim-${n}`, escenarioTablero(`hlidskjalf/escenarios/vanaheim-${n}.json`)]);
 // El HTML de cada bloque de la retícula, tal como lo pinta la página
 const bloquesDe = (v) => ({
     kpi: v.kpis.map((k) => k.html), wan: v.wan.map((w) => w.html), incidentes: [v.incidentes], eventos: [v.eventos],
@@ -2250,7 +2273,14 @@ test("escenarios: los ocho del tablero completo cumplen los contratos y son lo q
     assert.equal(tablero.tiraRespaldo(f.h, "yggdrasil").at(-1), "critico");
 });
 
-test("tablero: los campos de Vör no cambian nada de lo que pinta la tablet (HIG-295)", () => {
+test("tablero: los campos de Vör solo cambian la RAM y el uso de CPU de VANAHEIM (HIG-295, HIG-288)", () => {
+    // VANAHEIM sin sus dos cifras; lo demás de la tarjeta, y las otras tres, igual
+    const resto = (v) => {
+        const b = bloquesDe(v), t = v.hosts[2], cuerpo = t.cuerpo(0);
+        b.hosts[2] = [t.cabecera, medidas(cuerpo), texto(cuerpo).replace(/\b(RAM|CPU)\b([^%°\d—]{0,20})(—|\d+(,\d)? ?%)/g, "$1$2*")];
+        return b;
+    };
+    let conPi = 0;
     for (const { nombre, r, h } of Object.values(TABLERO())) {
         const sin = structuredClone(r), otro = structuredClone(r);
         delete sin.pia;
@@ -2260,10 +2290,17 @@ test("tablero: los campos de Vör no cambian nada de lo que pinta la tablet (HIG
         for (const x of [otro.host, ...otro.hosts]) Object.assign(x, { cpu_pct: 100, memoria_pct: 100, actualizacion: { ultimo_exito: 1, hace_s: 9e8, resultado: 0 } });
         for (const x of otro.hosts) x.respaldos = [{ nombre: "yggdrasil", ultimo_exito: 1, hace_h: 9999 }];
         assert.notDeepEqual(sin, r, `${nombre}: el escenario lleva los campos nuevos`);
-        const vista = bloquesDe(tablero.vistaTodo(r, h));
-        assert.deepEqual(bloquesDe(tablero.vistaTodo(sin, h)), vista, `${nombre}: sin ellos`);
-        assert.deepEqual(bloquesDe(tablero.vistaTodo(otro, h)), vista, `${nombre}: con otros valores`);
+        const vista = resto(tablero.vistaTodo(r, h));
+        assert.deepEqual(resto(tablero.vistaTodo(sin, h)), vista, `${nombre}: sin ellos`);
+        assert.deepEqual(resto(tablero.vistaTodo(otro, h)), vista, `${nombre}: con otros valores`);
+        if (r.hosts.some((x) => x.nombre === "vanaheim")) {
+            conPi++;
+            const v = (x) => tablero.vistaTodo(x, h).hosts[2];
+            assert.deepEqual([ram(v(sin)), usoCpu(v(sin))], [["—"], ["—"]], nombre);
+            assert.match(ram(v(otro)) + usoCpu(v(otro)), /^100(,0)? ?%100(,0)? ?%$/, nombre);
+        }
     }
+    assert.equal(conPi, 8, "los ocho escenarios llevan el Pi");
 });
 
 test("tablero: cada bloque se pinta con los ocho escenarios, con su historia, sin ella y sin Mimir, y sus cajas no se mueven (HIG-244)", () => {
@@ -2293,8 +2330,8 @@ test("tablero: cada bloque se pinta con los ocho escenarios, con su historia, si
         iguales(`KPI ${k + 1}`, (x) => cajas(x.b.kpi[k]));
         iguales(`KPI ${k + 1}, gráficos`, (x) => medidas(x.b.kpi[k]));
     }
-    // MIDGARD, NIDAVELLIR y PROTECCIÓN DE DATOS: un sitio fijo para cada cosa, también la línea de SMART cuando está vacía
-    for (const [k, nombre] of ["MIDGARD", "NIDAVELLIR", "PROTECCIÓN DE DATOS"].entries()) {
+    // MIDGARD, NIDAVELLIR, VANAHEIM y PROTECCIÓN DE DATOS: un sitio fijo para cada cosa, también la línea de SMART cuando está vacía
+    for (const [k, nombre] of ["MIDGARD", "NIDAVELLIR", "VANAHEIM", "PROTECCIÓN DE DATOS"].entries()) {
         // NIDAVELLIR en esqueleto no nombra discos (HIG-241): le falta su última línea, el pie, y nada se mueve
         const pie = (x) => (k === 1 && !x.r.fuentes.mimir ? " p.pie-discos" : "");
         iguales(nombre, (x) => cajas(x.b.hosts[k], 3) + pie(x));
@@ -2328,6 +2365,267 @@ test("tablero: cada bloque se pinta con los ocho escenarios, con su historia, si
     }
     // La línea de eventos de 24 h: 730 × 12 con historia y sin ella
     iguales("eventos", (x) => medidas(x.b.eventos[0]));
+});
+
+// --- La tarjeta VANAHEIM (HIG-288) ---------------------------------------------------------------------
+// El Pi, con los datos reales del 2027-01-01
+const PI = { nombre: "vanaheim", up: 1, thor_hace_s: 20, arranque_hace_s: 503211, cpu_temperatura_c: 57, discos: [],
+    fs: [{ punto: "/", montado: 1, tamano_bytes: 60954116096, libre_bytes: 49909895168 }],
+    servicios: ["ssh.service", "yggdrasil-actualizar.timer", "yggdrasil-thor.timer"].map((nombre) => ({ tipo: "unidad", nombre, ok: 1 })),
+    respaldos: [], cpu_pct: 0.6, memoria_pct: 23.5, actualizacion: { ultimo_exito: AHORA - 187200, hace_s: 187200, resultado: 1 } };
+const NIDA = { nombre: "nidavellir", up: 1, thor_hace_s: 44, arranque_hace_s: 777600, cpu_temperatura_c: 51,
+    discos: [{ disco: "sda", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 42 }, { disco: "nvme0n1", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 48 }],
+    fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 62 }, { punto: "/srv/medios/nvme", montado: 1, tamano_bytes: 100, libre_bytes: 25 }],
+    servicios: [{ tipo: "unidad", nombre: "docker.service", ok: 1 }], respaldos: [], cpu_pct: 88, memoria_pct: 77 };
+const ZETA = { nombre: "zeta", up: 1, thor_hace_s: 10, arranque_hace_s: 5 * 86400, discos: [], fs: [], servicios: [] };
+const conHosts = (...hosts) => ({ ...base, hosts });
+const pi = (cambio = {}, ...h) => tablero.vistaOtroHost(conHosts(NIDA, { ...PI, ...cambio }), h.length ? h[0] : H24, "vanaheim");
+const nida = (hosts, h = H24) => tablero.vistaOtroHost(conHosts(...hosts), h, "nidavellir");
+const texto = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+const titulo = (v) => /<h3>([^<]*)<\/h3>/.exec(v.cabecera)[1];
+const etiquetaEstado = (v) => /<span class="estado ([a-z]+)">● ([^<]*)</.exec(v.cabecera).slice(1);
+// Lo que dice la tarjeta de la RAM y del uso de CPU: «—», o una cifra con su «%». La CPU en °C es otra cifra
+const ram = (v) => [...texto(v.cuerpo(0)).matchAll(/\bRAM\b[^%\d—]{0,20}(—|\d+(?:,\d)? ?%)/g)].map((m) => m[1]);
+const usoCpu = (v) => [...texto(v.cuerpo(0)).matchAll(/\bCPU\b[^%°\d—]{0,20}(—|\d+(?:,\d)? ?%)/g)].map((m) => m[1]);
+const sinCifras = (v, msj) => {
+    const html = v.cuerpo(0), t = texto(html).replace(/\b24 h\b/g, "");
+    assert.doesNotMatch(t, /\d/, `${msj}: ni una cifra; ${t}`);
+    assert.ok(!/<polyline|<circle|class="usado"/.test(html), `${msj}: ni líneas ni barras`);
+    assert.ok(!verde(html + v.cabecera), `${msj}: nada en verde`);
+    for (const e of ["Uptime", "CPU", "Servicios"]) assert.match(t, new RegExp(`\\b${e} —`), `${msj}: ${e} con «—»`);
+    assert.match(t, /Raíz —/, `${msj}: su volumen, con «—»`);
+    assert.deepEqual(ram(v), ["—"], `${msj}: la RAM, «—»`);
+    assert.equal(usoCpu(v).filter((x) => x === "—").length, 2, `${msj}: la temperatura y el uso de CPU, los dos «—»`);
+};
+
+test("tablero: 03 son cuatro tarjetas, MIDGARD, NIDAVELLIR, VANAHEIM y PROTECCIÓN DE DATOS, venga como venga el resumen (HIG-288)", () => {
+    const orden = ["MIDGARD", "NIDAVELLIR", "VANAHEIM", "PROTECCIÓN DE DATOS"];
+    const casos = [[NIDA, PI], [PI, NIDA], [ZETA, PI, NIDA], [NIDA], [PI], []];
+    for (const hosts of casos) {
+        const r = conHosts(...hosts), de = hosts.map((h) => h.nombre).join(", ") || "ninguno";
+        const v = tablero.vistaTodo(r, H24).hosts;
+        assert.deepEqual(v.map(titulo), orden, de);
+        const plano = (x) => [x.nivel, x.vacio, x.cabecera, x.cuerpo(0)];
+        assert.deepEqual(plano(v[1]), plano(tablero.vistaOtroHost(r, H24)), `${de}: sin nombre, nidavellir`);
+        assert.deepEqual(plano(v[1]), plano(tablero.vistaOtroHost(r, H24, "nidavellir")), de);
+        assert.deepEqual(plano(v[2]), plano(tablero.vistaOtroHost(r, H24, "vanaheim")), de);
+    }
+    // El orden en `hosts` no cambia nada de lo que se ve
+    for (const k of [1, 2]) {
+        assert.equal(tablero.vistaTodo(conHosts(PI, NIDA), H24).hosts[k].cuerpo(0), tablero.vistaTodo(conHosts(NIDA, PI), H24).hosts[k].cuerpo(0));
+    }
+    // En la página, en ese orden, y pintarHosts las pinta todas
+    const html = leer("../hlidskjalf/index.html");
+    assert.deepEqual([...html.matchAll(/<section id="([a-z0-9-]+)" class="bloque host (h\d)/g)].map((m) => [m[1], m[2]]),
+        [["host-1", "h1"], ["host-2", "h2"], ["host-3", "h3"], ["proteccion", "h4"]]);
+    assert.match(leer("../hlidskjalf/tablero.js"), /function pintarHosts\(hosts\) \{\s*return \["host-1", "host-2", "host-3", "proteccion"\]\.map\(/);
+    // Alineadas con las cuatro KPI
+    for (const [i, id] of ["host-1", "host-2", "host-3", "proteccion"].entries()) {
+        const k = ["kpi-internet", "kpi-conectividad", "kpi-proteccion", "kpi-servicios"][i];
+        assert.deepEqual([RETICULA[id][0], RETICULA[id][2]], [RETICULA[k][0], RETICULA[k][2]], `${id} bajo ${k}`);
+    }
+});
+
+test("tablero: VANAHEIM enseña lo mismo que NIDAVELLIR: encendido, CPU con su gráfico de 24 h, servicios y volúmenes (HIG-288)", () => {
+    const v = pi();
+    assert.deepEqual([v.nivel, v.vacio, titulo(v)], ["ok", false, "VANAHEIM"]);
+    assert.deepEqual(etiquetaEstado(v), ["ok", "SALUDABLE"]);
+    const html = v.cuerpo(0), t = texto(html);
+    assert.match(t, /\bUptime 5 d\b/);
+    assert.match(t, /\bCPU 57 °C/);
+    assert.match(t, /\bServicios 3\b/);
+    assert.match(t, /\bRaíz 18 % usado/);
+    assert.match(t, /Temperatura CPU · 24 h Ahora/);
+    assert.ok(!/Medios|NAS|SSD|HDD/.test(t), "solo lo suyo");
+    // Su historia, no la de otro equipo
+    assert.ok(linea(html, serie24("cpu_temperatura_c", "vanaheim"), { rango: 10, nivel: "ok" }), "la CPU de 24 h del Pi");
+    assert.ok(linea(html, serie24("fs_uso", "vanaheim", "punto", "/"), { rango: 0.1, nivel: "ok" }), "el uso de su disco en 24 h");
+    for (const otro of ["nidavellir", "midgard"]) assert.ok(!linea(html, serie24("cpu_temperatura_c", otro), { rango: 10, nivel: "ok" }), `no la de ${otro}`);
+    // Y la de NIDAVELLIR sigue siendo la suya
+    const n = nida([PI, NIDA]).cuerpo(0);
+    assert.ok(linea(n, serie24("cpu_temperatura_c", "nidavellir"), { rango: 10, nivel: "ok" }));
+    assert.match(texto(n), /SSD sda 42 °C SSD nvme0n1 48 °C$/, "con la temperatura de sus discos");
+});
+
+test("tablero: en VANAHEIM, la RAM y el uso de CPU van donde NIDAVELLIR lleva sus discos; sin dato, «—» y nunca 0 % (HIG-288)", () => {
+    const real = pi();
+    assert.equal(ram(real).length, 1);
+    assert.match(ram(real)[0], /^(24|23,5) ?%$/, "23,5 % de RAM");
+    assert.equal(usoCpu(real).length, 1);
+    assert.match(usoCpu(real)[0], /^(1|0,6) ?%$/, "0,6 % de CPU");
+    const t = texto(real.cuerpo(0));
+    assert.ok(t.indexOf("RAM") > t.indexOf("Raíz"), "debajo de sus volúmenes, como el pie de NIDAVELLIR");
+    const casos = [[{ memoria_pct: null }, /^—$/, /%$/], [{ cpu_pct: null }, /%$/, /^—$/], [{ memoria_pct: null, cpu_pct: null }, /^—$/, /^—$/],
+        [{ memoria_pct: undefined, cpu_pct: undefined }, /^—$/, /^—$/], [{ memoria_pct: 0, cpu_pct: 0 }, /^0(,0)? ?%$/, /^0(,0)? ?%$/],
+        [{ memoria_pct: 42, cpu_pct: 7 }, /^42(,0)? ?%$/, /^7(,0)? ?%$/], [{ memoria_pct: 100, cpu_pct: 100 }, /^100(,0)? ?%$/, /^100(,0)? ?%$/]];
+    for (const [cambio, deRam, deCpu] of casos) {
+        const v = pi(cambio), id = JSON.stringify(cambio);
+        assert.equal(ram(v).length, 1, id);
+        assert.match(ram(v)[0], deRam, id);
+        assert.equal(usoCpu(v).length, 1, id);
+        assert.match(usoCpu(v)[0], deCpu, id);
+        assert.ok(!/undefined|NaN|null/.test(v.cuerpo(0)), id);
+        assert.equal(v.cabecera, real.cabecera, `${id}: no hay umbral de RAM ni de CPU; el estado de la tarjeta no cambia`);
+    }
+    // Las otras tarjetas no la llevan: NIDAVELLIR tiene sus discos
+    assert.ok(!/\bRAM\b|88 %|77 %/.test(texto(nida([NIDA, PI]).cuerpo(0))));
+});
+
+test("tablero: VANAHEIM sin respuesta o sin datos lo dice, con «—» en lugar de cifras viejas (HIG-288)", () => {
+    for (const [cambio, etiqueta] of [[{ up: 0 }, "NO RESPONDE"], [{ thor_hace_s: null }, "SIN DATOS"],
+        [{ up: 0, thor_hace_s: 9000, fs: [], servicios: [], cpu_pct: null, memoria_pct: null, arranque_hace_s: null, cpu_temperatura_c: null }, "NO RESPONDE"]]) {
+        const v = pi(cambio);
+        assert.deepEqual([v.nivel, v.vacio, titulo(v)], ["critico", false, "VANAHEIM"]);
+        assert.deepEqual(etiquetaEstado(v), ["critico", etiqueta]);
+        sinCifras(v, etiqueta);
+    }
+});
+
+test("tablero: si el resumen no trae a Vanaheim, o no hay Mimir, su hueco sale en esqueleto, SIN DATOS y nunca verde (HIG-288)", () => {
+    const sinMimir = { ...conHosts(NIDA, PI), fuentes: { mimir: false, gjallarhorn: true } };
+    const { hosts, ...sinHosts } = conHosts();
+    for (const [id, r] of [["sin el Pi", conHosts(NIDA)], ["con otro equipo", conHosts(NIDA, ZETA)], ["solo otro equipo", conHosts(ZETA)], ["sin hosts", conHosts()],
+        ["resumen sin la lista", sinHosts], ["sin Mimir", sinMimir]]) {
+        for (const h of [H24, null]) {
+            const v = tablero.vistaOtroHost(r, h, "vanaheim");
+            assert.deepEqual([v.nivel, v.vacio, titulo(v)], ["nodato", true, "VANAHEIM"], id);
+            assert.deepEqual(etiquetaEstado(v), ["nodato", "SIN DATOS"], id);
+            sinCifras(v, id);
+            assert.ok(!/Medios|Zeta/i.test(v.cuerpo(0)), `${id}: solo lo que se espera del Pi`);
+        }
+    }
+    // Y al revés: sin nidavellir, su hueco no lo ocupa Vanaheim
+    const n = nida([PI]);
+    assert.deepEqual([n.nivel, n.vacio, titulo(n)], ["nodato", true, "NIDAVELLIR"]);
+    assert.ok(!/vanaheim|57|5 d/i.test(texto(n.cuerpo(0))));
+});
+
+test("tablero: VANAHEIM con datos viejos, recién arrancado, con un servicio caído, caliente o con el disco casi lleno (HIG-288)", () => {
+    const casos = [
+        [{ thor_hace_s: 300 }, "ok", "SALUDABLE"], [{ thor_hace_s: 301 }, "aviso", "DATOS DE HACE 5 MIN"], [{ thor_hace_s: 720 }, "aviso", "DATOS DE HACE 12 MIN"],
+        [{ arranque_hace_s: 240 }, "aviso", "ARRANCÓ HACE 4 MIN", /Uptime 4 min/], [{ arranque_hace_s: 899 }, "aviso", "ARRANCÓ HACE 14 MIN"], [{ arranque_hace_s: 900 }, "ok", "SALUDABLE", /Uptime 15 min/],
+        [{ arranque_hace_s: null }, "ok", "SALUDABLE", /Uptime —/],
+        [{ servicios: [{ ...PI.servicios[0], ok: 0 }, ...PI.servicios.slice(1)] }, "critico", "CRÍTICO", /Servicios 2 \/ 3/],
+        [{ servicios: [] }, "ok", "SALUDABLE", /Servicios —/],
+        [{ cpu_temperatura_c: 80 }, "aviso", "ATENCIÓN", /CPU 80 °C/], [{ cpu_temperatura_c: 90 }, "critico", "CRÍTICO", /CPU 90 °C/],
+        [{ cpu_temperatura_c: null }, "ok", "SALUDABLE", /CPU —/],
+        [{ fs: [{ ...PI.fs[0], tamano_bytes: 1000, libre_bytes: 100 }] }, "ok", "SALUDABLE", /Raíz 90 % usado/],
+        [{ fs: [{ ...PI.fs[0], tamano_bytes: 1000, libre_bytes: 80 }] }, "aviso", "ATENCIÓN", /Raíz 92 % usado/],
+        [{ fs: [{ ...PI.fs[0], tamano_bytes: 1000, libre_bytes: 20 }] }, "critico", "CRÍTICO", /Raíz 98 % usado/],
+        [{ fs: [{ punto: "/", montado: 0, tamano_bytes: null, libre_bytes: null }] }, "critico", "CRÍTICO", /Raíz — no montado/],
+    ];
+    for (const [cambio, nivel, etiqueta, dice] of casos) {
+        const v = pi(cambio), id = JSON.stringify(cambio);
+        assert.equal(v.nivel, nivel, id);
+        assert.deepEqual(etiquetaEstado(v), [nivel, etiqueta], id);
+        if (dice) assert.match(texto(v.cuerpo(0)), dice, id);
+        // Lo mismo que diría NIDAVELLIR en su caso
+        const n = nida([{ ...PI, ...cambio, nombre: "nidavellir" }]);
+        assert.deepEqual([v.nivel, etiquetaEstado(v)], [n.nivel, etiquetaEstado(n)], `${id}: como NIDAVELLIR`);
+    }
+    // Con datos viejos se siguen leyendo las cifras, como en NIDAVELLIR: la etiqueta dice de cuándo son
+    assert.match(texto(pi({ thor_hace_s: 720 }).cuerpo(0)), /CPU 57 °C/);
+    // El texto del servidor se escapa también aquí
+    assert.ok(!pi({ fs: [{ ...PI.fs[0], punto: "<b>x" }] }).cuerpo(0).includes("<b>x"));
+});
+
+test("tablero: VANAHEIM sin historia conserva sus cifras, con las líneas de «sin historia» (HIG-288)", () => {
+    for (const h of [null, undefined, { niveles: {} }]) {
+        const v = pi({}, h), html = v.cuerpo(0);
+        assert.deepEqual([v.nivel, titulo(v)], ["ok", "VANAHEIM"]);
+        assert.equal(texto(html), texto(pi().cuerpo(0)), "las mismas cifras");
+        assert.ok(!/<polyline/.test(html));
+        assert.match(html, /svg class="spark vacio"/);
+        assert.deepEqual(medidas(html), medidas(pi().cuerpo(0)), "y los gráficos, en su sitio");
+    }
+});
+
+test("tablero: en NIDAVELLIR ya no sale Vanaheim; un equipo sin tarjeta sí, y su estado cuenta (HIG-288)", () => {
+    const sola = nida([NIDA]);
+    for (const cambio of [{}, { up: 0 }, { thor_hace_s: null }, { thor_hace_s: 720 }, { arranque_hace_s: 240 }]) {
+        for (const hosts of [[NIDA, { ...PI, ...cambio }], [{ ...PI, ...cambio }, NIDA]]) {
+            const v = nida(hosts);
+            assert.deepEqual([v.nivel, v.cabecera, v.cuerpo(0)], [sola.nivel, sola.cabecera, sola.cuerpo(0)],
+                `${JSON.stringify(cambio)}: lo del Pi se ve en la suya`);
+        }
+    }
+    // Con el resumen de Nornas, la cabecera sigue contando el Pi
+    assert.deepEqual(tablero.estadoGeneral(conHosts(NIDA, { ...PI, up: 0 })), { nivel: "critico", texto: "Vanaheim no responde" });
+    // «zeta», un equipo nuevo
+    for (const [cambio, nivel, dice] of [[{}, "ok", "encendido 5 d"], [{ up: 0 }, "critico", "NO RESPONDE"], [{ thor_hace_s: 720 }, "aviso", "datos de hace 12 min"]]) {
+        for (const hosts of [[NIDA, PI, { ...ZETA, ...cambio }], [{ ...ZETA, ...cambio }, PI, NIDA]]) {
+            const v = nida(hosts), t = texto(v.cuerpo(0));
+            assert.ok(t.includes(`Zeta: ${dice}`), t);
+            assert.ok(!/vanaheim/i.test(t));
+            assert.equal(v.nivel, nivel, `${dice}: cuenta en NIDAVELLIR`);
+            const p = tablero.vistaOtroHost(conHosts(...hosts), H24, "vanaheim");
+            assert.equal(p.nivel, "ok", "y no en VANAHEIM");
+            assert.ok(!/zeta/i.test(p.cabecera + p.cuerpo(0)), "sale una sola vez");
+        }
+    }
+});
+
+test("tablero: la línea SMART de MIDGARD dice los tres contadores del caso real de sda (HIG-288)", () => {
+    const sda = { disco: "sda", lectura_ok: 1, salud: 1, rotacional: 1, reasignados: 0, no_corregidos: 1375, pendientes: 16, incorregibles: 16,
+        errores_cable: 229963, errores_kernel: 0, temperatura_c: 35 };
+    const sdb = { disco: "sdb", lectura_ok: 1, salud: 1, rotacional: 0, temperatura_c: 42 };
+    const v = tablero.vistaMidgard({ ...base, host: { thor_hace_s: 30, discos: [sda, sdb], fs: [{ punto: "/", montado: 1, tamano_bytes: 100, libre_bytes: 84 }] } }, H24);
+    assert.equal(v.nivel, "aviso");
+    const smart = /<p class="smart-discos">(.*?)<\/p>/.exec(v.cuerpo(0))[1];
+    assert.equal(texto(smart), "HDD sda: 1375 no corregidos · 16 pendientes · 16 incorregibles");
+    assert.ok(!/…|\.\.\./.test(smart));
+    // Que quepa en 408 px lo mide vista-previa.py con escenarios/vanaheim-sano.json
+});
+
+// Cuerpo útil de una tarjeta de 450: 450 − 2 de borde − 2 × 20
+const CUERPO_03 = 408;
+test("tablero: ningún gráfico de las cuatro tarjetas de 03 es más ancho que su cuerpo, y cada fila cabe en él (HIG-288)", () => {
+    const casos = Object.values(TABLERO()).concat(DE_VANAHEIM().map(([, e]) => e))
+        .flatMap(({ nombre, r, h }) => [[nombre, r, h], [`${nombre} sin historia`, r, null], [`${nombre} sin Mimir`, { ...r, fuentes: { ...r.fuentes, mimir: false } }, h]]);
+    for (const [nombre, r, h] of casos) {
+        for (const v of tablero.vistaTodo(r, h).hosts) {
+            const html = v.cuerpo(0);
+            assert.ok(medidas(html).length, `${nombre}, ${titulo(v)}: tiene gráficos`);
+            for (const m of medidas(html)) {
+                assert.ok(Number(m.split("x")[0]) > 0 && Number(m.split("x")[0]) <= CUERPO_03, `${nombre}, ${titulo(v)}: gráfico de ${m}`);
+            }
+        }
+    }
+});
+
+test("escenarios: el Pi sano, caído y el caso más apretado cumplen el contrato y son lo que dicen (HIG-288)", () => {
+    const e = Object.fromEntries(DE_VANAHEIM());
+    assert.deepEqual(Object.keys(e), ["vanaheim-sano", "vanaheim-caido", "vanaheim-apretado"]);
+    for (const [nombre, { r, h, extra }] of Object.entries(e)) {
+        assert.deepEqual(validar(esquemaResumenV2(), r), [], nombre);
+        coherenteResumen(r, nombre);
+        assert.deepEqual(validar(esquemaHistoria(), h), [], nombre);
+        coherenteHistoria(h, nombre);
+        assert.doesNotMatch(JSON.stringify(extra), /\b\d{1,3}(\.\d{1,3}){3}\b|\b([0-9a-f]{2}:){5}[0-9a-f]{2}\b/i, `${nombre}: sin direcciones, el repositorio es público`);
+        const v = tablero.vistaTodo(r, h).hosts;
+        assert.deepEqual(v.map(titulo), ["MIDGARD", "NIDAVELLIR", "VANAHEIM", "PROTECCIÓN DE DATOS"]);
+        assert.match(texto(v[0].cuerpo(0)), /1375 no corregidos · 16 pendientes · 16 incorregibles/, `${nombre}: el caso real de sda`);
+        for (const x of v) assert.ok(!/undefined|NaN|\bnull\b/.test(texto(x.cabecera + x.cuerpo(0))), nombre);
+    }
+    const de = (n) => tablero.vistaTodo(e[n].r, e[n].h).hosts;
+    assert.deepEqual(etiquetaEstado(de("vanaheim-sano")[2]), ["ok", "SALUDABLE"]);
+    assert.deepEqual(etiquetaEstado(de("vanaheim-sano")[1]), ["ok", "SALUDABLE"]);
+    assert.deepEqual(etiquetaEstado(de("vanaheim-caido")[2]), ["critico", "NO RESPONDE"]);
+    sinCifras(de("vanaheim-caido")[2], "caído");
+    assert.deepEqual(etiquetaEstado(de("vanaheim-caido")[1]), ["ok", "SALUDABLE"], "y NIDAVELLIR, como si nada");
+    assert.deepEqual(etiquetaEstado(de("vanaheim-apretado")[2]), ["critico", "DATOS DE HACE 12 MIN"]);
+    assert.match(texto(de("vanaheim-apretado")[1].cuerpo(0)), /Zeta: NO RESPONDE/);
+    // Los dos primeros tienen las mismas cajas: cuando el Pi deja de responder, nada se mueve
+    assert.equal(cajas(de("vanaheim-caido")[2].cuerpo(0), 3), cajas(de("vanaheim-sano")[2].cuerpo(0), 3));
+    assert.deepEqual(medidas(de("vanaheim-caido")[2].cuerpo(0)), medidas(de("vanaheim-sano")[2].cuerpo(0)));
+});
+
+test("vista previa: el medidor mira las cuatro tarjetas de 03 en la misma retícula que estas pruebas (HIG-288)", () => {
+    const py = readFileSync(new URL("hlidskjalf/vista-previa.py", RAIZ), "utf8");
+    for (const [id, caja] of Object.entries(RETICULA)) assert.ok(py.includes(`"#${id}": [${caja.join(", ")}]`), id);
+    const lista = readFileSync(new URL("hlidskjalf/escenarios/vanaheim.lista", RAIZ), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+    for (const ruta of lista) assert.doesNotThrow(() => JSON.parse(readFileSync(new URL(ruta, RAIZ), "utf8")), ruta);
+    assert.deepEqual(lista.slice(0, 3).map((r) => r.split("/").pop()), ["vanaheim-sano.json", "vanaheim-caido.json", "vanaheim-apretado.json"]);
 });
 
 // --- Gráficos compartidos (HIG-237) ------------------------------------------------------------------

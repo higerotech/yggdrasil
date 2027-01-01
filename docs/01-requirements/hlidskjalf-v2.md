@@ -39,7 +39,7 @@ están en el repo: [`hlidskjalf-v2-maqueta.svg`](../02-design/hlidskjalf-v2-maqu
 |---|---|---|
 | **YGGDRASIL** | El proyecto, la plataforma entera | Marca principal de la cabecera, con su isotipo |
 | **HLIDSKJALF** | La interfaz de observabilidad | Identificador secundario: «HLIDSKJALF / OBSERVABILITY WALLBOARD» |
-| **MIDGARD**, **NIDAVELLIR** | Nodos de infraestructura | Una tarjeta de host cada uno; dejan de dar nombre al tablero |
+| **MIDGARD**, **NIDAVELLIR**, **VANAHEIM** | Nodos de infraestructura | Una tarjeta de host cada uno; dejan de dar nombre al tablero |
 | **FAFNIR** | Dominio de protección y redundancia de datos ([ADR-0010](../00-project/adr/ADR-0010-fafnir-catalogo-almacenamiento.md)) | Conserva su identidad en «Protección de datos» |
 | Servicios (Heimdall, Mimir, Nornas…) | Nombres mitológicos y técnicos ([naming.md](../00-project/naming.md)) | Se conservan |
 
@@ -183,8 +183,8 @@ en `tablero.js`, sin framework. Las medidas son las de la maqueta a 1920 × 1200
 | `GlobalKPISummary` | Fila de KPI: Internet 30 d, Conectividad, Protección de datos, Servicios | 4 × 450 × 130 | HIG-238 |
 | `NetworkOverview` | 01 / CONECTIVIDAD: una tarjeta por WAN | 1086 × 188 cada una | HIG-239 |
 | `IncidentCenter` | 02 / CENTRO DE INCIDENTES: hasta 3 incidentes, hallazgos y eventos de 24 h | 762 × 392 | HIG-240 |
-| `InfrastructureOverview` (`MidgardHostCard`, `NidavellirHostCard`) | 03 / INFRAESTRUCTURA | 608 × 250 cada una | HIG-241 |
-| `DataProtectionOverview` | 03 / PROTECCIÓN DE DATOS: FAFNIR y respaldos | 608 × 250 | HIG-242 |
+| `InfrastructureOverview` (`MidgardHostCard`, `NidavellirHostCard` y la de Vanaheim) | 03 / INFRAESTRUCTURA | 450 × 250 cada una | HIG-241, HIG-288 |
+| `DataProtectionOverview` | 03 / PROTECCIÓN DE DATOS: FAFNIR y respaldos | 450 × 250 | HIG-242 |
 | `ServiceHealthMatrix` | 04 / ECOSISTEMA DE SERVICIOS: 6 × 2 fichas con barra de 24 h | — | HIG-243 |
 | Primitivas compartidas | Sparkline, tira de segmentos, barra de uso (SVG) | — | HIG-237 |
 
