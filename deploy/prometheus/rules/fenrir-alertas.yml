@@ -1,0 +1,116 @@
+# COPIA de higerotech/fenrir :: deploy/prometheus/fenrir-rules.yml (ADR-0016; ADR-0010 de Fenrir).
+# La especificación, los umbrales y sus pruebas unitarias (promtool test rules) viven en Fenrir:
+# cambiarlos allí y copiar aquí, nunca al revés.
+# Reglas de alerta de Fenrir (ADR-0008 y ADR-0010), trazadas a docs/06-monitoring/observability.md.
+#
+# ESPECIFICACION: se copia a higerotech/yggdrasil como deploy/prometheus/rules/fenrir-alertas.yml. Los umbrales se cambian
+# aqui y se copian alli, nunca al reves. Pruebas: promtool test rules deploy/prometheus/fenrir-rules.test.yml
+#
+# `titulo`, `resumen` y `descripcion` en castellano: los lee Nornas, que avisa al movil con el `resumen`. Con `summary` el
+# aviso llegaria vacio.
+groups:
+  - name: fenrir
+    rules:
+
+      # --- Disponibilidad -------------------------------------------------------------
+      # Fraccion de los ultimos 10 min en que respondio, y no el ultimo valor: asi tambien avisa de un contenedor que se
+      # reinicia en bucle, que responde a ratos. Parado del todo avisa a los 5 min; un reinicio suelto no avisa.
+      - alert: FenrirCaido
+        expr: avg_over_time(fenrir_up[10m]) < 0.7
+        for: 2m
+        labels: { severity: critical, servicio: fenrir }
+        annotations:
+          titulo: "Fenrir caído"
+          resumen: "Fenrir no responde o se reinicia sin parar: las cámaras no se están grabando"
+          descripcion: "Ver `docker ps -a --filter name=fenrir` y `docker logs --tail 200 fenrir-frigate` en nidavellir. Runbook I-4 de Fenrir."
+
+      # Sin esto, un recolector parado deja mudas todas las demas.
+      - alert: FenrirSinMetricas
+        expr: up{job="fenrir"} == 0 or (time() - fenrir_recolector_timestamp_seconds) > 180
+        for: 3m
+        labels: { severity: warning, servicio: fenrir }
+        annotations:
+          titulo: "Fenrir sin métricas"
+          resumen: "No llegan métricas de Fenrir: ninguna otra alerta suya puede saltar"
+          descripcion: "Ver `systemctl status fenrir-metricas.timer fenrir-metricas.service` en nidavellir."
+
+      - alert: CamaraCaida
+        expr: frigate_camera_fps == 0
+        for: 5m
+        labels: { severity: critical, servicio: fenrir }
+        annotations:
+          titulo: "Cámara {{ $labels.camera_name }} caída"
+          resumen: "La cámara {{ $labels.camera_name }} lleva 5 min sin enviar imagen"
+          descripcion: "Comprobar su alimentación, el Wi-Fi y su reserva DHCP. Runbook I-1 de Fenrir."
+
+      # La camara se ve, pero no queda grabada: almacen de video sin responder, lleno o de solo lectura. Con la camara o
+      # Fenrir caidos ya avisan las de arriba.
+      - alert: CamaraSinGrabar
+        expr: >-
+          ((time() - fenrir_ultima_grabacion_timestamp_seconds) > 600
+          unless on (camera_name) frigate_camera_fps == 0)
+          and on () fenrir_up == 1
+        for: 3m
+        labels: { severity: critical, servicio: fenrir }
+        annotations:
+          titulo: "Cámara {{ $labels.camera_name }} sin grabar"
+          resumen: "La cámara {{ $labels.camera_name }} se ve, pero lleva más de 10 min sin guardar vídeo"
+          descripcion: "Comprobar el almacén en nidavellir: `df -h /srv/fenrir/media/` y `docker logs --tail 200 fenrir-frigate`. Runbook I-8 de Fenrir."
+
+      # --- T1: almacen de video -------------------------------------------------------
+      # Solo `recordings`: `clips` esta en el mismo sistema de ficheros y duplicaria el aviso; `/tmp/cache` y `/dev/shm`
+      # son memoria.
+      - alert: DiscoNvrAlto
+        expr: >-
+          frigate_storage_used_bytes{storage="/media/frigate/recordings"}
+          / frigate_storage_total_bytes{storage="/media/frigate/recordings"} > 0.85
+        for: 15m
+        labels: { severity: warning, servicio: fenrir }
+        annotations:
+          titulo: "Almacén de Fenrir casi lleno"
+          resumen: "El almacén de vídeo de Fenrir está al {{ $value | humanizePercentage }}"
+          descripcion: "Comprobar que la purga funciona antes de bajar la retención. Runbook I-2 de Fenrir."
+
+      - alert: DiscoNvrCritico
+        expr: >-
+          frigate_storage_used_bytes{storage="/media/frigate/recordings"}
+          / frigate_storage_total_bytes{storage="/media/frigate/recordings"} > 0.92
+        for: 5m
+        labels: { severity: critical, servicio: fenrir }
+        annotations:
+          titulo: "Almacén de Fenrir a punto de llenarse"
+          resumen: "El almacén de vídeo de Fenrir está al {{ $value | humanizePercentage }}: pronto borrará grabaciones antes de tiempo"
+          descripcion: "Runbook I-2 de Fenrir. No borrar ficheros a mano: la base quedaría desincronizada."
+
+      # --- RNF01: los dos limites propios de Fenrir. El de CPU del host vive en la plataforma (HostCpuSobrePresupuesto).
+      - alert: DetectorSaturado
+        expr: 100 * avg_over_time(frigate_skipped_fps[15m]) / avg_over_time(frigate_camera_fps[15m]) > 1
+        for: 15m
+        labels: { severity: warning, servicio: fenrir }
+        annotations:
+          titulo: "Detector de Fenrir saturado en {{ $labels.camera_name }}"
+          resumen: 'Fenrir deja sin analizar el {{ $value | printf "%.1f" }} % de la imagen de {{ $labels.camera_name }}; el límite es 1 %'
+          descripcion: "Puede perder detecciones; la grabación sigue. Palancas de ADR-0009: menos objetos, cpuset. Runbook I-3 de Fenrir."
+
+      - alert: CpuNvrAlta
+        expr: rate(fenrir_cpu_usage_seconds_total[15m]) > 1.4
+        for: 15m
+        labels: { severity: warning, servicio: fenrir }
+        annotations:
+          titulo: "CPU alta en Fenrir"
+          resumen: 'Fenrir usa {{ $value | printf "%.2f" }} núcleos de media en 15 min; el límite es 1,4'
+          descripcion: "Palancas de ADR-0009: menos objetos, cpuset. Runbook I-3 de Fenrir."
+
+      # --- RNF03 ----------------------------------------------------------------------
+      # Sin la cache de ficheros. El tmpfs de Frigate si cuenta: lleno, suele ser el almacen que no drena.
+      - alert: FenrirMemoriaAlta
+        expr: 100 * avg_over_time(fenrir_memory_bytes[15m]) / (fenrir_memory_limit_bytes > 0) > 80
+        for: 5m
+        labels: { severity: warning, servicio: fenrir }
+        annotations:
+          titulo: "Memoria alta en Fenrir"
+          resumen: 'Fenrir usa el {{ $value | printf "%.0f" }} % de su tope de memoria'
+          descripcion: "Mirar primero `docker exec fenrir-frigate df -h /tmp/cache`: lleno, el problema es el almacén. Runbook I-6 de Fenrir."
+
+# CPU, memoria y raiz del host: sus alertas viven en la plataforma (ADR-0010).
+# Respaldo atrasado o fallido: tambien en la plataforma, con los demas respaldos (ADR-0011).

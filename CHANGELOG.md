@@ -9,6 +9,13 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **Mimir vigila Fenrir, el grabador de las cámaras, desde nidavellir (HIG-355, ADR-0016).** Job `fenrir`, 9 alertas y el panel
+  «Fenrir · cámaras» en Odín. Avisan si Fenrir se cae, si una cámara deja de verse o de grabar, si se llena el almacén de vídeo y
+  si pasa de sus límites de CPU o memoria. La especificación vive en `higerotech/fenrir`. Su recolector ya está instalado en
+  nidavellir, así que no deja pasos a mano.
+
 ## [0.5.49] - 2027-01-01
 
 **El Pi tiene su tarjeta en Hlidskjalf.** Tras el despliegue hay que recargar la página en la tablet.
