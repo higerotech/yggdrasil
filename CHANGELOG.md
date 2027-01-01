@@ -9,6 +9,10 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+## [0.5.50] - 2027-01-01
+
+**Mimir vigila Fenrir, el grabador de las cámaras, y avisa al móvil si deja de grabar.** No deja pasos a mano.
+
 ### Añadido
 
 - **Mimir vigila Fenrir, el grabador de las cámaras, desde nidavellir (HIG-355, ADR-0016).** Job `fenrir`, 9 alertas y el panel
@@ -2025,7 +2029,8 @@ Primer corte: Gate 0 (Requirements) aprobado. Incluye las fases 00 y 01 en `appr
 - Contratos nuevos en `architecture.md`: recording rules `wan:up`, `hogar:up`, `wan:disponibilidad:30d`, `hogar:disponibilidad:30d` y `wan:apto_llamadas`; tabla de alertas (`WanCaida`, `WanDegradada`, `WanNoAptaLlamadas`, `WanThroughputBajo`); tópicos MQTT `midgard/wan/<id>/apto_llamadas` y `midgard/hogar/internet/estado`.
 - Repositorio publicado en `higerotech/yggdrasil` con GitFlow: `README.md`, `.gitignore`, `.gitattributes` (LF) y `gitflow-guard.yml`; `main` protegida por ruleset (solo PR con merge commit desde `develop`, `release/*` o `hotfix/*`).
 
-[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.49...HEAD
+[Unreleased]: https://github.com/higerotech/yggdrasil/compare/v0.5.50...HEAD
+[0.5.50]: https://github.com/higerotech/yggdrasil/compare/v0.5.49...v0.5.50
 [0.5.49]: https://github.com/higerotech/yggdrasil/compare/v0.5.48...v0.5.49
 [0.5.48]: https://github.com/higerotech/yggdrasil/compare/v0.5.47...v0.5.48
 [0.5.47]: https://github.com/higerotech/yggdrasil/compare/v0.5.46...v0.5.47

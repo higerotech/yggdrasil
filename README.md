@@ -18,7 +18,7 @@ tablero de pared es **Hlidskjalf**: una tablet que enseña de un vistazo qué es
 
 ## Estado
 
-- **Versión publicada:** `0.5.49` (2027-01-01), en producción con despliegue continuo desde la `0.4.0`.
+- **Versión publicada:** `0.5.50` (2027-01-01), en producción con despliegue continuo desde la `0.4.0`.
 - **Gate 4 (Deployment):** abierto desde el 2026-10-19 con su checklist (`.ai-dlc/gates/gate-4-deployment.md`). Su
   cierre cortará la `0.6.0`.
 - **Hlidskjalf V2**, el Observability Wallboard: su Gate 0 (PRD) y su Gate 1 (diseño) se cerraron el 2026-12-06. La
@@ -83,6 +83,7 @@ El detalle de cada una está en el [CHANGELOG](CHANGELOG.md).
 | `0.5.47` | 2026-12-28 | Aviso si se para el servicio de Vanaheim en el Pi, y el respaldo de midgard cifrado |
 | `0.5.48` | 2026-12-29 | El resumen de Hlidskjalf, con los datos que enseñará Vör, y el SLO de NetUno a 360 Mbps |
 | `0.5.49` | 2027-01-01 | La tarjeta VANAHEIM en Hlidskjalf |
+| `0.5.50` | 2027-01-01 | Alertas y panel de Fenrir, el grabador de las cámaras |
 
 ## Mapa del repo
 
