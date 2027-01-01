@@ -39,7 +39,7 @@ están en el repo: [`hlidskjalf-v2-maqueta.svg`](../02-design/hlidskjalf-v2-maqu
 |---|---|---|
 | **YGGDRASIL** | El proyecto, la plataforma entera | Marca principal de la cabecera, con su isotipo |
 | **HLIDSKJALF** | La interfaz de observabilidad | Identificador secundario: «HLIDSKJALF / OBSERVABILITY WALLBOARD» |
-| **MIDGARD**, **NIDAVELLIR** | Nodos de infraestructura | Una tarjeta de host cada uno; dejan de dar nombre al tablero |
+| **MIDGARD**, **NIDAVELLIR**, **VANAHEIM** | Nodos de infraestructura | Una tarjeta de host cada uno; dejan de dar nombre al tablero |
 | **FAFNIR** | Dominio de protección y redundancia de datos ([ADR-0010](../00-project/adr/ADR-0010-fafnir-catalogo-almacenamiento.md)) | Conserva su identidad en «Protección de datos» |
 | Servicios (Heimdall, Mimir, Nornas…) | Nombres mitológicos y técnicos ([naming.md](../00-project/naming.md)) | Se conservan |
 

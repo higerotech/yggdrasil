@@ -125,6 +125,13 @@
         return niveles.slice().sort(function (a, b) { return ORDEN_NIVEL[a] - ORDEN_NIVEL[b]; })[0] || "nodato";
     }
 
+    // Las partes de una línea que puede no caber, [{nivel, html}]: lo peor delante, para que lo que se corte no sea lo más
+    // grave; lo demás, en su orden
+    function peoresDelante(partes) {
+        var orden = function (x) { return Math.min(ORDEN_NIVEL[x.nivel], ORDEN_NIVEL.nodato); };
+        return partes.slice().sort(function (a, b) { return orden(a) - orden(b); }).map(function (x) { return x.html; }).join("");
+    }
+
     // Otro host con Thor (nidavellir). Sin `up` o a 0, no responde; con Thor parado o datos de más de
     // 5 min, no se sabe cómo está; si arrancó hace menos de 15 min, se reinició (HostReiniciado).
     var ARRANQUE_RECIENTE_S = 900;
@@ -822,10 +829,10 @@
         // Lo que diga SMART, en una línea a todo el ancho debajo: junto al nombre se cortaba («16 incorregib…»). La
         // línea está siempre, vacía si todos los discos están sanos: si no, un hallazgo bajaba los volúmenes 18 px
         var smart = discos.filter(function (d) { return hay(d.lectura_ok) && estadoSmart(d); }).map(function (d) {
-            return "<span class=\"" + nivelDisco(d) + "\">" + tipoDisco(d) + esc(d.disco) + ": " + esc(estadoSmart(d)) + "</span>";
+            return { nivel: nivelDisco(d), html: "<span class=\"" + nivelDisco(d) + "\">" + tipoDisco(d) + esc(d.disco) + ": " + esc(estadoSmart(d)) + "</span>" };
         });
         return "<div class=\"discos\">" + discos.map(function (d) { return htmlDisco(d, host, h, ancho); }).join("") + "</div>" +
-            "<p class=\"smart-discos\">" + smart.join("") + "</p>";
+            "<p class=\"smart-discos\">" + peoresDelante(smart) + "</p>";
     }
     // Un volumen: nombre, barra de uso, «% usado» y su línea de 24 h. Sin montar, la barra vacía y «no montado».
     function htmlVolumen(f, host, h) {

@@ -212,8 +212,8 @@ svg.eventos-24h circle { fill: var(--c); }
 .host .disco > small:first-child { font-size: 15px; line-height: 18px; letter-spacing: 0; text-transform: none;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .host .disco.aviso > small:first-child, .host .disco.critico > small:first-child { color: var(--c); font-weight: 600; }
-/* A 13 px y sin margen al final caben los tres contadores de un disco («1375 no corregidos · 16 pendientes · …») */
-.smart-discos { margin: 0; height: 18px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A 12 px, la letra mínima, caben los tres contadores de un disco y les queda sitio para crecer */
+.smart-discos { margin: 0; height: 18px; font-size: 12px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .smart-discos > span { margin-right: 18px; color: var(--c); }
 .smart-discos > span:last-child, .pie-discos > span:last-child, .otros-respaldos > span:last-child { margin-right: 0; }
 .disco .lectura { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

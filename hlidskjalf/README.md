@@ -2,7 +2,7 @@
 
 Hlidskjalf (Hliðskjálf) es el trono desde el que Odín ve todos los mundos. Aquí es una tablet fija en la pared que
 responde, a 3 m y de un vistazo, a una pregunta: **¿hay algo mal en casa ahora mismo?** Enseña las dos conexiones a
-internet, los incidentes abiertos, los dos servidores (midgard y nidavellir), la protección de los datos y los
+internet, los incidentes abiertos, los dos servidores (midgard y nidavellir) y el Pi (vanaheim), la protección de los datos y los
 servicios. A 1 m enseña el detalle: cifras, tendencias y la historia de las últimas 24 h y de los últimos 30 días.
 Decisión y alternativas en [ADR-0007](../docs/00-project/adr/ADR-0007-hlidskjalf-tablero-pared.md); requisitos en
 el [PRD de la V2](../docs/01-requirements/hlidskjalf-v2.md).
@@ -39,7 +39,7 @@ Componentes y secuencia en [architecture.md](../docs/02-design/architecture.md#h
 | KPI | internet de 30 días, WAN en línea, respaldos al día y servicios operativos, cada uno con el hueco de su tira de historia | Resumen |
 | 01 / Conectividad | una tarjeta por WAN: estado, ruta, latencia p95, pérdida, disponibilidad de 30 días y la última medición de bajada y subida frente al SLO. Caída, en vez de las velocidades, desde cuándo (la hora de su `WanCaida`) | `wan:*`, Sleipnir, Thor, Alertmanager |
 | 02 / Centro de incidentes | los incidentes (las alertas sin silenciar ni inhibir, agrupadas por entidad), de la más grave a la más leve, con su tendencia; después los avisos y los hallazgos. Tres caben en sus huecos y una línea nombra los demás | Alertmanager |
-| 03 / Infraestructura y protección de datos | MIDGARD (SMART de cada disco, solo los contadores que no están a cero, y espacio de cada volumen), NIDAVELLIR (estado, CPU, discos, volúmenes y servicios) y PROTECCIÓN DE DATOS (lo que Fáfnir ve en riesgo o bajo política, y la edad y el resultado de cada respaldo, en ámbar si pasa de 26 h). La frescura de Thor va en la etiqueta de estado | Thor, Fáfnir |
+| 03 / Infraestructura y protección de datos | MIDGARD (SMART de cada disco, solo los contadores que no están a cero, y espacio de cada volumen), NIDAVELLIR (estado, CPU, discos, volúmenes y servicios), VANAHEIM (lo mismo, con la RAM y el uso de CPU en lugar de los discos) y PROTECCIÓN DE DATOS (lo que Fáfnir ve en riesgo o bajo política, y la edad y el resultado de cada respaldo, en ámbar si pasa de 26 h). La frescura de Thor va en la etiqueta de estado | Thor, Fáfnir |
 | 04 / Ecosistema de servicios | una ficha por contenedor de midgard con su tira de 24 h; las unidades del host solo con ficha si fallan, las demás contadas en la cabecera | Thor (inventario del vigía) |
 
 La página es la retícula de la V2, de 1920 × 1200 px de maqueta
@@ -91,7 +91,7 @@ la tablet si no carga, si baja con el cable puesto (el USB de un PC no le da cor
 si queda por debajo del 20 %. La batería la lee de `navigator.getBattery` y, si el WebView no la da,
 de la app (`window.HlidskjalfBateria.estado()`, ver [Tablet](#tablet)).
 
-Nada se pierde sin avisar. MIDGARD, NIDAVELLIR y PROTECCIÓN DE DATOS tienen un sitio fijo para cada cosa. La
+Nada se pierde sin avisar. MIDGARD, NIDAVELLIR, VANAHEIM y PROTECCIÓN DE DATOS tienen un sitio fijo para cada cosa. La
 matriz de servicios tiene 12 fichas: si hacen falta más, los que fallan van primero y la última ficha junta el
 resto con sus nombres. Con
 más de tres incidentes, los tres primeros pasan a dos líneas y los demás se nombran en una.

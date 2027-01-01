@@ -296,7 +296,7 @@ de 24 h.
 | Tarjeta | Fila | Qué lleva | Tamaño |
 |---|---|---|---|
 | MIDGARD | Discos | tipo y nombre («HDD sda»), temperatura y su línea de 24 h, con un eje de 10 °C como mínimo | 62 px de alto; la línea mide el ancho de su columna menos 130 px |
-| MIDGARD | SMART | lo que diga SMART de cada disco que no esté sano, en su color; la línea está siempre, vacía si todos lo están | 18 px de alto, letra de 13 px: cabe un disco con sus tres contadores |
+| MIDGARD | SMART | lo que diga SMART de cada disco que no esté sano, en su color; la línea está siempre, vacía si todos lo están | 18 px de alto, letra de 12 px: cabe un disco con sus tres contadores, con unos 35 px de holgura |
 | Las tres | Volúmenes | nombre, barra de uso, «% usado» y su línea de 24 h, con un eje de 10 puntos como mínimo | columnas de 56, 136, 96 y 78 px; 28 px de alto |
 | NIDAVELLIR y VANAHEIM | Cifras | Uptime, CPU y Servicios («9 / 10» en rojo si falta alguno) | 56 px |
 | NIDAVELLIR y VANAHEIM | CPU 24 h | la temperatura de la CPU de 24 h a todo el ancho, con su eje | 408 × 26 |
@@ -309,9 +309,11 @@ de 24 h.
 - **Sin datos**, el esqueleto enseña con «—» los discos y los volúmenes del inventario de Mimir del 2026-12-07. Un
   host que no responde enseña sus volúmenes con «—» y ningún dato viejo.
 - **Las tarjetas de host no cambian de densidad**: cada cosa tiene su sitio.
-- **Si falta un host**, su hueco queda en esqueleto. El estado del Pi se ve solo en su tarjeta; el de un host sin tarjeta
+- **Si falta un host**, su hueco queda en esqueleto; solo el de NIDAVELLIR lo ocupa un host sin tarjeta, si lo hay. El estado del Pi se ve solo en su tarjeta; el de un host sin tarjeta
   cuenta en NIDAVELLIR.
-- **Límite conocido:** con los dos discos de midgard enfermos a la vez, la línea de SMART se corta.
+- **Límite conocido:** con los dos discos de midgard enfermos a la vez, la línea de SMART se corta; el
+  peor va delante, así que se corta lo menos grave. El pie de NIDAVELLIR también se corta con varios fallos juntos, y ahí
+  el host sin tarjeta va el último; la etiqueta de la tarjeta sí cuenta el peor.
 
 PROTECCIÓN DE DATOS (HIG-242), con un cuerpo de 408 × 183. La cifra de FAFNIR y los historiales salen de la historia
 de 30 d; las antigüedades, del resumen.
