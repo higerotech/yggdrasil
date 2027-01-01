@@ -783,7 +783,7 @@
         return s.tipo === "contenedor" ? (NORDICOS[s.nombre] || sinPrefijo(s.nombre)) : sinPrefijo(s.nombre).replace(/\.(service|timer)$/, "");
     }
 
-    // Tarjetas de host (HIG-241), 566 × 183 de cuerpo. Las cifras son las del resumen y los gráficos, las
+    // Tarjetas de host (HIG-241, HIG-288), 408 × 183 de cuerpo. Las cifras son las del resumen y los gráficos, las
     // 24 h de la historia (contratos, sección 7): temperatura de cada disco y de la CPU y uso de cada volumen.
     // - El uso es siempre «% usado», como la barra (decisión de Jeremi del 2026-12-07): la V1 decía «% libre»
     //   al lado de una barra que se llenaba con lo usado. Los umbrales no cambian: ámbar con menos del 10 %
@@ -791,15 +791,16 @@
     // - El eje de un volumen tiene 10 puntos de amplitud mínima y el de una temperatura, 10 °C: un disco que
     //   no se llena se ve plano, no como una ola de ruido.
     // - Sin historia, o sin el dato actual del host, los gráficos salen con la línea de «sin historia».
-    var SPARK_VOL = { ancho: 102, alto: 22 }, SPARK_CPU = { ancho: 566, alto: 26 }, BARRA_VOL = { ancho: 270 };
-    var CUERPO_HOST = 566, HUECO_DISCOS = 24, VALOR_DISCO = 130;
+    var SPARK_VOL = { ancho: 78, alto: 22 }, SPARK_CPU = { ancho: 408, alto: 26 }, BARRA_VOL = { ancho: 136 };
+    var CUERPO_HOST = 408, HUECO_DISCOS = 24, VALOR_DISCO = 130;
     // Lo que se espera ver cuando no hay datos (inventario de Mimir del 2026-12-07): el esqueleto enseña sus
     // etiquetas con «—», atenuado y nunca en verde (sistema visual, reglas de estabilidad).
     var ESQUELETO_HOST = {
         midgard: { discos: [{ disco: "sda", rotacional: 1 }, { disco: "sdb", rotacional: 0 }],
             fs: [{ punto: "/" }, { punto: "/mnt/nas/respaldos" }, { punto: "/srv/rapido" }] },
         nidavellir: { discos: [{ disco: "sda", rotacional: 0 }, { disco: "nvme0n1", rotacional: 0 }],
-            fs: [{ punto: "/" }, { punto: "/srv/medios/nvme" }] }
+            fs: [{ punto: "/" }, { punto: "/srv/medios/nvme" }] },
+        vanaheim: { discos: [], fs: [{ punto: "/" }] }
     };
     function serieHost(h, bloque, host, clave, valor) {
         var s = seriesNivel(h, "24h", bloque).filter(function (x) { return x.host === host && (!clave || x[clave] === valor); })[0];
@@ -835,8 +836,14 @@
         return "<div class=\"vol " + n + "\"><span>" + nombrePunto(f.punto) + "</span>" + barraUso(uso, n, BARRA_VOL) +
             "<b>" + cifraUso + "</b>" + linea + "</div>";
     }
-    function htmlVolumenes(fs, host, h) {
-        return "<div class=\"volumenes\">" + fs.map(function (f) { return htmlVolumen(f, host, h); }).join("") + "</div>";
+    // La RAM, como un volumen más, sin línea: no está en la historia. Sin umbral: no cambia de color (HIG-288)
+    function htmlMemoria(pct) {
+        var uso = hay(pct) ? pct / 100 : null, n = hay(pct) ? "ok" : "nodato";
+        return "<div class=\"vol " + n + "\"><span>RAM</span>" + barraUso(uso, n, BARRA_VOL) +
+            "<b>" + (hay(pct) ? porcentaje(uso, 0) : "—") + "</b></div>";
+    }
+    function htmlVolumenes(fs, host, h, extra) {
+        return "<div class=\"volumenes\">" + fs.map(function (f) { return htmlVolumen(f, host, h); }).join("") + (extra || "") + "</div>";
     }
     // MIDGARD: sus discos con temperatura y los volúmenes, como en la maqueta
     function cuerpoMidgard(host, h) {
@@ -857,6 +864,7 @@
 
     // NIDAVELLIR: encendido, CPU y servicios; la temperatura de la CPU de 24 h a todo el ancho; los volúmenes;
     // y las temperaturas de sus discos en una línea, con lo que diga SMART si no están sanos.
+    // VANAHEIM, el Pi: lo mismo, con la RAM y el uso de CPU donde NIDAVELLIR lleva sus discos, que el Pi no publica (HIG-288).
     function cifraHost(clase, etiqueta, valor, nivel) {
         return "<div class=\"col " + clase + " " + (nivel || "") + "\"><small>" + etiqueta + "</small><span class=\"valor\">" + valor + "</span></div>";
     }
@@ -877,7 +885,7 @@
         return partes.length ? "<p class=\"pie-discos\">" + partes.join("") + "</p>" : "";
     }
     // `mudo`: el host no responde o no hay datos de Thor; se ve la forma de la tarjeta con «—», sin datos viejos
-    function cuerpoOtroHost(o, h, mudo, otros) {
+    function cuerpoOtroHost(o, h, mudo, otros, recursos) {
         var e = estadoHost(o), cpu = mudo ? "nodato" : nivelCpu(o.cpu_temperatura_c), sv = textoServicios(mudo ? [] : o.servicios || []);
         var reciente = !mudo && hay(o.arranque_hace_s) && o.arranque_hace_s < ARRANQUE_RECIENTE_S;
         var nombre = String(o.nombre || ""), datos = mudo ? null : h;
@@ -889,19 +897,23 @@
             cifraHost("c3", "Servicios", sv.texto, sv.nivel) + "</div>" +
             "<div class=\"cpu-24h\">" + conEje(sparkline(serieHost(datos, "cpu_temperatura_c", nombre), { ancho: SPARK_CPU.ancho, alto: SPARK_CPU.alto, rango: 10,
                 nivel: colorSerieHost(cpu) }), "Temperatura CPU · 24 h", "Ahora") + "</div>" +
-            htmlVolumenes(mudo ? (o.fs || []).map(function (f) { return { punto: f.punto }; }) : o.fs || [], nombre, datos) +
-            pieDiscos(mudo ? [] : o.discos || [], otros);
+            htmlVolumenes(mudo ? (o.fs || []).map(function (f) { return { punto: f.punto }; }) : o.fs || [], nombre, datos,
+                recursos ? htmlMemoria(mudo ? null : o.memoria_pct) : "") +
+            (recursos ? "<p class=\"pie-discos\"><span>Uso de CPU " + (mudo || !hay(o.cpu_pct) ? "—" : porcentaje(o.cpu_pct / 100, 1)) + "</span></p>"
+                : pieDiscos(mudo ? [] : o.discos || [], otros));
     }
-    // El segundo hueco es de nidavellir (ADR-0012); si hubiera más hosts con Thor, su estado va en la última línea
-    var SEGUNDO_HOST = "nidavellir";
-    function vistaOtroHost(r, h) {
-        var otros = (r.hosts || []).slice();
+    // Un hueco para nidavellir (ADR-0012) y otro para vanaheim, el Pi (HIG-288). Un host con Thor y sin tarjeta va en la
+    // última línea de NIDAVELLIR, y su estado cuenta en ella; sin nidavellir, ocupa su hueco.
+    var SEGUNDO_HOST = "nidavellir", TERCER_HOST = "vanaheim";
+    function vistaOtroHost(r, h, cual) {
+        var deVanaheim = cual === TERCER_HOST, hueco = deVanaheim ? TERCER_HOST : SEGUNDO_HOST;
+        var otros = (r.hosts || []).filter(function (o) { return (o.nombre === TERCER_HOST) === deVanaheim; });
         if (!mimirOk(r) || !otros.length) {
-            var esq = ESQUELETO_HOST[SEGUNDO_HOST];
-            return { nivel: "nodato", vacio: true, cabecera: tituloBloque(SEGUNDO_HOST.toUpperCase(), "nodato"),
-                cuerpo: function () { return cuerpoOtroHost({ nombre: SEGUNDO_HOST, fs: esq.fs }, null, true, []); } };
+            var esq = ESQUELETO_HOST[hueco];
+            return { nivel: "nodato", vacio: true, cabecera: tituloBloque(hueco.toUpperCase(), "nodato"),
+                cuerpo: function () { return cuerpoOtroHost({ nombre: hueco, fs: esq.fs }, null, true, [], deVanaheim); } };
         }
-        var i = otros.map(function (o) { return o.nombre; }).indexOf(SEGUNDO_HOST);
+        var i = otros.map(function (o) { return o.nombre; }).indexOf(hueco);
         var titular = otros.splice(i < 0 ? 0 : i, 1)[0], e = estadoHost(titular), mudo = e.nivel === "critico";
         var fsMudo = (titular.fs || []).length ? titular.fs : (ESQUELETO_HOST[titular.nombre] || { fs: [] }).fs;
         var niveles = [e.nivel].concat(mudo ? [] : (titular.discos || []).map(nivelDisco).concat((titular.fs || []).map(nivelFs),
@@ -910,7 +922,7 @@
         var nivel = peor(niveles.filter(function (n) { return n !== "nodato"; }).concat(["ok"]));
         return { nivel: nivel, vacio: false,
             cabecera: tituloBloque(esc(String(titular.nombre || "").toUpperCase()), nivel, e.nivel === "ok" ? null : e.texto.toUpperCase()),
-            cuerpo: function () { return cuerpoOtroHost(mudo ? { nombre: titular.nombre, fs: fsMudo } : titular, h, mudo, otros); } };
+            cuerpo: function () { return cuerpoOtroHost(mudo ? { nombre: titular.nombre, fs: fsMudo } : titular, h, mudo, otros, deVanaheim); } };
     }
 
     var ETIQUETA_BLOQUE = { ok: "SALUDABLE", aviso: "ATENCIÓN", critico: "CRÍTICO", nodato: "SIN DATOS", info: "SALUDABLE" };
@@ -918,7 +930,7 @@
         return "<h3>" + titulo + "</h3><span class=\"estado " + nivel + "\">● " + esc(etiqueta || ETIQUETA_BLOQUE[nivel]) + "</span>";
     }
 
-    // PROTECCIÓN DE DATOS (HIG-242), 566 × 183 de cuerpo, como en la maqueta:
+    // PROTECCIÓN DE DATOS (HIG-242), 408 × 183 de cuerpo, con lo mismo que la maqueta:
     // - FAFNIR: los bytes con menos copias sanas de las que pide su colección hoy (la cifra del KPI) y su línea
     //   de 30 d. Lo que solo está en discos que fallan va en la etiqueta: es lo más urgente. Todo es ámbar, como
     //   sus alertas, que son warning; la maqueta pintaba la cifra en rojo.
@@ -927,7 +939,7 @@
     // - Los demás respaldos (los de nidavellir), en una línea con su antigüedad. Su historial llega con HIG-249.
     // Sin Mimir, la parte de los respaldos sale en esqueleto; FAFNIR solo depende de la historia. Sin datos de
     // FAFNIR, el bloque nunca sale verde (HIG-252, decisión de Jeremi del 2026-12-07).
-    var SPARK_FAFNIR = { ancho: 290, alto: 34 }, TIRA_RESPALDO = { ancho: 396, alto: 20 };
+    var SPARK_FAFNIR = { ancho: 210, alto: 34 }, TIRA_RESPALDO = { ancho: 270, alto: 20 };
     var RESPALDO_PRINCIPAL = "yggdrasil";
     // Los respaldos que se esperan (inventario de Mimir del 2026-12-07), para el esqueleto
     var ESQUELETO_RESPALDOS = ["bifrost", "hermod", "andvari", "morocota"];
@@ -1091,7 +1103,7 @@
             wan: vistaWans(r, h),
             incidentes: vistaIncidentes(r, h),
             eventos: vistaEventos(h),
-            hosts: [vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r, h)],
+            hosts: [vistaMidgard(r, h), vistaOtroHost(r, h), vistaOtroHost(r, h, TERCER_HOST), vistaProteccion(r, h)],
             servicios: vistaBloqueServicios(r, h)
         };
     }
@@ -1197,12 +1209,12 @@
             pintarWans(vistaWans(r, h));
             pintarSiCambia($("incidentes"), vistaIncidentes(r, h));
             pintarSiCambia($("eventos"), vistaEventos(h));
-            ajustar(pintarHosts([vistaMidgard(r, h), vistaOtroHost(r, h), vistaProteccion(r, h)])
+            ajustar(pintarHosts([vistaMidgard(r, h), vistaOtroHost(r, h), vistaOtroHost(r, h, TERCER_HOST), vistaProteccion(r, h)])
                 .concat([pintarServicios(vistaBloqueServicios(r, h))]));
         }
-        // Las tres tarjetas de 03 y los servicios dan [bloque, cuerpo] para ajustar(): una sola densidad
+        // Las cuatro tarjetas de 03 y los servicios dan [bloque, cuerpo] para ajustar(): una sola densidad
         function pintarHosts(hosts) {
-            return ["host-1", "host-2", "proteccion"].map(function (id, i) {
+            return ["host-1", "host-2", "host-3", "proteccion"].map(function (id, i) {
                 var el = $(id), b = hosts[i];
                 bloque(el, "bloque host h" + (i + 1) + (id === "proteccion" ? "" : " ajusta"), b);
                 pintarSiCambia(el.querySelector(".titulo-bloque"), b.cabecera, id + ":cabecera");

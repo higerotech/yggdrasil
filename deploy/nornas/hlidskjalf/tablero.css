@@ -124,8 +124,8 @@ body.viejo main { filter: grayscale(1); }
 .w1, .w2 { left: 24px; width: 1086px; height: 188px; }
 .w1 { top: 296px; } .w2 { top: 500px; }
 .incidentes { left: 1134px; top: 296px; width: 762px; height: 392px; }
-.h1, .h2, .h3 { top: 744px; width: 608px; height: 250px; }
-.h1 { left: 24px; } .h2 { left: 656px; } .h3 { left: 1288px; }
+.h1, .h2, .h3, .h4 { top: 744px; width: 450px; height: 250px; }
+.h1 { left: 24px; } .h2 { left: 498px; } .h3 { left: 972px; } .h4 { left: 1446px; }
 .servicios { left: 24px; top: 1014px; width: 1872px; height: 162px; }
 
 /* Esqueleto: el bloque sin datos enseña sus etiquetas y «—», atenuado, nunca en verde */
@@ -199,21 +199,23 @@ svg.eventos-24h { display: block; overflow: visible; }
 svg.eventos-24h .pista { fill: var(--seg-nodato); }
 svg.eventos-24h circle { fill: var(--c); }
 
-/* --- Hosts y protección de datos 608 × 250 ---------------------------------------------------- */
+/* --- Hosts y protección de datos 450 × 250 ---------------------------------------------------- */
 .titulo-bloque { display: flex; align-items: baseline; justify-content: space-between; height: 49px; margin: 0 20px;
     padding-top: 13px; border-bottom: 1px solid var(--borde); }
 .titulo-bloque h3 { font-size: 22px; line-height: 26px; font-weight: 700; }
 .titulo-bloque .estado { font-size: 13px; font-weight: 700; color: var(--c); white-space: nowrap; }
 .host .cuerpo { position: absolute; left: 20px; right: 20px; top: 55px; bottom: 10px; overflow: hidden; }
-/* Tarjetas de host (HIG-241): cuerpo de 566 × 183. MIDGARD: discos 62 + SMART 18 + volúmenes 6 + 3 × 28 = 170.
-   NIDAVELLIR: cifras 56 + CPU de 24 h 42 + volúmenes 6 + 2 × 28 + pie 22 = 182. */
+/* Tarjetas de host (HIG-241, HIG-288): cuerpo de 408 × 183. MIDGARD: discos 62 + SMART 18 + volúmenes 6 + 3 × 28 = 170.
+   NIDAVELLIR y VANAHEIM: cifras 56 + CPU de 24 h 42 + volúmenes 6 + 2 × 28 + pie 22 = 182. */
 .discos { display: flex; gap: 24px; height: 62px; }
 .disco { flex: 1 1 0; min-width: 0; }
 .host .disco > small:first-child { font-size: 15px; line-height: 18px; letter-spacing: 0; text-transform: none;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .host .disco.aviso > small:first-child, .host .disco.critico > small:first-child { color: var(--c); font-weight: 600; }
-.smart-discos { margin: 0; height: 18px; font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A 13 px y sin margen al final caben los tres contadores de un disco («1375 no corregidos · 16 pendientes · …») */
+.smart-discos { margin: 0; height: 18px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .smart-discos > span { margin-right: 18px; color: var(--c); }
+.smart-discos > span:last-child, .pie-discos > span:last-child, .otros-respaldos > span:last-child { margin-right: 0; }
 .disco .lectura { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .host .col .valor { margin-top: 2px; }
 .cifras { display: flex; height: 56px; }
@@ -223,14 +225,16 @@ svg.eventos-24h circle { fill: var(--c); }
 .cpu-24h .hist { height: 22px; }
 .cpu-24h .eje { margin-top: 2px; }
 .volumenes { margin-top: 6px; }
-.vol { display: grid; grid-template-columns: 56px 270px 96px 102px; column-gap: 14px; align-items: center; height: 28px; }
+.vol { display: grid; grid-template-columns: 56px 136px 96px 78px; column-gap: 14px; align-items: center; height: 28px; }
 .vol > span { font-size: 15px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vol > b { font-size: 16px; font-weight: 600; color: var(--texto); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
 .vol > b small { font-size: 12px; font-weight: 400; color: var(--texto-2); }
 .vol.aviso > b, .vol.critico > b, .vol.critico > span { color: var(--c); }
-.vol .nm { font-size: 14px; font-weight: 600; color: var(--c); white-space: nowrap; }
-.pie-discos { margin: 4px 0 0; font-size: 14px; line-height: 18px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pie-discos > span { margin-right: 18px; }
+.vol .nm { font-size: 13px; font-weight: 600; color: var(--c); white-space: nowrap; }
+.pie-discos { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pie-discos > span { margin-right: 14px; }
+/* Con un fallo la línea es más larga: la letra mínima del tablero */
+.pie-discos:has(.aviso, .critico) { font-size: 12px; }
 .pie-discos .aviso, .pie-discos .critico { color: var(--c); font-weight: 600; }
 /* PROTECCIÓN DE DATOS (HIG-242): FAFNIR 80 + borde 1 + respaldo 74 + otros respaldos 24 = 179 de 183 */
 .fafnir { height: 80px; border-bottom: 1px solid var(--borde); }
@@ -242,9 +246,9 @@ svg.eventos-24h circle { fill: var(--c); }
 .fafnir .valor { font-size: 36px; line-height: 42px; font-weight: 700; color: var(--texto); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .respaldo .valor { font-size: 32px; line-height: 38px; font-weight: 700; color: var(--texto); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fafnir.aviso .valor, .fafnir.critico .valor, .fafnir.nodato .valor, .respaldo.aviso .valor, .respaldo.critico .valor, .respaldo.nodato .valor { color: var(--c); }
-.fafnir .grafico { width: 290px; }
+.fafnir .grafico { width: 210px; }
 .fafnir .hist { height: 34px; }
-.respaldo .grafico { width: 396px; }
+.respaldo .grafico { width: 270px; }
 .respaldo .hist { height: 20px; margin-top: 6px; }
 .fafnir .eje, .respaldo .eje { margin-top: 2px; }
 .otros-respaldos { margin: 6px 0 0; font-size: 14px; line-height: 18px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

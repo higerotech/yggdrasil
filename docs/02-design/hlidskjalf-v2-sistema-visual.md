@@ -1,10 +1,10 @@
 # Hlidskjalf V2 — sistema visual: escala, legibilidad, tokens y retícula
 
 * **Estado:** approved
-* **Fecha:** 2026-12-08
+* **Fecha:** 2027-01-01
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.1.16
+* **Versión:** 0.1.17
 * **Linear:** HIG-226 (hito «2 · Diseño», Gate 1 de la V2)
 * **Requisitos:** RF01, RF12, RNF01, RNF02 y RNF05 del [PRD F-002](../01-requirements/hlidskjalf-v2.md)
 
@@ -195,7 +195,7 @@ Medida en la maqueta. Margen exterior y calles de 24 px; ancho útil de 1872 px.
 | WAN 01 / WAN 02 | 24 | 296 / 500 | 1086 × 188 | 16 px entre las dos |
 | Centro de incidentes | 1134 | 296 | 762 × 392 | Hasta 3 incidentes de 734 × 100 (x = 1148; y = 310, 421, 532), y debajo la línea de eventos |
 | Título 03 | 24 | ≈ 713 | — | |
-| MIDGARD / NIDAVELLIR / PROTECCIÓN DE DATOS | 24 / 656 / 1288 | 744 | 608 × 250 | Barras de uso de 270 × 9 y gráficos de 24 h (HIG-241) |
+| MIDGARD / NIDAVELLIR / VANAHEIM / PROTECCIÓN DE DATOS | 24 / 498 / 972 / 1446 | 744 | 450 × 250 | Alineadas con las KPI (HIG-288; la maqueta tenía tres de 608). Barras de uso de 136 × 9 y gráficos de 24 h (HIG-241) |
 | 04 / ECOSISTEMA DE SERVICIOS | 24 | 1014 | 1872 × 162 | El título y el resumen van dentro de la tarjeta; deja 24 px abajo |
 
 ```
@@ -203,7 +203,7 @@ y=0    ┌───────────────────────�
 y=108  │ KPI 450×132 │ KPI 450×132 │ KPI 450×132 │ KPI 450×132 │
 y=296  │ WAN 01  1086×188                          │ CENTRO DE INCIDENTES 762×392 │
 y=500  │ WAN 02  1086×188                          │                              │
-y=744  │ MIDGARD 608×250 │ NIDAVELLIR 608×250 │ PROTECCIÓN DE DATOS 608×250 │
+y=744  │ MIDGARD 450×250 │ NIDAVELLIR 450×250 │ VANAHEIM 450×250 │ PROTECCIÓN DE DATOS 450×250 │
 y=1014 │ ECOSISTEMA DE SERVICIOS 1872×162                                         │
 y=1200 └──────────────────────────────────────────────────────────────────────────┘
 ```
@@ -218,7 +218,7 @@ y=1200 └───────────────────────�
   a una línea sin resumen y, al final, un pie que nombra lo tapado con el color del peor.
   - En el Centro de incidentes: tres incidentes y una línea con el resto.
   - En la matriz de servicios: los que fallan primero y una ficha que junta el resto (HIG-243).
-  - Las tres tarjetas de 03 no la necesitan: tienen un sitio fijo para cada cosa (HIG-241 y HIG-242).
+  - Las cuatro tarjetas de 03 no la necesitan: tienen un sitio fijo para cada cosa (HIG-241, HIG-242 y HIG-288).
 - **Los ocho escenarios de `hlidskjalf/escenarios/tablero.lista`** se pintan en las pruebas con su historia, sin ella
   y sin Mimir, y cada bloque tiene las mismas cajas en los 24 casos (HIG-244). Solo cambian dos cosas, en el mismo
   sitio: una WAN caída pone la caída en el lugar de sus velocidades, y NIDAVELLIR en esqueleto no tiene pie.
@@ -290,17 +290,18 @@ Centro de incidentes (HIG-240): tres huecos de 734 × 100 y la línea de eventos
 - **Eventos de 24 h:** una pista de 730 × 4 con un punto de 10 px donde empezó cada racha, en el color de su
   severidad. Las críticas se pintan encima. Sin historia, la línea de «sin historia».
 
-Tarjetas de host (HIG-241), con un cuerpo de 566 × 183. Las cifras salen del resumen y los gráficos, de la historia
+Tarjetas de host (HIG-241, HIG-288), con un cuerpo de 408 × 183. Las cifras salen del resumen y los gráficos, de la historia
 de 24 h.
 
 | Tarjeta | Fila | Qué lleva | Tamaño |
 |---|---|---|---|
 | MIDGARD | Discos | tipo y nombre («HDD sda»), temperatura y su línea de 24 h, con un eje de 10 °C como mínimo | 62 px de alto; la línea mide el ancho de su columna menos 130 px |
-| MIDGARD | SMART | lo que diga SMART de cada disco que no esté sano, en su color; la línea está siempre, vacía si todos lo están | 18 px |
-| MIDGARD y NIDAVELLIR | Volúmenes | nombre, barra de uso, «% usado» y su línea de 24 h, con un eje de 10 puntos como mínimo | columnas de 56, 270, 96 y 102 px; 28 px de alto |
-| NIDAVELLIR | Cifras | Uptime, CPU y Servicios («9 / 10» en rojo si falta alguno) | 56 px |
-| NIDAVELLIR | CPU 24 h | la temperatura de la CPU de 24 h a todo el ancho, con su eje | 566 × 26 |
-| NIDAVELLIR | Pie | la temperatura de cada disco, lo que diga SMART y el estado de otros hosts | una línea |
+| MIDGARD | SMART | lo que diga SMART de cada disco que no esté sano, en su color; la línea está siempre, vacía si todos lo están | 18 px de alto, letra de 13 px: cabe un disco con sus tres contadores |
+| Las tres | Volúmenes | nombre, barra de uso, «% usado» y su línea de 24 h, con un eje de 10 puntos como mínimo | columnas de 56, 136, 96 y 78 px; 28 px de alto |
+| NIDAVELLIR y VANAHEIM | Cifras | Uptime, CPU y Servicios («9 / 10» en rojo si falta alguno) | 56 px |
+| NIDAVELLIR y VANAHEIM | CPU 24 h | la temperatura de la CPU de 24 h a todo el ancho, con su eje | 408 × 26 |
+| NIDAVELLIR | Pie | la temperatura de cada disco, lo que diga SMART y el estado de un host sin tarjeta | una línea, letra de 13 px; con un fallo, 12 px |
+| VANAHEIM | RAM y uso de CPU | en el sitio de los discos, que el Pi no publica: la RAM como un volumen más, sin línea de 24 h, y el uso de CPU en el pie. Sin umbral: no cambian de color | 28 px y una línea |
 
 - **El uso es siempre «% usado»**, como la barra (decisión de Jeremi del 2026-12-07). Los umbrales no cambian: ámbar
   con menos del 10 % libre y rojo con menos del 3 %. Sin montar, la barra queda vacía y «no montado» va en rojo en
@@ -308,14 +309,17 @@ de 24 h.
 - **Sin datos**, el esqueleto enseña con «—» los discos y los volúmenes del inventario de Mimir del 2026-12-07. Un
   host que no responde enseña sus volúmenes con «—» y ningún dato viejo.
 - **Las tarjetas de host no cambian de densidad**: cada cosa tiene su sitio.
+- **Si falta un host**, su hueco queda en esqueleto. El estado del Pi se ve solo en su tarjeta; el de un host sin tarjeta
+  cuenta en NIDAVELLIR.
+- **Límite conocido:** con los dos discos de midgard enfermos a la vez, la línea de SMART se corta.
 
-PROTECCIÓN DE DATOS (HIG-242), con un cuerpo de 566 × 183. La cifra de FAFNIR y los historiales salen de la historia
+PROTECCIÓN DE DATOS (HIG-242), con un cuerpo de 408 × 183. La cifra de FAFNIR y los historiales salen de la historia
 de 30 d; las antigüedades, del resumen.
 
 | Parte | Qué lleva | Tamaño |
 |---|---|---|
-| FAFNIR | etiqueta con el estado («Redundancia insuficiente», «N GB en discos que fallan» o «Redundancia completa»), los bytes bajo política de hoy (36 px) y su línea de 30 d, con el eje desde 0 | 80 px de alto; la línea, 290 × 34 |
-| Último respaldo · Yggdrasil | antigüedad (32 px) e historial de ejecuciones: un segmento por día con el resultado de su último intento | 74 px de alto; la tira, 396 × 20 con 31 segmentos |
+| FAFNIR | etiqueta con el estado («Redundancia insuficiente», «N GB en discos que fallan» o «Redundancia completa»), los bytes bajo política de hoy (36 px) y su línea de 30 d, con el eje desde 0 | 80 px de alto; la línea, 210 × 34 |
+| Último respaldo · Yggdrasil | antigüedad (32 px) e historial de ejecuciones: un segmento por día con el resultado de su último intento | 74 px de alto; la tira, 270 × 20 con 31 segmentos |
 | Otros respaldos | nombre y antigüedad de cada uno, en su color si no está al día | una línea de 18 px |
 
 - **FAFNIR va en ámbar**, como sus alertas (warning), aunque la maqueta pintara la cifra en rojo.
