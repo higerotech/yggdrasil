@@ -25,7 +25,7 @@ herramientas oficiales + cadena de suministro verificada + historial versionado*
 | Sleipnir (throughput) | `deploy/sleipnir/Dockerfile`, `sleipnir.sh`; servicio `sleipnir` | RF02, RF09 |
 | Mimir (Prometheus, reglas SLO) | `deploy/prometheus/prometheus.yml`, `rules/heimdall-recording.yml`, `rules/heimdall-alertas.yml` | RF01, RF03, RF04, RF06, RF07, RF08, RF09 |
 | Gjallarhorn (Alertmanager) | `deploy/alertmanager/alertmanager.yml.tmpl` | RF04 |
-| Odín (Grafana) | `deploy/grafana/provisioning/*`, `dashboards/heimdall-sla.json` | RF06, RS01 |
+| Odín (Grafana) | `deploy/grafana/provisioning/*`, `dashboards/heimdall-sla.json`, `dashboards/fenrir-nvr.json` | RF06, RS01 |
 | Nornas (puente MQTT y push) | `deploy/nornas/src/*.js` → `flows/heimdall-alertas.json` | RF04, RF05 |
 | Presupuesto y arranque | `mem_limit` (1664 MB de techo en total en Gate 2; 1680 con Thor; RNF01 acota la RAM real, 554 MB de pico en TA-12), `restart: unless-stopped` | RNF01, RNF02 |
 | Despliegue (ADR-0005; contingencia manual) | `deploy/scripts/render.sh`, `deploy/scripts/deploy.sh`, `deploy/.env.example` | — |

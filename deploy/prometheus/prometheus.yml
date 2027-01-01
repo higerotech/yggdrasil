@@ -168,6 +168,18 @@ scrape_configs:
       - targets: ["192.168.10.2:9471"]
         labels: {host: nidavellir}
 
+  # --- Fenrir (Frigate), repo higerotech/fenrir — ADR-0016 ---
+  # Copia de fenrir/deploy/prometheus/fenrir-job.yml. `up` mide el httpd de Thor; de Frigate se ocupa `fenrir_up`.
+  - job_name: fenrir
+    scrape_interval: 30s
+    metrics_path: /fenrir.prom
+    # busybox httpd no envia Content-Type (mismo caso que Bragi)
+    fallback_scrape_protocol: PrometheusText0.0.4
+    sample_limit: 200                  # hoy son unas 30: de mas, es que se ha colado algo que no debe salir del host
+    static_configs:
+      - targets: ["192.168.10.2:9471"]
+        labels: {host: nidavellir}
+
   # --- Hive: el IdP de nidavellir (reglas en rules/hive-alertas.yml) ---
   # Bifröst (NATS) ya no tiene sonda aquí: desde el 2026-11-02 corre en nidavellir (ADR-0012, fase 2) y su
   # monitor solo escucha en el loopback de ese host. BifrostCaido mira la salud que publica su Thor.
