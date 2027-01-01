@@ -9,6 +9,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 > Gate 4 (Deployment) abierto el 2026-10-19 sobre el sistema que opera en midgard desde la 0.4.0.
 
+### Añadido
+
+- **Tarjeta VANAHEIM en Hlidskjalf (HIG-288).** El Pi tiene su tarjeta en la fila 03: tiempo encendido, temperatura de la CPU con
+  sus 24 h, servicios, disco, RAM y uso de CPU. Antes solo salía en una línea al pie de NIDAVELLIR. Las cuatro tarjetas de la
+  fila miden ahora lo mismo, con barras y gráficos más estrechos. Solo cambia la página: la app de la tablet sigue igual.
+
 ## [0.5.48] - 2026-12-29
 
 **El resumen de Hlidskjalf lleva los datos que enseñará Vör, y el SLO de NetUno vuelve a 360 Mbps.** No deja pasos a mano: el

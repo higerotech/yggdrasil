@@ -345,6 +345,47 @@
         "hace_s": 187200,
         "resultado": 1
       }
+    },
+    {
+      "nombre": "vanaheim",
+      "up": 1,
+      "thor_hace_s": 20,
+      "arranque_hace_s": 503211,
+      "cpu_temperatura_c": 57,
+      "discos": [],
+      "fs": [
+        {
+          "punto": "/",
+          "montado": 1,
+          "tamano_bytes": 60954116096,
+          "libre_bytes": 49909895168
+        }
+      ],
+      "servicios": [
+        {
+          "tipo": "unidad",
+          "nombre": "ssh.service",
+          "ok": 1
+        },
+        {
+          "tipo": "unidad",
+          "nombre": "yggdrasil-actualizar.timer",
+          "ok": 1
+        },
+        {
+          "tipo": "unidad",
+          "nombre": "yggdrasil-thor.timer",
+          "ok": 1
+        }
+      ],
+      "respaldos": [],
+      "cpu_pct": 0.6,
+      "memoria_pct": 23.5,
+      "actualizacion": {
+        "ultimo_exito": 1796397900,
+        "hace_s": 187200,
+        "resultado": 1
+      }
     }
   ],
   "estado_global": {
@@ -408,6 +449,13 @@
       "entidad": "nidavellir",
       "ok": true,
       "hace_s": 44,
+      "umbral_s": 300
+    },
+    {
+      "fuente": "thor",
+      "entidad": "vanaheim",
+      "ok": true,
+      "hace_s": 20,
       "umbral_s": 300
     },
     {

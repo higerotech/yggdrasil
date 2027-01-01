@@ -50,7 +50,7 @@ nada que lean las máquinas.
 |---|---|---|---|
 | Proyecto | **YGGDRASIL**, con su [isotipo](identidad/README.md) | Yggdrasil | La plataforma entera |
 | Interfaz | **HLIDSKJALF / OBSERVABILITY WALLBOARD** | Hlidskjalf | El tablero de pared |
-| Nodos | **MIDGARD**, **NIDAVELLIR** | Midgard, Nidavellir | Una tarjeta de host cada uno |
+| Nodos | **MIDGARD**, **NIDAVELLIR**, **VANAHEIM** | Midgard, Nidavellir, Vanaheim | Una tarjeta de host cada uno |
 | Dominio de datos | **FAFNIR** | Fáfnir | Protección y redundancia de datos |
 | Servicios | Nombre mitológico en caja normal y la tecnología debajo («Gjallarhorn · Alertmanager») | Igual | Los de las tablas de arriba |
 

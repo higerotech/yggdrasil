@@ -2,7 +2,7 @@
 
 Hlidskjalf (Hliðskjálf) es el trono desde el que Odín ve todos los mundos. Aquí es una tablet fija en la pared que
 responde, a 3 m y de un vistazo, a una pregunta: **¿hay algo mal en casa ahora mismo?** Enseña las dos conexiones a
-internet, los incidentes abiertos, los dos servidores (midgard y nidavellir), la protección de los datos y los
+internet, los incidentes abiertos, los dos servidores (midgard y nidavellir) y el Pi (vanaheim), la protección de los datos y los
 servicios. A 1 m enseña el detalle: cifras, tendencias y la historia de las últimas 24 h y de los últimos 30 días.
 Decisión y alternativas en [ADR-0007](../docs/00-project/adr/ADR-0007-hlidskjalf-tablero-pared.md); requisitos en
 el [PRD de la V2](../docs/01-requirements/hlidskjalf-v2.md).
@@ -39,7 +39,7 @@ Componentes y secuencia en [architecture.md](../docs/02-design/architecture.md#h
 | KPI | internet de 30 días, WAN en línea, respaldos al día y servicios operativos, cada uno con el hueco de su tira de historia | Resumen |
 | 01 / Conectividad | una tarjeta por WAN: estado, ruta, latencia p95, pérdida, disponibilidad de 30 días y la última medición de bajada y subida frente al SLO. Caída, en vez de las velocidades, desde cuándo (la hora de su `WanCaida`) | `wan:*`, Sleipnir, Thor, Alertmanager |
 | 02 / Centro de incidentes | los incidentes (las alertas sin silenciar ni inhibir, agrupadas por entidad), de la más grave a la más leve, con su tendencia; después los avisos y los hallazgos. Tres caben en sus huecos y una línea nombra los demás | Alertmanager |
-| 03 / Infraestructura y protección de datos | MIDGARD (SMART de cada disco, solo los contadores que no están a cero, y espacio de cada volumen), NIDAVELLIR (estado, CPU, discos, volúmenes y servicios) y PROTECCIÓN DE DATOS (lo que Fáfnir ve en riesgo o bajo política, y la edad y el resultado de cada respaldo, en ámbar si pasa de 26 h). La frescura de Thor va en la etiqueta de estado | Thor, Fáfnir |
+| 03 / Infraestructura y protección de datos | MIDGARD (SMART de cada disco, solo los contadores que no están a cero, y espacio de cada volumen), NIDAVELLIR (estado, CPU, discos, volúmenes y servicios), VANAHEIM (lo mismo, con la RAM y el uso de CPU en lugar de los discos) y PROTECCIÓN DE DATOS (lo que Fáfnir ve en riesgo o bajo política, y la edad y el resultado de cada respaldo, en ámbar si pasa de 26 h). La frescura de Thor va en la etiqueta de estado | Thor, Fáfnir |
 | 04 / Ecosistema de servicios | una ficha por contenedor de midgard con su tira de 24 h; las unidades del host solo con ficha si fallan, las demás contadas en la cabecera | Thor (inventario del vigía) |
 
 La página es la retícula de la V2, de 1920 × 1200 px de maqueta
@@ -91,7 +91,7 @@ la tablet si no carga, si baja con el cable puesto (el USB de un PC no le da cor
 si queda por debajo del 20 %. La batería la lee de `navigator.getBattery` y, si el WebView no la da,
 de la app (`window.HlidskjalfBateria.estado()`, ver [Tablet](#tablet)).
 
-Nada se pierde sin avisar. MIDGARD, NIDAVELLIR y PROTECCIÓN DE DATOS tienen un sitio fijo para cada cosa. La
+Nada se pierde sin avisar. MIDGARD, NIDAVELLIR, VANAHEIM y PROTECCIÓN DE DATOS tienen un sitio fijo para cada cosa. La
 matriz de servicios tiene 12 fichas: si hacen falta más, los que fallan van primero y la última ficha junta el
 resto con sus nombres. Con
 más de tres incidentes, los tres primeros pasan a dos líneas y los demás se nombran en una.
@@ -258,6 +258,8 @@ Windows, uno viejo puede seguir escuchando y el nuevo no arranca.
 | `wan2-degradada.json` | wan2 con un 5,5 % de pérdida y su `WanDegradada`, como en la maqueta, y wan1 con Sleipnir midiendo |
 | `incidentes-0.json`, `-1`, `-3` y `-6` | resúmenes v2 con 0, 1, 3 y 6 incidentes para el Centro de incidentes. El de 0 lleva el hallazgo de sda, y el de 6, un recordatorio, así que hay 7 filas y una línea nombra las 4 que no caben |
 | `hosts-sano.json`, `hosts-smart.json`, `hosts-sin-datos.json` y `hosts-lleno.json` | las tarjetas MIDGARD y NIDAVELLIR (HIG-241): sanas; con contadores SMART en el HDD de cada host; sin Mimir, en esqueleto; y con el NAS al 98 %, medios al 92 % y el SSD de midgard sin montar. `hosts-lleno` trae su historia (`historia-hosts-lleno.json`), con el NAS subiendo del 95 al 98 % |
+| `vanaheim-sano.json`, `-caido` y `-apretado` | las cuatro tarjetas de 03 (HIG-288), con el caso real del HDD sda de midgard (1375 no corregidos, 16 pendientes y 16 incorregibles): el Pi sano; el Pi que no responde; y lo más largo que puede salir, con los datos del Pi viejos, un servicio caído, su disco al 98 % y un equipo nuevo («zeta») que no responde en el pie de NIDAVELLIR |
+| `vanaheim.lista` | los tres anteriores, `hosts-smart` (sin el Pi, en esqueleto), `hosts-sin-datos`, `hosts-lleno` y `proteccion-respaldo-viejo`, para `recorrer`. En las tarjetas de 03 el informe falla si un texto o un gráfico se corta, se pisa con otro o baja de 12 px. `estres` y `extremo` fallan ahí: con los dos discos de midgard enfermos a la vez, la línea de SMART ya se cortaba antes de HIG-288 |
 | `proteccion-sana.json`, `-insuficiente`, `-respaldo-viejo` y `-respaldo-fallido` | PROTECCIÓN DE DATOS (HIG-242), cada uno con su historia: FAFNIR a cero y los respaldos al día; «personal» con 201,1 GB bajo política, como en Mimir; Yggdrasil sin intentos dos noches (40 h) y Bifröst con 31 h; y el intento de hoy fallido, con otro hace 10 días |
 | `servicios-sano.json`, `-caido` y `-intermitente` | la matriz de servicios (HIG-243), cada uno con su historia: todo en orden sin un fallo en 24 h; Grafana (Odín) caído desde hace hora y media, con su incidente; y Mosquitto (Ratatosk) en marcha tras caer tres veces en 24 h |
 | `estres.json` | cinco alertas, errores del SSD, NAS al 2,8 %, Bifröst con 31 h, Thor sin datos y cinco servicios caídos. Con este escenario la 0.5.12 perdía cuatro filas de Host |
